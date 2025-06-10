@@ -14,6 +14,7 @@ pub mod material;
 
 pub type Chess = shakmaty::Chess;
 
+#[inline]
 pub fn position_from_str(input: &str) -> Option<Chess> {
     if let Ok(fen) = Fen::from_ascii(input.as_bytes()) {
         Some(Chess::from_setup(fen.into_setup(), CastlingMode::Standard).unwrap())
@@ -22,6 +23,7 @@ pub fn position_from_str(input: &str) -> Option<Chess> {
     }
 }
 
+#[inline]
 pub fn position_from_setup(setup: Setup) -> Chess {
     Chess::from_setup(setup, CastlingMode::Standard).expect("bad setup")
 }

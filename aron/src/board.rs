@@ -8,6 +8,7 @@ pub trait BitboardFacilities {
 }
 
 impl BitboardFacilities for Bitboard {
+    #[inline]
     fn min_rank(&self) -> u8 {
         self.into_iter()
             .map(|sq| sq.rank())
@@ -15,6 +16,7 @@ impl BitboardFacilities for Bitboard {
             .unwrap_or(shakmaty::Rank::Eighth) as u8
     }
 
+    #[inline]
     fn max_rank(&self) -> u8 {
         self.into_iter()
             .map(|sq| sq.rank())
@@ -29,10 +31,12 @@ pub trait BoardFacilities {
 }
 
 impl BoardFacilities for Chess {
+    #[inline]
     fn white_pawns_min_rank(&self) -> u8 {
         (self.board().pawns() & self.board().white()).min_rank()
     }
 
+    #[inline]
     fn black_pawns_max_rank(&self) -> u8 {
         (self.board().black() & self.board().black()).max_rank()
     }
