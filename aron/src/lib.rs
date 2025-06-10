@@ -1,22 +1,18 @@
-pub use crate::board::BitboardFacilities;
-pub use crate::board::BoardFacilities;
-pub use crate::material::{BoardMaterial, MaterialCount};
-use shakmaty::Setup;
-pub use shakmaty::{Bitboard, ByColor, ByRole};
-pub type Chess = shakmaty::Chess;
-pub use pgn_reader::{BufferedReader, Nag, Outcome, RawComment, RawHeader, SanPlus, Skip, Visitor};
-pub use shakmaty::Board;
 use shakmaty::CastlingMode;
-pub use shakmaty::Color;
-pub use shakmaty::FromSetup;
-pub use shakmaty::Piece;
-pub use shakmaty::Position;
-pub use shakmaty::Role;
-pub use shakmaty::Square;
+use shakmaty::Setup;
+
+pub use crate::board::{BitboardFacilities, BoardFacilities};
+pub use crate::material::{BoardMaterial, MaterialCount};
+pub use pgn_reader::{BufferedReader, Nag, Outcome, RawComment, RawHeader, SanPlus, Skip, Visitor};
 pub use shakmaty::fen::Fen;
+pub use shakmaty::{
+    Bitboard, Board, ByColor, ByRole, Color, FromSetup, Piece, Position, Role, Square,
+};
 
 pub mod board;
 pub mod material;
+
+pub type Chess = shakmaty::Chess;
 
 pub fn position_from_str(input: &str) -> Option<Chess> {
     if let Ok(fen) = Fen::from_ascii(input.as_bytes()) {

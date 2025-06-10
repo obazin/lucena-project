@@ -47,7 +47,7 @@ impl MaterialCount for Chess {
     }
 
     fn total_pieces_number(&self) -> u8 {
-        todo!()
+        self.board().material().total_pieces_number()
     }
 
     fn unreachable_pieces_count(&self, searched_material: &ByColor<ByRole<u8>>) -> bool {
