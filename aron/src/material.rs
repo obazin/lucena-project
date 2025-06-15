@@ -13,11 +13,13 @@ pub trait MaterialCount {
 
 impl MaterialCount for BoardMaterial {
     #[inline]
+    //Count only 'real pieces' : Rook, Knight, Bishop, Queen
     fn white_total_pieces(&self) -> u8 {
         self.white.rook + self.white.knight + self.white.bishop + self.white.queen
     }
 
     #[inline]
+    //Count only 'real pieces' : Rook, Knight, Bishop, Queen
     fn black_total_pieces(&self) -> u8 {
         self.black.rook + self.black.knight + self.black.bishop + self.black.queen
     }
@@ -59,16 +61,53 @@ impl MaterialCount for Chess {
     }
 
     #[inline]
-    fn unreachable_pieces_count(&self, searched_material: &ByColor<ByRole<u8>>) -> bool {
+    fn unreachable_pieces_count(&self, searched_material: &BoardMaterial) -> bool {
         self.board()
             .material()
             .unreachable_pieces_count(searched_material)
     }
 
     #[inline]
-    fn unreachable_pawns_count(&self, searched_material: &ByColor<ByRole<u8>>) -> bool {
+    fn unreachable_pawns_count(&self, searched_material: &BoardMaterial) -> bool {
         self.board()
             .material()
             .unreachable_pawns_count(searched_material)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    use crate::*;
+
+    #[test]
+    fn test_piece_count() {
+        let e4c5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+        let position = position_from_str(e4c5).unwrap();
+        let white_pieces_count = position.white_total_pieces();
+        let black_pieces_count = position.black_total_pieces();
+        let pieces_count = position.total_pieces_number();
+        assert!(white_pieces_count == 7 && black_pieces_count == 7 && pieces_count == 14);
+    }
+
+    #[test]
+    //Position of Anand - Vachier-Lagrave after move 33 can not lead to beginning of the sicilian
+    //But the opposite is possible (opening leading to end of game)
+    fn test_unreachable_material() {
+        // Position after 33rd move of Anand - Vachier-Lagrave, London Classic 2016 Round 2
+        let game_fen = "6k1/1B3ppp/8/P1n2P2/6P1/2B4P/KPr5/8 b - - 0 33";
+        let e4c5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+        let game_position = position_from_str(game_fen).unwrap();
+        let sicilian_after_move_one = position_from_str(e4c5).unwrap();
+        assert!(
+            game_position.unreachable_pieces_count(&sicilian_after_move_one.board().material())
+        );
+        assert!(
+            !sicilian_after_move_one.unreachable_pieces_count(&game_position.board().material())
+        );
+        assert!(game_position.unreachable_pawns_count(&sicilian_after_move_one.board().material()));
+        assert!(
+            !sicilian_after_move_one.unreachable_pawns_count(&game_position.board().material())
+        );
     }
 }
