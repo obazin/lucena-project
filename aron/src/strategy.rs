@@ -1,12 +1,16 @@
 use shakmaty::Bitboard;
 
-use crate::{BitboardOptionChain, Board, Color, File, Role, Square, SquareZoning};
+use crate::{
+    BitboardOptionChain, Board, Color, File, MinMax, Role, Square, SquareZoning,
+    geometry::ColorZoning,
+};
 
 pub trait StrategicalCharacteristics {
     fn is_open_file(&self, file: File) -> bool;
     fn is_semi_open_file(&self, file: File, color: Color) -> bool;
     fn has_passed_pawn_at(&self, square: Square) -> bool;
     fn has_isolated_pawn_at(&self, square: Square, color: Color) -> bool;
+    fn is_weak_square(&self, square: Square, pov: Color) -> bool;
 }
 
 impl StrategicalCharacteristics for Board {
@@ -43,6 +47,21 @@ impl StrategicalCharacteristics for Board {
                 & self.pawns()
                 & self.by_color(color))
             .is_empty()
+    }
+
+    #[inline]
+    fn is_weak_square(&self, square: Square, pov: Color) -> bool {
+        if square.territory() != pov.territory() {
+            return false;
+        }
+        let adjacent_pawns_in_territory =
+            pov.territory() & Bitboard::from_adjacent_files(square.file()) & self.pawns();
+        adjacent_pawns_in_territory.is_empty()
+            || (if pov == Color::White {
+                adjacent_pawns_in_territory.min_rank() >= square.rank() as u8
+            } else {
+                adjacent_pawns_in_territory.max_rank() <= square.rank() as u8
+            })
     }
 }
 
@@ -101,6 +120,36 @@ mod tests {
             position
                 .board()
                 .has_isolated_pawn_at(Square::D4, Color::White)
+        );
+    }
+
+    #[test]
+    fn test_weak_square() {
+        let sveshnikov = position_from_str(
+            "r1bqkb1r/pp1p1ppp/2n2n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R b KQkq - 1 6",
+        )
+        .unwrap();
+        assert!(sveshnikov.board().is_weak_square(Square::D5, Color::Black));
+        assert!(!sveshnikov.board().is_weak_square(Square::E6, Color::Black));
+        assert!(!sveshnikov.board().is_weak_square(Square::B1, Color::Black));
+
+        let pirc_austrian_attack =
+            position_from_str("rnbqkb1r/ppp1pp1p/3p1np1/8/3PPP2/2N5/PPP3PP/R1BQKBNR b KQkq - 0 4")
+                .unwrap();
+        assert!(
+            pirc_austrian_attack
+                .board()
+                .is_weak_square(Square::E3, Color::White)
+        );
+        assert!(
+            !pirc_austrian_attack
+                .board()
+                .is_weak_square(Square::G4, Color::White)
+        );
+        assert!(
+            !pirc_austrian_attack
+                .board()
+                .is_weak_square(Square::H8, Color::White)
         );
     }
 }

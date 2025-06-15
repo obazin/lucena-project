@@ -58,6 +58,7 @@ impl OccupationMinMax for Chess {
 
 pub trait SquareZoning {
     fn squares_ahead_including_adjacent(&self, pov: Color) -> Bitboard;
+    fn territory(&self) -> Bitboard;
 }
 
 impl SquareZoning for Square {
@@ -71,6 +72,28 @@ impl SquareZoning for Square {
                     Color::Black => sq.rank() < self.rank(),
                 }),
         )
+    }
+
+    fn territory(&self) -> Bitboard {
+        if Bitboard::NORTH.contains(*self) {
+            Bitboard::NORTH
+        } else {
+            Bitboard::SOUTH
+        }
+    }
+}
+
+pub trait ColorZoning {
+    fn territory(&self) -> Bitboard;
+}
+
+impl ColorZoning for Color {
+    fn territory(&self) -> Bitboard {
+        if *self == Color::White {
+            Bitboard::SOUTH
+        } else {
+            Bitboard::NORTH
+        }
     }
 }
 
