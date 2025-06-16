@@ -11,6 +11,8 @@ pub trait StrategicalCharacteristics {
     fn has_passed_pawn_at(&self, square: Square) -> bool;
     fn has_isolated_pawn_at(&self, square: Square, color: Color) -> bool;
     fn is_weak_square(&self, square: Square, pov: Color) -> bool;
+    fn is_potential_outpost(&self, square: Square, pov: Color) -> bool;
+    fn square_is_controlled_by(&self, square: Square, side: Color) -> bool;
 }
 
 impl StrategicalCharacteristics for Board {
@@ -62,6 +64,21 @@ impl StrategicalCharacteristics for Board {
             } else {
                 adjacent_pawns_in_territory.max_rank() <= square.rank() as u8
             })
+    }
+
+    fn is_potential_outpost(&self, square: Square, pov: Color) -> bool {
+        self.is_weak_square(square, pov.other()) && self.square_is_controlled_by(square, pov)
+    }
+
+    fn square_is_controlled_by(&self, square: Square, side: Color) -> bool {
+        let Some(control_rank) = square.defensive_pawn_rank(side) else {
+            return false;
+        };
+        !(Bitboard::from_rank(control_rank)
+            & Bitboard::from_adjacent_files(square.file())
+            & self.pawns()
+            & self.by_color(side))
+        .is_empty()
     }
 }
 
@@ -150,6 +167,33 @@ mod tests {
             !pirc_austrian_attack
                 .board()
                 .is_weak_square(Square::H8, Color::White)
+        );
+    }
+
+    #[test]
+    fn test_potential_outpost() {
+        let petrosian_rashkovsky_76 =
+            position_from_str("r2qr1k1/p4pbp/3p4/2pPn2p/p3P3/4N2R/1PQ2PPP/2B2NK1 w - - 0 19")
+                .unwrap();
+        assert!(
+            petrosian_rashkovsky_76
+                .board()
+                .is_potential_outpost(Square::F5, Color::White)
+        );
+        assert!(
+            !petrosian_rashkovsky_76
+                .board()
+                .is_potential_outpost(Square::E6, Color::White)
+        );
+        assert!(
+            petrosian_rashkovsky_76
+                .board()
+                .is_potential_outpost(Square::B4, Color::Black)
+        );
+        assert!(
+            !petrosian_rashkovsky_76
+                .board()
+                .is_potential_outpost(Square::G4, Color::Black)
         );
     }
 }

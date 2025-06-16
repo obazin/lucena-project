@@ -1,4 +1,4 @@
-use crate::{Bitboard, Chess, Color, File, Position, Square};
+use crate::{Bitboard, Chess, Color, File, Position, Rank, Square};
 
 pub trait MinMax {
     fn min_rank(&self) -> u8;
@@ -59,6 +59,8 @@ impl OccupationMinMax for Chess {
 pub trait SquareZoning {
     fn squares_ahead_including_adjacent(&self, pov: Color) -> Bitboard;
     fn territory(&self) -> Bitboard;
+    fn defensive_pawn_rank(&self, side: Color) -> Option<Rank>;
+    fn offensive_pawn_rank(&self, side: Color) -> Option<Rank>;
 }
 
 impl SquareZoning for Square {
@@ -80,6 +82,16 @@ impl SquareZoning for Square {
         } else {
             Bitboard::SOUTH
         }
+    }
+
+    fn defensive_pawn_rank(&self, side: Color) -> Option<Rank> {
+        self.rank()
+            .offset(if side == Color::White { -1 } else { 1 })
+    }
+
+    fn offensive_pawn_rank(&self, side: Color) -> Option<Rank> {
+        self.rank()
+            .offset(if side == Color::White { 1 } else { -1 })
     }
 }
 

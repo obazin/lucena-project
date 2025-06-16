@@ -1,6 +1,8 @@
 use shakmaty::CastlingMode;
 
-pub use crate::geometry::{BitboardOptionChain, MinMax, OccupationMinMax, SquareZoning};
+pub use crate::geometry::{
+    BitboardOptionChain, ColorZoning, MinMax, OccupationMinMax, SquareZoning,
+};
 pub use crate::material::{BoardMaterial, MaterialCount};
 pub use crate::strategy::StrategicalCharacteristics;
 pub use pgn_reader::{BufferedReader, Nag, Outcome, RawComment, RawHeader, SanPlus, Skip, Visitor};
