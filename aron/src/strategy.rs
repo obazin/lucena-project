@@ -66,10 +66,12 @@ impl StrategicalCharacteristics for Board {
             })
     }
 
+    #[inline]
     fn is_potential_outpost(&self, square: Square, pov: Color) -> bool {
         self.is_weak_square(square, pov.other()) && self.square_is_controlled_by(square, pov)
     }
 
+    #[inline]
     fn square_is_controlled_by(&self, square: Square, side: Color) -> bool {
         let Some(control_rank) = square.defensive_pawn_rank(side) else {
             return false;
