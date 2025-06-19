@@ -73,14 +73,15 @@ impl StrategicalCharacteristics for Board {
 
     #[inline]
     fn square_is_controlled_by(&self, square: Square, side: Color) -> bool {
-        let Some(control_rank) = square.defensive_pawn_rank(side) else {
-            return false;
-        };
-        !(Bitboard::from_rank(control_rank)
-            & Bitboard::from_adjacent_files(square.file())
-            & self.pawns()
-            & self.by_color(side))
-        .is_empty()
+        square
+            .defensive_pawn_rank(side)
+            .is_some_and(|pawn_control_rank| {
+                !(Bitboard::from_rank(pawn_control_rank)
+                    & Bitboard::from_adjacent_files(square.file())
+                    & self.pawns()
+                    & self.by_color(side))
+                .is_empty()
+            })
     }
 }
 
