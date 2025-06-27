@@ -127,10 +127,74 @@ mod tests {
     }
 
     #[test]
+    fn test_board_max_rank() {
+        let game_position = position_from_str("8/2pk4/3n4/3P3R/3K3p/8/8/8 b - - 1 45").unwrap();
+        assert!(game_position.board().by_color(Color::White).max_rank() == 4);
+        assert!(game_position.board().by_color(Color::Black).max_rank() == 6);
+    }
+
+    #[test]
+    fn test_bitboard_merge_with() {
+        assert!(Bitboard::SOUTH.merge_with(None) == Bitboard::SOUTH);
+        assert!(Bitboard::SOUTH.merge_with(Some(Bitboard::NORTH)) == Bitboard::FULL);
+    }
+
+    #[test]
+    fn test_bitboard_from_adjacent_files() {
+        let bitboard = Bitboard::from_adjacent_files(File::C);
+        let bitboard2 = Bitboard::from_adjacent_files(File::A);
+        assert_eq!(bitboard.count(), 16);
+        assert_eq!(bitboard2.count(), 8);
+    }
+
+    #[test]
+    fn test_pawns_min_rank() {
+        let position =
+            position_from_str("5k2/pp3p2/4pB2/3pP2P/n2P1P2/P1r5/1N1K2R1/8 b - - 1 41").unwrap();
+        assert!(position.white_pawns_min_rank() == 2 && position.black_pawns_max_rank() == 6);
+    }
+
+    #[test]
     fn test_squares_ahead() {
         let c6 = Square::C6;
         let ahead_adjacent = c6.squares_ahead_including_adjacent(Color::White);
         let ahead_adjacent_black_pov = c6.squares_ahead_including_adjacent(Color::Black);
         assert!(ahead_adjacent.count() == 6 && ahead_adjacent_black_pov.count() == 15);
+    }
+
+    #[test]
+    fn test_square_territory() {
+        assert!(Square::C6.territory() == Color::Black.territory());
+        assert!(Square::C2.territory() == Color::White.territory());
+        assert!(Square::G4.territory() != Color::Black.territory());
+        assert!(Square::G7.territory() != Color::White.territory());
+        assert!(Square::G7.territory().contains(Square::A8));
+        assert!(Square::G4.territory().contains(Square::A1));
+    }
+
+    #[test]
+    fn test_square_defensive_pawn_rank() {
+        assert!(Square::C6.defensive_pawn_rank(Color::White).unwrap() == Rank::Fifth);
+        assert!(Square::C6.defensive_pawn_rank(Color::Black).unwrap() == Rank::Seventh);
+    }
+
+    #[test]
+    fn test_square_offensive_pawn_rank() {
+        assert!(Square::C6.offensive_pawn_rank(Color::White).unwrap() == Rank::Seventh);
+        assert!(Square::C6.offensive_pawn_rank(Color::Black).unwrap() == Rank::Fifth);
+    }
+
+    #[test]
+    fn test_color_zoning() {
+        assert!(Color::White.territory() == Bitboard::SOUTH);
+        assert!(Color::Black.territory() == Bitboard::NORTH);
+        assert!(
+            Color::White.territory().contains(Square::A1)
+                && !Color::White.territory().contains(Square::C8)
+        );
+        assert!(
+            !Color::Black.territory().contains(Square::A1)
+                && Color::Black.territory().contains(Square::C8)
+        );
     }
 }
