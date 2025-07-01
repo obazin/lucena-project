@@ -1,5 +1,5 @@
 use crate::Chess;
-use shakmaty::{ByColor, ByRole, Position};
+use shakmaty::{ByColor, ByRole, Color, Position, Role};
 
 pub type BoardMaterial = ByColor<ByRole<u8>>;
 
@@ -9,6 +9,7 @@ pub trait MaterialCount {
     fn total_pieces_number(&self) -> u8;
     fn unreachable_pieces_count(&self, searched_material: &BoardMaterial) -> bool;
     fn unreachable_pawns_count(&self, searched_material: &BoardMaterial) -> bool;
+    fn pieces_count(&self, color: Color, role: Role) -> u8;
 }
 
 impl MaterialCount for BoardMaterial {
@@ -42,6 +43,22 @@ impl MaterialCount for BoardMaterial {
         self.white.pawn < searched_material.white.pawn
             || self.black.pawn < searched_material.black.pawn
     }
+
+    #[inline]
+    fn pieces_count(&self, color: Color, role: Role) -> u8 {
+        let side = match color {
+            Color::White => self.white,
+            Color::Black => self.black,
+        };
+        match role {
+            Role::Pawn => side.pawn,
+            Role::Rook => side.rook,
+            Role::Knight => side.knight,
+            Role::Bishop => side.bishop,
+            Role::Queen => side.queen,
+            Role::King => side.king,
+        }
+    }
 }
 
 impl MaterialCount for Chess {
@@ -72,6 +89,11 @@ impl MaterialCount for Chess {
         self.board()
             .material()
             .unreachable_pawns_count(searched_material)
+    }
+
+    #[inline]
+    fn pieces_count(&self, color: Color, role: Role) -> u8 {
+        self.board().material().pieces_count(color, role)
     }
 }
 
