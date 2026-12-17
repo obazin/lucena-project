@@ -18,13 +18,12 @@ mod strategy;
 
 pub type Chess = shakmaty::Chess;
 
+/// The position a FEN describes, or `None` when the text is not a FEN or the
+/// position it describes is illegal (no king, the side not to move in check…).
 #[inline]
 pub fn position_from_str(input: &str) -> Option<Chess> {
-    if let Ok(fen) = Fen::from_ascii(input.as_bytes()) {
-        Some(Chess::from_setup(fen.into_setup(), CastlingMode::Standard).unwrap())
-    } else {
-        None
-    }
+    let fen = Fen::from_ascii(input.as_bytes()).ok()?;
+    Chess::from_setup(fen.into_setup(), CastlingMode::Standard).ok()
 }
 
 #[inline]
@@ -49,5 +48,15 @@ mod tests {
                 && e4.role == Role::Pawn
                 && e4.color == Color::White
         );
+    }
+
+    #[test]
+    fn test_position_from_str_refuses_what_is_not_a_legal_position() {
+        // Not a FEN.
+        assert!(position_from_str("e4 e5").is_none());
+        // Well-formed FENs of positions that cannot occur: no kings, and Black
+        // in check with White to move.
+        assert!(position_from_str("8/8/8/8/8/8/8/8 w - - 0 1").is_none());
+        assert!(position_from_str("4k3/8/8/8/8/8/8/4R1K1 w - - 0 1").is_none());
     }
 }
