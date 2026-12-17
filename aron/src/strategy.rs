@@ -56,8 +56,10 @@ impl StrategicalCharacteristics for Board {
         if square.territory() != pov.territory() {
             return false;
         }
-        let adjacent_pawns_in_territory =
-            pov.territory() & Bitboard::from_adjacent_files(square.file()) & self.pawns();
+        let adjacent_pawns_in_territory = pov.territory()
+            & Bitboard::from_adjacent_files(square.file())
+            & self.pawns()
+            & self.by_color(pov);
         adjacent_pawns_in_territory.is_empty()
             || (if pov == Color::White {
                 adjacent_pawns_in_territory.min_rank() >= square.rank() as u8
@@ -170,6 +172,28 @@ mod tests {
             !pirc_austrian_attack
                 .board()
                 .is_weak_square(Square::H8, Color::White)
+        );
+    }
+
+    #[test]
+    fn test_weak_square_ignores_opponent_pawns() {
+        // Black has no pawn able to defend d5: the white pawn on e6 sits on an
+        // adjacent file inside Black's territory but can never guard d5 for Black.
+        let white_pawn_in_black_territory =
+            position_from_str("4k3/8/4P3/8/8/8/8/4K3 w - - 0 1").unwrap();
+        assert!(
+            white_pawn_in_black_territory
+                .board()
+                .is_weak_square(Square::D5, Color::Black)
+        );
+
+        // Symmetric case: the black pawn on d2 cannot guard e3 for White.
+        let black_pawn_in_white_territory =
+            position_from_str("4k3/8/8/8/8/8/3p4/7K w - - 0 1").unwrap();
+        assert!(
+            black_pawn_in_white_territory
+                .board()
+                .is_weak_square(Square::E3, Color::White)
         );
     }
 
