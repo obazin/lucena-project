@@ -5,7 +5,9 @@
 mod color;
 mod piece;
 mod role;
+mod square;
 
 pub use color::Color;
 pub use piece::Piece;
 pub use role::Role;
+pub use square::{File, ParseSquareError, Rank, Square};
