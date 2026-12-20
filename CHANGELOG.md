@@ -5,3 +5,5 @@ Every change visible to a user of the published crates, newest first. The format
 ## Unreleased
 
 - The workspace: `judith`, `judith-pgn` and `judith-conformance`, empty, on edition 2024, MIT-licensed.
+- `Color`, the two sides, and `Role`, the six kinds of piece.
+- `Piece`, a role of a colour, read from and written as its FEN letter.
