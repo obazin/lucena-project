@@ -92,6 +92,30 @@ impl Bitboard {
         self.0 == 0
     }
 
+    /// The set whose bit `n` stands for the square of index `n`; for the attack tables, which multiply the bits.
+    #[must_use]
+    pub(crate) const fn from_bits(bits: u64) -> Bitboard {
+        Bitboard(bits)
+    }
+
+    /// The set's bits, bit `n` standing for the square of index `n`; for the attack tables.
+    #[must_use]
+    pub(crate) const fn bits(self) -> u64 {
+        self.0
+    }
+
+    /// The squares in either set, as `|` but usable in a `const fn`.
+    #[must_use]
+    pub(crate) const fn union(self, other: Bitboard) -> Bitboard {
+        Bitboard(self.0 | other.0)
+    }
+
+    /// The squares of `self` not in `other`, as `-` but usable in a `const fn`.
+    #[must_use]
+    pub(crate) const fn difference(self, other: Bitboard) -> Bitboard {
+        Bitboard(self.0 & !other.0)
+    }
+
     /// The square of the set with the lowest index (the nearest a1, rank by rank), or `None` when the set is empty.
     #[must_use]
     #[expect(

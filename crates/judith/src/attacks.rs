@@ -9,7 +9,7 @@
     )
 )]
 
-use crate::{Bitboard, Color, Square};
+use crate::{Bitboard, Color, File, Rank, Square};
 
 /// The eight jumps of a knight, as (file, rank) offsets.
 const KNIGHT_OFFSETS: [(i8, i8); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
@@ -72,9 +72,266 @@ pub(crate) fn pawn_attacks(color: Color, square: Square) -> Bitboard {
     PAWN_ATTACKS[side][usize::from(square.index())]
 }
 
+mod magic_numbers;
+
+use magic_numbers::{BISHOP_MAGIC_NUMBERS, ROOK_MAGIC_NUMBERS};
+
+/// The eight directions a slider moves in, as (file, rank) steps: north, north-east, east, south-east, south, south-west, west, north-west.
+const DIRECTIONS: [(i8, i8); 8] = [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)];
+
+/// The rook's four directions, as indices into `DIRECTIONS`: north, east, south, west.
+const ROOK_DIRECTIONS: [usize; 4] = [0, 2, 4, 6];
+
+/// The bishop's four directions, as indices into `DIRECTIONS`: the diagonals.
+const BISHOP_DIRECTIONS: [usize; 4] = [1, 3, 5, 7];
+
+/// The entries of the rook's table: 2 to the number of relevant squares, added over the 64 squares.
+const ROOK_TABLE_SIZE: usize = 102_400;
+
+/// The entries of the bishop's table, counted the same way.
+const BISHOP_TABLE_SIZE: usize = 5_248;
+
+/// For each direction and square, the squares from `square` to the edge of the board in that direction, `square` excluded.
+const RAYS: [[Bitboard; 64]; 8] = {
+    let mut rays = [[Bitboard::EMPTY; 64]; 8];
+    let mut direction = 0;
+    while direction < 8 {
+        let (file_step, rank_step) = DIRECTIONS[direction];
+        let mut index = 0;
+        while index < 64 {
+            let mut current = Square::ALL[index];
+            while let Some(next) = current.offset(file_step, rank_step) {
+                rays[direction][index] = rays[direction][index].with(next);
+                current = next;
+            }
+            index += 1;
+        }
+        direction += 1;
+    }
+    rays
+};
+
+/// The squares a slider on `square` attacks in one direction: the ray up to its first occupied square, which it includes, or to the edge.
+///
+/// The first occupied square is the lowest set bit of the ray's blockers when the direction goes up the square indices, the highest when it goes down; the ray beyond it is that square's own ray in the same direction. No loop walks the ray: the tables call this for every occupancy of every square at compile time, and a walk would make that evaluation too long.
+const fn ray_attacks(square: Square, occupied: Bitboard, direction: usize) -> Bitboard {
+    let ray = RAYS[direction][square.index() as usize];
+    let blockers = ray.bits() & occupied.bits();
+    if blockers == 0 {
+        return ray;
+    }
+    let (file_step, rank_step) = DIRECTIONS[direction];
+    let upwards = rank_step > 0 || (rank_step == 0 && file_step > 0);
+    let first = if upwards {
+        blockers.trailing_zeros()
+    } else {
+        blockers.ilog2()
+    };
+    ray.difference(RAYS[direction][first as usize])
+}
+
+/// The squares a slider on `square` attacks along its four `directions`.
+const fn slide(square: Square, occupied: Bitboard, directions: &[usize; 4]) -> Bitboard {
+    ray_attacks(square, occupied, directions[0])
+        .union(ray_attacks(square, occupied, directions[1]))
+        .union(ray_attacks(square, occupied, directions[2]))
+        .union(ray_attacks(square, occupied, directions[3]))
+}
+
+/// The squares whose occupancy changes a slider's attacks from `square`: its rays on an empty board, without the edge squares beyond its own file and rank, since a piece on the last square of a ray blocks nothing further.
+const fn relevant_squares(square: Square, directions: &[usize; 4]) -> Bitboard {
+    let back_ranks = Bitboard::from_rank(Rank::First).union(Bitboard::from_rank(Rank::Eighth));
+    let side_files = Bitboard::from_file(File::A).union(Bitboard::from_file(File::H));
+    let edges = back_ranks
+        .difference(Bitboard::from_rank(square.rank()))
+        .union(side_files.difference(Bitboard::from_file(square.file())));
+    slide(square, Bitboard::EMPTY, directions).difference(edges)
+}
+
+/// Where one square's attacks sit in a slider's table: the relevant squares, the magic number, the shift that keeps the top bits of the product, and the first entry.
+#[derive(Clone, Copy)]
+struct Magic {
+    relevant: Bitboard,
+    number: u64,
+    shift: u32,
+    offset: usize,
+}
+
+impl Magic {
+    /// The table entry holding the attacks when `occupied` holds the pieces on the board.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the shift keeps at most 12 bits of the product, an index below 4,096"
+    )]
+    const fn index(self, occupied: Bitboard) -> usize {
+        let key = (occupied.bits() & self.relevant.bits()).wrapping_mul(self.number) >> self.shift;
+        self.offset + key as usize
+    }
+}
+
+/// The 64 squares' places in a slider's table, laid out from a1 to h8.
+const fn magics(directions: &[usize; 4], numbers: &[u64; 64]) -> [Magic; 64] {
+    let mut magics = [Magic {
+        relevant: Bitboard::EMPTY,
+        number: 0,
+        shift: 0,
+        offset: 0,
+    }; 64];
+    let mut offset = 0;
+    let mut index = 0;
+    while index < 64 {
+        let relevant = relevant_squares(Square::ALL[index], directions);
+        let bits = relevant.count();
+        magics[index] = Magic {
+            relevant,
+            number: numbers[index],
+            shift: 64 - bits,
+            offset,
+        };
+        offset += 1 << bits;
+        index += 1;
+    }
+    magics
+}
+
+/// Fills a slider's table for the squares of index `first` to `last`, `last` excluded, into `table`, which starts at the entries of `first`: for every square, each subset of its relevant squares (enumerated by the Carry-Rippler trick, Chess Programming Wiki, "Traversing Subsets of a Set") goes to its entry.
+///
+/// Returns `false`, and stops, at a destructive collision: two subsets with different attacks sent to one entry, which a wrong magic number would cause. The constants that call it assert the result, so a collision fails the build.
+const fn fill_squares(
+    table: &mut [Bitboard],
+    first: usize,
+    last: usize,
+    directions: &[usize; 4],
+    numbers: &[u64; 64],
+) -> bool {
+    let magics = magics(directions, numbers);
+    let start = magics[first].offset;
+    let mut index = first;
+    while index < last {
+        let square = Square::ALL[index];
+        let magic = magics[index];
+        let relevant = magic.relevant.bits();
+        let mut subset: u64 = 0;
+        loop {
+            let occupied = Bitboard::from_bits(subset);
+            let attacks = slide(square, occupied, directions);
+            let entry = magic.index(occupied) - start;
+            // A slider always attacks at least one square, so an empty entry is one not written yet.
+            if !table[entry].is_empty() && table[entry].bits() != attacks.bits() {
+                return false;
+            }
+            table[entry] = attacks;
+            subset = subset.wrapping_sub(relevant) & relevant;
+            if subset == 0 {
+                break;
+            }
+        }
+        index += 1;
+    }
+    true
+}
+
+/// Fills a slider's whole table, square by square from a1; `false` at a destructive collision.
+const fn fill_table(table: &mut [Bitboard], directions: &[usize; 4], numbers: &[u64; 64]) -> bool {
+    fill_squares(table, 0, 64, directions, numbers)
+}
+
+/// The rook's table entries for the squares of index `FIRST` to `LAST`, `LAST` excluded, of which there are `SIZE`.
+///
+/// The compiler counts the steps of each constant's evaluation and, past 2,000,000, stops the build, taking a long evaluation for an endless loop. The rook's whole table takes more, so it is filled in parts of 10,240 entries, each evaluated on its own: a rank, or half of the first and the last ranks, whose squares have more relevant squares. A part three times as large still evaluates under the limit.
+struct RookPart<const FIRST: usize, const LAST: usize, const SIZE: usize>;
+
+impl<const FIRST: usize, const LAST: usize, const SIZE: usize> RookPart<FIRST, LAST, SIZE> {
+    const ENTRIES: [Bitboard; SIZE] = {
+        let magics = magics(&ROOK_DIRECTIONS, &ROOK_MAGIC_NUMBERS);
+        let end = if LAST == 64 {
+            ROOK_TABLE_SIZE
+        } else {
+            magics[LAST].offset
+        };
+        assert!(
+            end - magics[FIRST].offset == SIZE,
+            "a part of the rook's table has the wrong size"
+        );
+        let mut entries = [Bitboard::EMPTY; SIZE];
+        assert!(
+            fill_squares(&mut entries, FIRST, LAST, &ROOK_DIRECTIONS, &ROOK_MAGIC_NUMBERS),
+            "a rook's magic number sends two occupancies with different attacks to one entry"
+        );
+        entries
+    };
+}
+
+/// Copies `part` into `table` from the entry `start`, and gives the entry after it.
+const fn place(table: &mut [Bitboard], start: usize, part: &[Bitboard]) -> usize {
+    let mut index = 0;
+    while index < part.len() {
+        table[start + index] = part[index];
+        index += 1;
+    }
+    start + part.len()
+}
+
+static ROOK_MAGICS: [Magic; 64] = magics(&ROOK_DIRECTIONS, &ROOK_MAGIC_NUMBERS);
+static BISHOP_MAGICS: [Magic; 64] = magics(&BISHOP_DIRECTIONS, &BISHOP_MAGIC_NUMBERS);
+
+static ROOK_TABLE: [Bitboard; ROOK_TABLE_SIZE] = {
+    let mut table = [Bitboard::EMPTY; ROOK_TABLE_SIZE];
+    let mut start = 0;
+    start = place(&mut table, start, &RookPart::<0, 4, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<4, 8, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<8, 16, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<16, 24, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<24, 32, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<32, 40, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<40, 48, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<48, 56, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<56, 60, 10240>::ENTRIES);
+    start = place(&mut table, start, &RookPart::<60, 64, 10240>::ENTRIES);
+    assert!(
+        start == ROOK_TABLE_SIZE,
+        "the parts of the rook's table do not cover it"
+    );
+    table
+};
+
+static BISHOP_TABLE: [Bitboard; BISHOP_TABLE_SIZE] = {
+    let mut table = [Bitboard::EMPTY; BISHOP_TABLE_SIZE];
+    assert!(
+        fill_table(&mut table, &BISHOP_DIRECTIONS, &BISHOP_MAGIC_NUMBERS),
+        "a bishop's magic number sends two occupancies with different attacks to one entry"
+    );
+    table
+};
+
+/// The squares a rook on `square` attacks when `occupied` holds the pieces on the board: along its file and rank, up to and including the first piece each way.
+#[inline]
+#[must_use]
+pub(crate) fn rook_attacks(square: Square, occupied: Bitboard) -> Bitboard {
+    ROOK_TABLE[ROOK_MAGICS[usize::from(square.index())].index(occupied)]
+}
+
+/// The squares a bishop on `square` attacks when `occupied` holds the pieces on the board: along its diagonals, up to and including the first piece each way.
+#[inline]
+#[must_use]
+pub(crate) fn bishop_attacks(square: Square, occupied: Bitboard) -> Bitboard {
+    BISHOP_TABLE[BISHOP_MAGICS[usize::from(square.index())].index(occupied)]
+}
+
+/// The squares a queen on `square` attacks: a rook's and a bishop's together.
+#[inline]
+#[must_use]
+pub(crate) fn queen_attacks(square: Square, occupied: Bitboard) -> Bitboard {
+    rook_attacks(square, occupied) | bishop_attacks(square, occupied)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{KING_OFFSETS, KNIGHT_OFFSETS, PAWN_OFFSETS, king_attacks, knight_attacks, leaper_table, pawn_attacks};
+    use super::{
+        BISHOP_DIRECTIONS, BISHOP_MAGIC_NUMBERS, BISHOP_TABLE, BISHOP_TABLE_SIZE, KING_OFFSETS, KNIGHT_OFFSETS,
+        PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, bishop_attacks, fill_table,
+        king_attacks, knight_attacks, leaper_table, pawn_attacks, queen_attacks, relevant_squares, rook_attacks,
+    };
     use crate::{Bitboard, Color, Square};
 
     fn set(squares: &[Square]) -> Bitboard {
@@ -160,5 +417,223 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The relevant occupancy bits of each square, a1 to h8, from the Chess Programming Wiki, "Magic Bitboards".
+    const ROOK_BITS: [u32; 64] = [
+        12, 11, 11, 11, 11, 11, 11, 12, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        11, 10, 10, 10, 10, 10, 10, 11, //
+        12, 11, 11, 11, 11, 11, 11, 12, //
+    ];
+
+    /// The same for the bishop.
+    const BISHOP_BITS: [u32; 64] = [
+        6, 5, 5, 5, 5, 5, 5, 6, //
+        5, 5, 5, 5, 5, 5, 5, 5, //
+        5, 5, 7, 7, 7, 7, 5, 5, //
+        5, 5, 7, 9, 9, 7, 5, 5, //
+        5, 5, 7, 9, 9, 7, 5, 5, //
+        5, 5, 7, 7, 7, 7, 5, 5, //
+        5, 5, 5, 5, 5, 5, 5, 5, //
+        6, 5, 5, 5, 5, 5, 5, 6, //
+    ];
+
+    #[test]
+    fn the_masks_hold_the_published_number_of_relevant_squares() {
+        for square in Square::ALL {
+            let index = usize::from(square.index());
+            assert_eq!(
+                relevant_squares(square, &ROOK_DIRECTIONS).count(),
+                ROOK_BITS[index],
+                "rook on {square}"
+            );
+            assert_eq!(
+                relevant_squares(square, &BISHOP_DIRECTIONS).count(),
+                BISHOP_BITS[index],
+                "bishop on {square}"
+            );
+        }
+        let entries = |bits: &[u32; 64]| bits.iter().map(|count| 1_usize << count).sum::<usize>();
+        assert_eq!(entries(&ROOK_BITS), ROOK_TABLE_SIZE);
+        assert_eq!(entries(&BISHOP_BITS), BISHOP_TABLE_SIZE);
+        assert_eq!((ROOK_TABLE_SIZE, BISHOP_TABLE_SIZE), (102_400, 5_248));
+    }
+
+    /// Chess Programming Wiki, "Rook Attacks" and "Bishop Attacks": on an empty board a rook attacks 14 squares from anywhere, and the bishop attacks of the 64 squares add up to 560.
+    #[test]
+    fn on_an_empty_board_a_rook_attacks_14_squares_and_the_bishops_total_560() {
+        for square in Square::ALL {
+            assert_eq!(rook_attacks(square, Bitboard::EMPTY).count(), 14, "{square}");
+        }
+        let total: u32 = Square::ALL
+            .into_iter()
+            .map(|square| bishop_attacks(square, Bitboard::EMPTY).count())
+            .sum();
+        assert_eq!(total, 560);
+    }
+
+    #[test]
+    fn a_slider_stops_at_the_first_piece_in_its_way() {
+        let occupied = set(&[Square::E6, Square::C4, Square::G2, Square::B7]);
+        assert_eq!(
+            rook_attacks(Square::E4, occupied),
+            set(&[
+                Square::E5,
+                Square::E6,
+                Square::F4,
+                Square::G4,
+                Square::H4,
+                Square::E3,
+                Square::E2,
+                Square::E1,
+                Square::D4,
+                Square::C4,
+            ])
+        );
+        assert_eq!(
+            bishop_attacks(Square::E4, occupied),
+            set(&[
+                Square::F5,
+                Square::G6,
+                Square::H7,
+                Square::F3,
+                Square::G2,
+                Square::D3,
+                Square::C2,
+                Square::B1,
+                Square::D5,
+                Square::C6,
+                Square::B7,
+            ])
+        );
+        assert_eq!(
+            queen_attacks(Square::E4, occupied),
+            rook_attacks(Square::E4, occupied) | bishop_attacks(Square::E4, occupied)
+        );
+    }
+
+    /// The rook's directions for `walk`, as (file, rank) steps.
+    const STRAIGHT: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+
+    /// The bishop's directions for `walk`.
+    const DIAGONAL: [(i32, i32); 4] = [(1, 1), (1, -1), (-1, -1), (-1, 1)];
+
+    /// The squares a slider attacks, walked ray by ray on file and rank numbers: a reference written apart from the tables.
+    fn walk(square: Square, occupied: Bitboard, directions: [(i32, i32); 4]) -> Bitboard {
+        let mut attacks = Bitboard::EMPTY;
+        for (file_step, rank_step) in directions {
+            let (mut file, mut rank) = (i32::from(square.file().index()), i32::from(square.rank().index()));
+            loop {
+                file += file_step;
+                rank += rank_step;
+                let Some(target) = u8::try_from(rank * 8 + file)
+                    .ok()
+                    .filter(|_| (0..8).contains(&file) && (0..8).contains(&rank))
+                    .and_then(Square::from_index)
+                else {
+                    break;
+                };
+                attacks.insert(target);
+                if occupied.contains(target) {
+                    break;
+                }
+            }
+        }
+        attacks
+    }
+
+    /// Every relevant occupancy of every square, 107,648 in all: each lookup the tables can be asked once the occupied squares are masked.
+    #[test]
+    fn the_lookups_equal_a_ray_walk_on_every_relevant_occupancy() {
+        for square in Square::ALL {
+            for (directions, steps, lookup) in [
+                (
+                    &ROOK_DIRECTIONS,
+                    STRAIGHT,
+                    rook_attacks as fn(Square, Bitboard) -> Bitboard,
+                ),
+                (&BISHOP_DIRECTIONS, DIAGONAL, bishop_attacks),
+            ] {
+                let relevant = relevant_squares(square, directions);
+                let mut occupied = Bitboard::EMPTY;
+                // The Carry-Rippler enumeration of the subsets of `relevant`, from the empty set back to it.
+                loop {
+                    assert_eq!(
+                        lookup(square, occupied),
+                        walk(square, occupied, steps),
+                        "{square} with {occupied:?}"
+                    );
+                    occupied = Bitboard::from_bits(occupied.bits().wrapping_sub(relevant.bits()) & relevant.bits());
+                    if occupied.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_lookups_equal_a_ray_walk_on_random_occupancies() {
+        // xorshift64 (Marsaglia, "Xorshift RNGs", 2003) from a fixed seed, so the occupancies are the same on every run.
+        let mut state: u64 = 0x0DDB_1A5E_5BAD_5EED;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for square in Square::ALL {
+            for round in 0..10_000 {
+                // Dense, medium and sparse boards in turn.
+                let bits = match round % 3 {
+                    0 => next() | next(),
+                    1 => next(),
+                    _ => next() & next() & next(),
+                };
+                let occupied = Bitboard::from_bits(bits);
+                let rook = walk(square, occupied, STRAIGHT);
+                let bishop = walk(square, occupied, DIAGONAL);
+                assert_eq!(
+                    rook_attacks(square, occupied),
+                    rook,
+                    "rook on {square} with {occupied:?}"
+                );
+                assert_eq!(
+                    bishop_attacks(square, occupied),
+                    bishop,
+                    "bishop on {square} with {occupied:?}"
+                );
+                assert_eq!(
+                    queen_attacks(square, occupied),
+                    rook | bishop,
+                    "queen on {square} with {occupied:?}"
+                );
+            }
+        }
+    }
+
+    /// Zero sends every occupancy to the square's first entry, so two occupancies with different attacks meet there: a destructive collision, reported rather than written.
+    #[test]
+    fn a_magic_number_that_collides_is_refused() {
+        let mut rook = vec![Bitboard::EMPTY; ROOK_TABLE_SIZE];
+        assert!(!fill_table(&mut rook, &ROOK_DIRECTIONS, &[0; 64]));
+        let mut bishop = vec![Bitboard::EMPTY; BISHOP_TABLE_SIZE];
+        assert!(!fill_table(&mut bishop, &BISHOP_DIRECTIONS, &[0; 64]));
+    }
+
+    /// The slider tables are built at compile time, which line coverage does not see; building them again at run time lets it see the builder. The ray-walk tests check the values.
+    #[test]
+    fn the_slider_tables_built_at_run_time_equal_the_compiled_ones() {
+        let mut rook = vec![Bitboard::EMPTY; ROOK_TABLE_SIZE];
+        assert!(fill_table(&mut rook, &ROOK_DIRECTIONS, &ROOK_MAGIC_NUMBERS));
+        assert_eq!(rook[..], ROOK_TABLE[..]);
+        let mut bishop = vec![Bitboard::EMPTY; BISHOP_TABLE_SIZE];
+        assert!(fill_table(&mut bishop, &BISHOP_DIRECTIONS, &BISHOP_MAGIC_NUMBERS));
+        assert_eq!(bishop[..], BISHOP_TABLE[..]);
     }
 }
