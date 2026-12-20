@@ -1,0 +1,23 @@
+# Scope
+
+## What judith provides
+
+The capabilities below bound judith's public API: an item outside them is proposed to the user before it is added (`.claude/rules/api.md`). Names are judith's own, in full words.
+
+**Squares and sets.** Colours, roles (pawn to king), pieces; squares, files and ranks, with their named constants, offsets and conversions; bitboards with the usual constants (empty, full, a file, a rank, each half of the board), membership, iteration over their squares, collection from squares and the bit operators.
+
+**The board.** The piece on a square, the squares of a colour, of a role, of a piece, all occupied squares, and the material of each side.
+
+**Positions.** The starting position; a position from a FEN or from a setup, validated (one king each, no pawn on a back rank, the side not to move not in check, castling rights and en passant square consistent); back to a setup; the side to move, castling rights, en passant square, halfmove clock and fullmove number; the legal moves; playing a move, checked or unchecked; check, checkmate, stalemate, insufficient material and the outcome.
+
+**Moves.** Origin, destination, role, promotion, capture, castling and en passant.
+
+**Notation.** FEN and EPD, read and written, the en passant square written only when a capture is legal; a lenient reading that keeps what it can use. UCI moves, read and written, castling as the king's two-square move, and converted to a legal move of a position. SAN, read and written with its check or mate suffix, converted to a legal move with an error when none or several match.
+
+**Hashing.** A 64-bit Zobrist hash of a position on the PolyGlot key table, the en passant square counted only when a capture is legal, as 8 big-endian bytes when serialised.
+
+**PGN reading** (`judith-pgn`). Reading games one after the other from bytes, calling a visitor for the start of the tags, each tag (name and raw value), the start of the movetext, each move as SAN with its suffix, each NAG, each comment (raw), each variation (which the visitor may skip) and its end, the result, and the end of the game; the visitor decides when to stop.
+
+## What judith leaves out
+
+Variants, Chess960 castling and FEN, Syzygy tablebase probing, engines and search, PGN writing, and public attack tables or other representation details.

@@ -1,0 +1,16 @@
+# Documentation
+
+## Mandatory
+
+- A doc comment, a module header or a `docs/*.md` page answers three questions: what it is, why it exists, how it is used. It describes the present, concisely.
+- Every public item has a doc comment; each entry point (parsing a FEN, generating moves, reading a PGN) has an example that runs as a doc test.
+- `docs/design.md` describes the architecture as it is; `docs/scope.md` what judith provides; `CHANGELOG.md`, under `Unreleased`, every change of the published crates' behaviour or API.
+- A decision goes to `docs/decisions/`, one numbered file each, never rewritten once accepted: a later decision supersedes it and says so. Its history goes to commit messages.
+- Markdown paragraphs are one line each; newlines only where they mean something (headings, lists, tables, code blocks).
+- A path named in a doc exists (`just audit` checks).
+
+## Forbidden
+
+- Narrating the past in living docs: "used to be", "was renamed from", "we considered X".
+- Summarising code in `CLAUDE.md` or in a rule file.
+- Hard-wrapping Markdown at a column.

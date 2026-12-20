@@ -1,0 +1,40 @@
+# Design
+
+## What judith is
+
+A Rust library of the rules of standard chess and of its notations, MIT-licensed so that any program can depend on it (`docs/scope.md`, `docs/decisions/0001-scope-and-licence.md`). It covers standard chess only: no variant and no Chess960, now or later, which keeps castling and FEN to their standard forms. It knows nothing of the programs that use it.
+
+## Crates
+
+- `judith`: the core, with no dependency. Squares, files, ranks, colours, roles and pieces; bitboards; the board; positions with their legal moves; FEN and EPD; SAN; UCI; Zobrist hashes.
+- `judith-pgn`: the PGN reader, on top of `judith` for SAN.
+- `judith-conformance`: never published. Perft, the differential tests against shakmaty and pgn-reader, and the comparison benchmarks. The only member allowed to depend on those GPL-licensed crates (`.claude/rules/clean-room.md`).
+- `xtask`: never published. The deterministic audit (`docs/audit.md`).
+
+## Representation
+
+The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than shakmaty:
+
+- `Square` is a `u8` from 0 (a1) to 63 (h8), `Bitboard` a `u64` with bit `n` for square `n`; both are `Copy` newtypes.
+- Slider attacks come from magic bitboards whose tables are computed at compile time by `const fn`: no build script and no initialisation at runtime. An optional cargo feature uses BMI2 PEXT instead, giving the same results, both tested.
+- The board is small and `Copy`: playing a move copies it, there is no undo. Beside the pieces, it caches the checkers and the pinned pieces of the side to move, so legality is settled while generating, with check and pin masks, instead of playing each move and testing it.
+- Move generation fills a fixed-capacity list on the stack (218 moves, the most any legal position has), never the heap.
+- The Zobrist hash uses the PolyGlot key table, the public standard of opening books, so its values can be checked against published ones; `play` updates it incrementally, and a test compares it with the hash computed from scratch.
+
+## Interface
+
+- Named in full words (`.claude/rules/api.md`), with the chess standards kept as names (`Fen`, `San`, `Uci`, `Pgn`): `en_passant_square`, `fullmove_number`, never an abbreviation.
+- Parsing never panics: FEN, SAN, UCI and PGN input returns a typed error.
+- `play_unchecked` exists for replaying moves already known legal (a PGN main line after SAN conversion); `play` checks.
+
+## Conformance
+
+judith is right when independent references agree with it:
+
+1. Perft node counts of published test positions, to depth 6 in release mode.
+2. Differential tests against shakmaty and pgn-reader on generated positions and real PGN: same legal moves, same SAN, same FEN, same games read.
+3. For the Zobrist hash, the published PolyGlot hashes of reference positions.
+
+## Performance
+
+Measured, never assumed (`.claude/rules/performance.md`, `docs/performance.md`): perft speed, PGN replay throughput and SAN conversion, each against shakmaty and chess on the same machine.

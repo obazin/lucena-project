@@ -1,0 +1,83 @@
+{
+    "permissions": {
+        "allow": [
+            "Bash(cargo build *)",
+            "Bash(cargo check *)",
+            "Bash(cargo test *)",
+            "Bash(cargo clippy *)",
+            "Bash(cargo fmt *)",
+            "Bash(cargo doc *)",
+            "Bash(cargo run *)",
+            "Bash(cargo tree *)",
+            "Bash(cargo metadata *)",
+            "Bash(cargo bench *)",
+            "Bash(cargo deny *)",
+            "Bash(cargo audit*)",
+            "Bash(cargo llvm-cov *)",
+            "Bash(cargo search *)",
+            "Bash(rustc --version)",
+            "Bash(just *)",
+            "Bash(nix develop *)",
+            "Bash(ast-grep *)",
+            "Bash(sg *)",
+            "Bash(git status*)",
+            "Bash(git log *)",
+            "Bash(git diff *)",
+            "Bash(git show *)",
+            "Bash(git add *)",
+            "Bash(git commit *)",
+            "Bash(git switch *)",
+            "Bash(git branch *)",
+            "Bash(git mv *)",
+            "Bash(git rm *)",
+            "Bash(git fetch *)",
+            "Bash(git merge --ff-only *)",
+            "Bash(gh issue *)",
+            "Bash(gh label *)",
+            "Bash(gh repo view*)",
+            "Bash(gh api *)",
+            "Skill(audit)",
+            "mcp__context7__*",
+            "Read(//tmp/**)"
+        ],
+        "ask": [
+            "Bash(git push *)",
+            "Bash(git reset --hard*)",
+            "Bash(git branch -D *)",
+            "Bash(git clean *)",
+            "Bash(git rebase *)",
+            "Bash(git checkout -- *)",
+            "Bash(git restore *)",
+            "Bash(cargo publish*)"
+        ]
+    },
+    "enabledMcpjsonServers": [
+        "context7"
+    ],
+    "hooks": {
+        "PreToolUse": [
+            {
+                "matcher": "Edit|Write",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "jq -r '.tool_input.file_path // empty' | { read -r f; [ -n \"$f\" ] && echo \"$f\" | grep -qE '(Cargo\\.lock|flake\\.lock)$' && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Do not edit lock files directly: use cargo update or nix flake update\"}}'; } 2>/dev/null || true"
+                    }
+                ]
+            }
+        ],
+        "PostToolUse": [
+            {
+                "matcher": "Edit|Write",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "statusMessage": "cargo check...",
+                        "timeout": 300,
+                        "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in *.rs) root=$(git -C \"$(dirname \"$f\")\" rev-parse --show-toplevel 2>/dev/null) || exit 0; out=$(cd \"$root\" && nix develop --quiet -c cargo check --workspace --all-targets --quiet --message-format=short 2>&1) || { printf '%s\\n' \"$out\" | grep -vE '^(warning: Git tree|judith ·)' | tail -25 >&2; exit 2; } ;; esac; }"
+                    }
+                ]
+            }
+        ]
+    }
+}
