@@ -332,6 +332,7 @@ mod tests {
         PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, bishop_attacks, fill_table,
         king_attacks, knight_attacks, leaper_table, pawn_attacks, queen_attacks, relevant_squares, rook_attacks,
     };
+    use crate::random::Xorshift;
     use crate::{Bitboard, Color, Square};
 
     fn set(squares: &[Square]) -> Bitboard {
@@ -579,21 +580,14 @@ mod tests {
 
     #[test]
     fn the_lookups_equal_a_ray_walk_on_random_occupancies() {
-        // xorshift64 (Marsaglia, "Xorshift RNGs", 2003) from a fixed seed, so the occupancies are the same on every run.
-        let mut state: u64 = 0x0DDB_1A5E_5BAD_5EED;
-        let mut next = move || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state
-        };
+        let mut generator = Xorshift::new(0x0DDB_1A5E_5BAD_5EED);
         for square in Square::ALL {
             for round in 0..10_000 {
                 // Dense, medium and sparse boards in turn.
                 let bits = match round % 3 {
-                    0 => next() | next(),
-                    1 => next(),
-                    _ => next() & next() & next(),
+                    0 => generator.next() | generator.next(),
+                    1 => generator.next(),
+                    _ => generator.next() & generator.next() & generator.next(),
                 };
                 let occupied = Bitboard::from_bits(bits);
                 let rook = walk(square, occupied, STRAIGHT);

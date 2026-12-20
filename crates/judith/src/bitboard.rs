@@ -268,6 +268,7 @@ impl core::ops::Not for Bitboard {
 #[cfg(test)]
 mod tests {
     use super::Bitboard;
+    use crate::random::Xorshift;
     use crate::{File, Rank, Square};
 
     fn holds_exactly(set: Bitboard, squares: &[Square]) {
@@ -409,25 +410,13 @@ mod tests {
         );
     }
 
-    /// A fixed-seed xorshift64 generator (Marsaglia, "Xorshift RNGs", 2003), so the sets below are the same on every run.
-    struct Xorshift(u64);
-
-    impl Xorshift {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            self.0
-        }
-
-        /// A random set of squares, as the list of squares it holds.
-        fn squares(&mut self) -> Vec<Square> {
-            let bits = self.next() & self.next();
-            Square::ALL
-                .into_iter()
-                .filter(|square| bits >> square.index() & 1 == 1)
-                .collect()
-        }
+    /// A random set of squares from `generator`, as the list of squares it holds.
+    fn random_squares(generator: &mut Xorshift) -> Vec<Square> {
+        let bits = generator.next() & generator.next();
+        Square::ALL
+            .into_iter()
+            .filter(|square| bits >> square.index() & 1 == 1)
+            .collect()
     }
 
     #[test]
@@ -438,9 +427,9 @@ mod tests {
 
     #[test]
     fn a_set_yields_its_squares_in_ascending_order_and_knows_how_many_are_left() {
-        let mut generator = Xorshift(0x9E37_79B9_7F4A_7C15);
+        let mut generator = Xorshift::new(0x9E37_79B9_7F4A_7C15);
         for _ in 0..1_000 {
-            let squares = generator.squares();
+            let squares = random_squares(&mut generator);
             let set: Bitboard = squares.iter().copied().collect();
             let mut iterator = set.into_iter();
             for (taken, square) in squares.iter().enumerate() {
@@ -455,9 +444,9 @@ mod tests {
 
     #[test]
     fn collecting_squares_gives_the_set_of_them() {
-        let mut generator = Xorshift(0x2545_F491_4F6C_DD1D);
+        let mut generator = Xorshift::new(0x2545_F491_4F6C_DD1D);
         for _ in 0..1_000 {
-            let squares = generator.squares();
+            let squares = random_squares(&mut generator);
             let set: Bitboard = squares.iter().copied().collect();
             holds_exactly(set, &squares);
             assert_eq!(set.into_iter().collect::<Vec<Square>>(), squares);
@@ -482,9 +471,9 @@ mod tests {
 
     #[test]
     fn the_operators_are_the_set_operations() {
-        let mut generator = Xorshift(0xD1B5_4A32_D192_ED03);
+        let mut generator = Xorshift::new(0xD1B5_4A32_D192_ED03);
         for _ in 0..1_000 {
-            let (left_squares, right_squares) = (generator.squares(), generator.squares());
+            let (left_squares, right_squares) = (random_squares(&mut generator), random_squares(&mut generator));
             let (left, right): (Bitboard, Bitboard) = (
                 left_squares.iter().copied().collect(),
                 right_squares.iter().copied().collect(),

@@ -6,6 +6,8 @@ mod attacks;
 mod bitboard;
 mod color;
 mod piece;
+#[cfg(test)]
+mod random;
 mod role;
 mod square;
 
