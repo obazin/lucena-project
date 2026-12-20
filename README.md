@@ -1,0 +1,38 @@
+# judith
+
+Chess rules for standard chess, in Rust: bitboards, legal move generation, FEN, SAN and UCI notation, Zobrist hashing, and a streaming PGN reader. MIT-licensed.
+
+Its licence lets any program depend on it, whatever its own licence. It covers standard chess only: no variants and no Chess960.
+
+## Status
+
+The workspace is in place, the crates are empty. `docs/roadmap.md` lists the milestones.
+
+## Crates
+
+| Crate | What it is |
+|---|---|
+| `crates/judith` | The core: squares, bitboards, the board, positions, legal moves, FEN and EPD, SAN, UCI, Zobrist hashes. No dependency. |
+| `crates/judith-pgn` | A streaming PGN reader calling a visitor for each tag, move, comment, variation and result. |
+| `crates/judith-conformance` | Not published: perft and differential tests against other chess libraries. |
+| `xtask` | Not published: the repository's tooling, the deterministic audit. |
+
+## Developing
+
+Everything runs inside the dev shell (`direnv allow`, or `nix develop`), which pins the toolchain through rust-projects. `just --list` shows the commands; `just check` runs every gate, `just audit` scores the codebase (`docs/audit.md`).
+
+## Documentation
+
+| Document | What it holds |
+|---|---|
+| `docs/design.md` | The architecture and the choices behind it |
+| `docs/scope.md` | What judith provides, and what it leaves out |
+| `docs/roadmap.md` | The milestones |
+| `docs/decisions/` | The decisions that shape judith, one file each |
+| `docs/performance.md` | How speed is measured, and the figures |
+| `docs/audit.md` | The deterministic audit |
+| `NOTICE.md` | The projects judith takes ideas or code from |
+
+## Licence
+
+MIT, see `LICENSE`.

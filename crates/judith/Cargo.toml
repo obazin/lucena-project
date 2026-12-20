@@ -1,0 +1,13 @@
+[package]
+name = "judith"
+description = "Chess rules for standard chess: bitboards, legal move generation, FEN, SAN, UCI and Zobrist hashing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["chess", "move-generation", "bitboard", "fen", "san"]
+categories = ["game-engines"]
+
+[lints]
+workspace = true

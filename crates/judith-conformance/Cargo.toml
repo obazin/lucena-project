@@ -1,0 +1,15 @@
+[package]
+name = "judith-conformance"
+description = "Conformance suites for judith: perft and differential tests. Never published."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+judith.workspace = true
+
+[lints]
+workspace = true

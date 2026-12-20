@@ -1,0 +1,5 @@
+# max_width is the only departure from rustfmt's defaults: 120 columns bound
+# the long tail of signatures and call chains without splitting the many that
+# fit. Everything else is stock, so the output is predictable to anyone who
+# knows the default.
+max_width = 120
