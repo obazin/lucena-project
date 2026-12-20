@@ -110,6 +110,12 @@ impl Bitboard {
         Bitboard(self.0 | other.0)
     }
 
+    /// The squares in both sets, as `&` but usable in a `const fn`.
+    #[must_use]
+    pub(crate) const fn intersection(self, other: Bitboard) -> Bitboard {
+        Bitboard(self.0 & other.0)
+    }
+
     /// The squares of `self` not in `other`, as `-` but usable in a `const fn`.
     #[must_use]
     pub(crate) const fn difference(self, other: Bitboard) -> Bitboard {

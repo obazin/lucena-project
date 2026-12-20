@@ -4,7 +4,9 @@
 
 mod attacks;
 mod bitboard;
+mod board;
 mod color;
+mod material;
 mod piece;
 #[cfg(test)]
 mod random;
@@ -12,7 +14,9 @@ mod role;
 mod square;
 
 pub use bitboard::{Bitboard, Squares};
+pub use board::Board;
 pub use color::Color;
+pub use material::Material;
 pub use piece::Piece;
 pub use role::Role;
 pub use square::{File, ParseSquareError, Rank, Square};

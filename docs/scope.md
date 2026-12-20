@@ -6,7 +6,7 @@ The capabilities below bound judith's public API: an item outside them is propos
 
 **Squares and sets.** Colours, roles (pawn to king), pieces; squares, files and ranks, with their named constants, offsets and conversions; bitboards with the usual constants (empty, full, a file, a rank, each half of the board), membership, iteration over their squares, collection from squares and the bit operators.
 
-**The board.** The piece on a square, the squares of a colour, of a role, of a piece, all occupied squares, and the material of each side.
+**The board.** The empty board and the starting arrangement; placing and removing pieces, any arrangement accepted; the piece on a square, the squares of a colour, of a role, of a piece, all occupied squares, and the material of each side.
 
 **Positions.** The starting position; a position from a FEN or from a setup, validated (one king each, no pawn on a back rank, the side not to move not in check, castling rights and en passant square consistent); back to a setup; the side to move, castling rights, en passant square, halfmove clock and fullmove number; the legal moves; playing a move, checked or unchecked; check, checkmate, stalemate, insufficient material and the outcome.
 

@@ -17,4 +17,13 @@ impl Xorshift {
         self.0 ^= self.0 << 17;
         self.0
     }
+
+    /// A number below `bound`, which must not be zero, for picking from a list of `bound` items.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the remainder is below bound, which is a usize"
+    )]
+    pub(crate) fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound as u64) as usize
+    }
 }

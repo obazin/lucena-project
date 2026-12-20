@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Material`, how many pieces of each role each side has, from `Board::material`, read with `count`.
+- `Board`, the pieces on the 64 squares: `empty` and `starting`; `piece_at`, `by_color`, `by_role`, `by_piece` and `occupied`; and `set_piece` and `remove_piece`, which accept any arrangement.
 - The set operators of bitboards: `&`, `|`, `^`, `-` and `!`, with their assigning forms.
 - Iterating a bitboard's squares in ascending order (`Squares`), and collecting squares into a bitboard.
 - `Bitboard`, a set of squares: the constants `EMPTY`, `FULL`, `WHITE_HALF` and `BLACK_HALF`; the sets `from_file` and `from_rank`, and one square's set through `From<Square>`; and `contains`, `insert`, `remove`, `with`, `without`, `count`, `is_empty` and `first`.

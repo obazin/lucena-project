@@ -20,6 +20,12 @@ pub enum Role {
 }
 
 impl Role {
+    /// The role's place in `ALL` and in tables indexed by role: 0 for the pawn to 5 for the king.
+    #[must_use]
+    pub(crate) const fn index(self) -> usize {
+        self as usize
+    }
+
     /// The six roles, from the pawn to the king.
     pub const ALL: [Role; 6] = [
         Role::Pawn,
@@ -34,6 +40,13 @@ impl Role {
 #[cfg(test)]
 mod tests {
     use super::Role;
+
+    #[test]
+    fn a_role_index_is_its_place_in_all() {
+        for (place, role) in Role::ALL.into_iter().enumerate() {
+            assert_eq!(role.index(), place, "{role:?}");
+        }
+    }
 
     #[test]
     fn all_lists_the_six_roles_from_pawn_to_king() {

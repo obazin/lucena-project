@@ -17,7 +17,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 
 - `Square` is a `u8` from 0 (a1) to 63 (h8), `Bitboard` a `u64` with bit `n` for square `n`; both are `Copy` newtypes.
 - Slider attacks come from fancy magic bitboards. `just magics` (`xtask/src/magic_numbers.rs`) searches the magic numbers from a fixed seed and writes them to `crates/judith/src/attacks/magic_numbers.rs`, which is committed, so the numbers are reproducible and the build needs no search. The tables are filled at compile time by `const fn`, the rook's in parts of 10,240 entries so that each evaluation stays under the compiler's step limit: no build script and no initialisation at runtime. All attack tables are internal to the crate.
-- The board is small and `Copy`: playing a move copies it, there is no undo. Beside the pieces, it caches the checkers and the pinned pieces of the side to move, so legality is settled while generating, with check and pin masks, instead of playing each move and testing it.
+- The board holds the pieces as bitboards by colour and by role; it and the position built on it are small and `Copy`: playing a move copies the position, there is no undo. Beside the board, the position caches the checkers and the pinned pieces of the side to move, so legality is settled while generating, with check and pin masks, instead of playing each move and testing it.
 - Move generation fills a fixed-capacity list on the stack (218 moves, the most any legal position has), never the heap.
 - The Zobrist hash uses the PolyGlot key table, the public standard of opening books, so its values can be checked against published ones; `play` updates it incrementally, and a test compares it with the hash computed from scratch.
 

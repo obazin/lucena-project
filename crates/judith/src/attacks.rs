@@ -65,11 +65,7 @@ pub(crate) fn king_attacks(square: Square) -> Bitboard {
 #[inline]
 #[must_use]
 pub(crate) fn pawn_attacks(color: Color, square: Square) -> Bitboard {
-    let side = match color {
-        Color::White => 0,
-        Color::Black => 1,
-    };
-    PAWN_ATTACKS[side][usize::from(square.index())]
+    PAWN_ATTACKS[color.index()][usize::from(square.index())]
 }
 
 mod magic_numbers;
@@ -410,9 +406,9 @@ mod tests {
         for square in Square::ALL {
             assert_eq!(knight[usize::from(square.index())], knight_attacks(square), "{square}");
             assert_eq!(king[usize::from(square.index())], king_attacks(square), "{square}");
-            for (table, color) in pawns.iter().zip([Color::White, Color::Black]) {
+            for color in [Color::White, Color::Black] {
                 assert_eq!(
-                    table[usize::from(square.index())],
+                    pawns[color.index()][usize::from(square.index())],
                     pawn_attacks(color, square),
                     "{color:?} {square}"
                 );
