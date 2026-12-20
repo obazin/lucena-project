@@ -40,6 +40,10 @@ deny:
 bench *arguments:
     cargo bench --workspace {{arguments}}
 
+# The magic numbers of the slider attack tables: writes crates/judith/src/attacks/magic_numbers.rs.
+magics:
+    cargo run --quiet --package xtask -- magics
+
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:
     cargo run --quiet --release --package xtask -- audit {{arguments}}

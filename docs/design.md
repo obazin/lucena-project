@@ -9,7 +9,7 @@ A Rust library of the rules of standard chess and of its notations, MIT-licensed
 - `judith`: the core, with no dependency. Squares, files, ranks, colours, roles and pieces; bitboards; the board; positions with their legal moves; FEN and EPD; SAN; UCI; Zobrist hashes.
 - `judith-pgn`: the PGN reader, on top of `judith` for SAN.
 - `judith-conformance`: never published. Perft, the differential tests against shakmaty and pgn-reader, and the comparison benchmarks. The only member allowed to depend on those GPL-licensed crates (`.claude/rules/clean-room.md`).
-- `xtask`: never published. The deterministic audit (`docs/audit.md`).
+- `xtask`: never published. The deterministic audit (`docs/audit.md`), and the search of the magic numbers of the slider attack tables (`just magics`).
 
 ## Representation
 

@@ -15,7 +15,7 @@ The workspace is in place, the crates are empty. `docs/roadmap.md` lists the mil
 | `crates/judith` | The core: squares, bitboards, the board, positions, legal moves, FEN and EPD, SAN, UCI, Zobrist hashes. No dependency. |
 | `crates/judith-pgn` | A streaming PGN reader calling a visitor for each tag, move, comment, variation and result. |
 | `crates/judith-conformance` | Not published: perft and differential tests against other chess libraries. |
-| `xtask` | Not published: the repository's tooling, the deterministic audit. |
+| `xtask` | Not published: the repository's tooling, the deterministic audit and the search of the magic numbers of the slider attack tables. |
 
 ## Developing
 

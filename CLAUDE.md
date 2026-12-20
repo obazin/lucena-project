@@ -1,6 +1,6 @@
 # judith
 
-Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`crates/judith`), and a streaming PGN reader (`crates/judith-pgn`). `crates/judith-conformance` holds perft and the differential tests; `xtask` the deterministic audit. judith is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
+Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`crates/judith`), and a streaming PGN reader (`crates/judith-pgn`). `crates/judith-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). judith is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
 
 ## Mandatory rules
 

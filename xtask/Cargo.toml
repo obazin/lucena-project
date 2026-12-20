@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The repository's own tooling: the deterministic audit (docs/audit.md)."
+description = "The repository's own tooling: the deterministic audit (docs/audit.md) and the search of the magic numbers of the slider attack tables."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
