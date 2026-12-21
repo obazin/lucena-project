@@ -1,4 +1,4 @@
-//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check.
+//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty is GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -7,13 +7,16 @@
     reason = "a bench given a position a library refuses stops before timing, as a test fails"
 )]
 
+use std::fmt::Write as _;
 use std::hint::black_box;
 use std::str::FromStr;
 
-use chess::{Board, MoveGen};
+use chess::{Board, ChessMove, MoveGen};
 use criterion::{Criterion, criterion_group, criterion_main};
-use judith::Position;
+use judith::{Position, San, Uci};
 use shakmaty::fen::Fen;
+use shakmaty::san::SanPlus;
+use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Position as _};
 
 /// The Chess Programming Wiki's six perft positions.
@@ -203,5 +206,179 @@ fn play_checked(criterion: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, perfts, legal_moves, play_checked);
+/// Each legal move of a position as one library's move, with its SAN and its UCI.
+type Notated<Position, Move> = Vec<(Position, Vec<(Move, String, String)>)>;
+
+/// A position of each library with each legal move as that library's move, its SAN and its UCI, prepared before timing and checked to convert back to the move in each library.
+struct Prepared {
+    judith: Notated<Position, judith::Move>,
+    shakmaty: Notated<Chess, shakmaty::Move>,
+    chess: Notated<Board, ChessMove>,
+}
+
+fn prepared() -> Prepared {
+    let mut prepared = Prepared {
+        judith: Vec::new(),
+        shakmaty: Vec::new(),
+        chess: Vec::new(),
+    };
+    for fen in POSITIONS {
+        let judith = judith_position(fen);
+        let shakmaty = shakmaty_position(fen);
+        let chess = chess_board(fen);
+        let (mut judith_moves, mut shakmaty_moves, mut chess_moves) = (Vec::new(), Vec::new(), Vec::new());
+        for chess_move in &judith.legal_moves() {
+            let san = San::from_move(&judith, chess_move).to_string();
+            let uci = Uci::from_move(chess_move).to_string();
+            let shakmaty_move = UciMove::from_ascii(uci.as_bytes())
+                .ok()
+                .and_then(|read| read.to_move(&shakmaty).ok())
+                .unwrap_or_else(|| panic!("shakmaty refuses {uci} at {fen}"));
+            assert_eq!(
+                SanPlus::from_move(shakmaty.clone(), shakmaty_move).to_string(),
+                san,
+                "at {fen}"
+            );
+            let shakmaty_san = SanPlus::from_ascii(san.as_bytes())
+                .ok()
+                .and_then(|read| read.san.to_move(&shakmaty).ok());
+            assert_eq!(
+                shakmaty_san,
+                Some(shakmaty_move),
+                "shakmaty's reading of {san} at {fen}"
+            );
+            let chess_move_of_chess =
+                ChessMove::from_str(&uci).unwrap_or_else(|error| panic!("chess refuses {uci}: {error}"));
+            assert!(chess.legal(chess_move_of_chess), "chess refuses {uci} at {fen}");
+            // chess refuses the promotions with capture d7xc8 of position 5 (docs/performance.md); any other SAN it reads to the move.
+            match ChessMove::from_san(&chess, &san) {
+                Ok(read) => assert_eq!(read, chess_move_of_chess, "chess's reading of {san} at {fen}"),
+                Err(_) => assert!(san.starts_with("dxc8="), "chess refuses {san} at {fen}"),
+            }
+            judith_moves.push((chess_move, san.clone(), uci.clone()));
+            shakmaty_moves.push((shakmaty_move, san.clone(), uci.clone()));
+            chess_moves.push((chess_move_of_chess, san, uci));
+        }
+        prepared.judith.push((judith, judith_moves));
+        prepared.shakmaty.push((shakmaty, shakmaty_moves));
+        prepared.chess.push((chess, chess_moves));
+    }
+    prepared
+}
+
+/// Every legal move of the six positions written as SAN with its suffix, into one buffer cleared before each move. chess has no SAN writer.
+fn san_from_move(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("san_from_move/six-positions");
+    let prepared = prepared();
+    let mut text = String::with_capacity(16);
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.judith) {
+                for (chess_move, _, _) in moves {
+                    text.clear();
+                    write!(text, "{}", San::from_move(position, *chess_move)).ok();
+                    black_box(&text);
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.shakmaty) {
+                for (chess_move, _, _) in moves {
+                    text.clear();
+                    write!(text, "{}", SanPlus::from_move(position.clone(), *chess_move)).ok();
+                    black_box(&text);
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+/// The SAN of every legal move of the six positions, prepared before timing, read and converted to the move.
+fn san_to_move(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("san_to_move/six-positions");
+    let prepared = prepared();
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.judith) {
+                for (_, san, _) in moves {
+                    black_box(San::parse(san).ok().and_then(|read| read.to_move(position).ok()));
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.shakmaty) {
+                for (_, san, _) in moves {
+                    black_box(
+                        SanPlus::from_ascii(san.as_bytes())
+                            .ok()
+                            .and_then(|read| read.san.to_move(position).ok()),
+                    );
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&prepared.chess) {
+                for (_, san, _) in moves {
+                    black_box(ChessMove::from_san(board, san).ok());
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+/// The UCI of every legal move of the six positions, prepared before timing, read and converted to a legal move.
+fn uci_to_move(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("uci_to_move/six-positions");
+    let prepared = prepared();
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.judith) {
+                for (_, _, uci) in moves {
+                    black_box(Uci::parse(uci).ok().and_then(|read| read.to_move(position).ok()));
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.shakmaty) {
+                for (_, _, uci) in moves {
+                    black_box(
+                        UciMove::from_ascii(uci.as_bytes())
+                            .ok()
+                            .and_then(|read| read.to_move(position).ok()),
+                    );
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&prepared.chess) {
+                for (_, _, uci) in moves {
+                    black_box(ChessMove::from_str(uci).ok().filter(|read| board.legal(*read)));
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    perfts,
+    legal_moves,
+    play_checked,
+    san_from_move,
+    san_to_move,
+    uci_to_move
+);
 criterion_main!(benches);
