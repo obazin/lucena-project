@@ -27,6 +27,30 @@ impl Position {
         moves
     }
 
+    /// The en passant square, when a pawn of the side to move can take there legally (FIDE Laws, Articles 3.7.4.1 and 3.9); otherwise `None`.
+    ///
+    /// [`Position::en_passant_square`] gives the square after every advance of two squares, as FEN writes it (decision 0002); this one only when the capture is a legal move, which is when the position differs from the same one without it (FIDE Laws, Article 9.2.3).
+    ///
+    /// ```
+    /// use judith::{Position, Square};
+    ///
+    /// let no_capturer = Position::from_fen("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2")?;
+    /// assert_eq!(no_capturer.en_passant_square(), Some(Square::D6));
+    /// assert_eq!(no_capturer.legal_en_passant_square(), None);
+    ///
+    /// let capturer = Position::from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2")?;
+    /// assert_eq!(capturer.legal_en_passant_square(), Some(Square::D6));
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    #[must_use]
+    pub fn legal_en_passant_square(&self) -> Option<Square> {
+        let board = self.board();
+        let mover = self.side_to_move();
+        let king = board.by_piece(Piece::new(mover, Role::King)).first()?;
+        let origins = legal_en_passant_origins(self, &board, king, mover);
+        self.en_passant_square().filter(|_| !origins.is_empty())
+    }
+
     /// Whether `chess_move` is one of the legal moves of this position: equal to one of them in every part, its captured role and its kind included, so a move of another position with the same squares but a different capture is not legal here.
     #[must_use]
     pub fn is_legal(&self, chess_move: Move) -> bool {
@@ -84,21 +108,33 @@ fn generate(position: &Position, list: &mut MoveList) {
 }
 
 /// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1) that leave the mover's king safe.
-///
-/// En passant is the one move that removes a piece from a square other than its destination: it can uncover the king along the rank of both pawns, or answer a check by taking the pawn that gives it. So each capture is judged on the board after it, with no mask.
 fn en_passant_moves(position: &Position, board: &Board, king: Square, mover: Color, list: &mut MoveList) {
     let Some(destination) = position.en_passant_square() else {
         return;
     };
+    for origin in legal_en_passant_origins(position, board, king, mover) {
+        list.push(Move::en_passant(origin, destination));
+    }
+}
+
+/// The squares of the mover's pawns that can take en passant without leaving their king in check (FIDE Laws, Articles 3.7.4.1 and 3.9).
+///
+/// En passant is the one move that removes a piece from a square other than its destination: it can uncover the king along the rank of both pawns, or answer a check by taking the pawn that gives it. So each capture is judged on the board after it, with no mask; this judgement holds under a double check too, which no capture answers.
+fn legal_en_passant_origins(position: &Position, board: &Board, king: Square, mover: Color) -> Bitboard {
+    let Some(destination) = position.en_passant_square() else {
+        return Bitboard::EMPTY;
+    };
+    let mut origins = Bitboard::EMPTY;
     for origin in pawn_attacks(!mover, destination) & board.by_piece(Piece::new(mover, Role::Pawn)) {
         let mut after = *board;
         after.remove_piece(origin);
         after.remove_piece(Square::new(destination.file(), origin.rank()));
         after.set_piece(destination, Piece::new(mover, Role::Pawn));
         if attackers(&after, king, !mover).is_empty() {
-            list.push(Move::en_passant(origin, destination));
+            origins.insert(origin);
         }
     }
+    origins
 }
 
 /// The role of the piece on `square`, which a move there captures.
@@ -674,5 +710,85 @@ mod tests {
             );
         }
         assert!(captures > 1_000, "{captures} en passant captures met");
+    }
+
+    fn legal_square(fen: &str) -> Option<Square> {
+        position(fen).legal_en_passant_square()
+    }
+
+    /// The en passant square counts only when a pawn of the side to move can take there legally (FIDE Laws, Articles 3.7.4.1 and 3.9).
+    #[test]
+    fn the_legal_en_passant_square_needs_a_legal_capture() {
+        assert_eq!(legal_square("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"), Some(Square::D6));
+        assert_eq!(
+            legal_square("4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1"),
+            Some(Square::D3),
+            "Black takes"
+        );
+        assert_eq!(
+            legal_square("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1"),
+            None,
+            "no en passant square"
+        );
+        assert_eq!(
+            legal_square("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1"),
+            None,
+            "no pawn beside the pushed pawn"
+        );
+        assert_eq!(
+            legal_square("4k3/8/8/2p1P3/8/8/8/4K3 w - c6 0 1"),
+            None,
+            "a pawn two files away"
+        );
+        assert_eq!(
+            legal_square("4k3/6b1/8/3pP3/8/2K5/8/8 w - d6 0 1"),
+            None,
+            "the capturer pinned on a diagonal"
+        );
+        assert_eq!(
+            legal_square("8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1"),
+            None,
+            "both pawns leave the rank of the king and a rook"
+        );
+        assert_eq!(
+            legal_square("4k3/6b1/8/2PpP3/8/2K5/8/8 w - d6 0 1"),
+            Some(Square::D6),
+            "two capturers, one pinned"
+        );
+        assert_eq!(
+            legal_square("8/8/8/3pP3/4K3/8/8/k7 w - d6 0 1"),
+            Some(Square::D6),
+            "taking the pawn that gives check"
+        );
+        assert_eq!(
+            legal_square("8/8/8/3pP3/8/8/8/r3K2k w - d6 0 1"),
+            None,
+            "a check by another piece"
+        );
+        assert_eq!(
+            legal_square("8/8/8/3pP3/4K3/8/8/k3r3 w - d6 0 1"),
+            None,
+            "a double check"
+        );
+    }
+
+    /// On random positions just after a two-square advance, the legal en passant square is there exactly when the naive generator finds an en passant capture.
+    #[test]
+    fn the_legal_en_passant_square_agrees_with_the_naive_moves() {
+        let mut legal = 0;
+        for position in random_en_passant_positions(0x1E6A_1E95_0000_0012, 6_000) {
+            let naive_captures = naive::legal_moves(&position.into_setup()).iter().any(|found| found.5);
+            assert_eq!(
+                position.legal_en_passant_square().is_some(),
+                naive_captures,
+                "{}",
+                position.fen()
+            );
+            if naive_captures {
+                assert_eq!(position.legal_en_passant_square(), position.en_passant_square());
+                legal += 1;
+            }
+        }
+        assert!(legal > 1_000 && legal < 6_000, "{legal} legal en passant squares");
     }
 }

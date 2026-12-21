@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Position::legal_en_passant_square`: the en passant square only when a pawn of the side to move can take there legally, unlike `Position::en_passant_square`, which gives it after every two-square advance.
 - `Position::play`, which plays a legal move and returns the next position or an `IllegalMoveError`, and `Position::play_unchecked`, for moves already known legal: castling rights end when a king or rook leaves its square or a rook is taken there, the en passant square is set after every two-square advance, and the clocks stop at their largest values.
 - `Position::legal_moves` and `Position::is_legal`: the legal moves of the side to move by the FIDE Laws, castling and en passant included, generated with check and pin masks into a `MoveList`.
 - `Position::checkers` and `Position::is_check`: the pieces giving check to the side to move, kept with the position when it is built.
