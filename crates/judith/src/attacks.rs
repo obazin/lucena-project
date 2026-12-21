@@ -319,7 +319,12 @@ pub(crate) fn queen_attacks(square: Square, occupied: Bitboard) -> Bitboard {
 /// Each kind of piece is looked up from `square` itself: a knight attacks `square` exactly when a knight on `square` would attack it, a pawn of `color` exactly when a pawn of the other colour on `square` would attack it, and likewise for the others. Checks are found this way: the attackers of a king by the other side.
 #[must_use]
 pub(crate) fn attackers(board: &Board, square: Square, color: Color) -> Bitboard {
-    let occupied = board.occupied();
+    attackers_through(board, square, color, board.occupied())
+}
+
+/// The pieces of `color` that attack `square` on `board`, the sliders blocked only by the pieces of `occupied`: with the king left out of it, the squares a king may not step to along the line of a slider checking it.
+#[must_use]
+pub(crate) fn attackers_through(board: &Board, square: Square, color: Color, occupied: Bitboard) -> Bitboard {
     let queens = board.by_role(Role::Queen);
     let candidates = (knight_attacks(square) & board.by_role(Role::Knight))
         | (king_attacks(square) & board.by_role(Role::King))

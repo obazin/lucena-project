@@ -3,7 +3,8 @@
 //! Legality is settled while generating, never by playing a move and testing it (`docs/design.md`). Two masks do it, from what the position caches: under a single check, a piece other than the king may only capture the checker or step between it and the king; a pinned piece may only move along the line through its king and its pinner. Under a double check only the king moves. The king's own destinations are tested with the king taken off the board, so it cannot step away along the line of a slider that checks it.
 
 use crate::attacks::{
-    attackers, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks, queen_attacks, rook_attacks,
+    attackers, attackers_through, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks,
+    queen_attacks, rook_attacks,
 };
 use crate::{Bitboard, Board, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Square};
 
@@ -129,11 +130,10 @@ fn legal_en_passant_origins(position: &Position, board: &Board, king: Square, mo
 
 /// The king's steps to squares no opposing piece attacks, the king taken off the board first.
 fn king_destinations(board: &Board, king: Square, mover: Color) -> Bitboard {
-    let mut without_king = *board;
-    without_king.remove_piece(king);
+    let without_king = board.occupied().without(king);
     let mut reach = Bitboard::EMPTY;
     for destination in king_attacks(king) & !board.by_color(mover) {
-        if attackers(&without_king, destination, !mover).is_empty() {
+        if attackers_through(board, destination, !mover, without_king).is_empty() {
             reach.insert(destination);
         }
     }
