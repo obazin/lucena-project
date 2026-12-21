@@ -165,39 +165,83 @@ fn castling_destinations(position: &Position, board: &Board, king: Square, mover
     reach
 }
 
-/// The pawns' advances of one and two squares and their captures, as one entry a pawn, promoting when it reaches the last rank.
+/// The pawns' advances of one and two squares and their captures, promoting when they reach the last rank.
+///
+/// The pawns not pinned move together, as sets shifted by one step: an advance of one square, of two, a capture towards the a-file and one towards the h-file. A pinned pawn moves alone, along its pin line.
 fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinned: Bitboard, list: &mut MoveList) {
+    let pawns = board.by_piece(Piece::new(mover, Role::Pawn));
+    let empty = !board.occupied();
+    let opponents = board.by_color(!mover);
+    for origin in pawns & pinned {
+        pinned_pawn_moves(board, king, mover, origin, targets, list);
+    }
+    let free = (pawns & !pinned).bits();
+    let can_take_towards_a = free & !Bitboard::from_file(File::A).bits();
+    let can_take_towards_h = free & !Bitboard::from_file(File::H).bits();
+    let (advance, advance_twice, towards_a, towards_h, last_rank) = if mover == Color::White {
+        let advance = (free << 8) & empty.bits();
+        (
+            advance,
+            ((advance & Bitboard::from_rank(Rank::Third).bits()) << 8) & empty.bits(),
+            (can_take_towards_a << 7) & opponents.bits(),
+            (can_take_towards_h << 9) & opponents.bits(),
+            Bitboard::from_rank(Rank::Eighth),
+        )
+    } else {
+        let advance = (free >> 8) & empty.bits();
+        (
+            advance,
+            ((advance & Bitboard::from_rank(Rank::Sixth).bits()) >> 8) & empty.bits(),
+            (can_take_towards_a >> 9) & opponents.bits(),
+            (can_take_towards_h >> 7) & opponents.bits(),
+            Bitboard::from_rank(Rank::First),
+        )
+    };
+    let forward: i8 = if mover == Color::White { 8 } else { -8 };
+    for (destinations, step) in [
+        (advance, forward),
+        (advance_twice, 2 * forward),
+        (towards_a, forward - 1),
+        (towards_h, forward + 1),
+    ] {
+        let destinations = Bitboard::from_bits(destinations) & targets;
+        list.push_pawn_moves(destinations & !last_rank, step);
+        list.push_pawn_promotions(destinations & last_rank, step);
+    }
+}
+
+/// The moves of the pinned pawn on `origin`, along the line through its king.
+fn pinned_pawn_moves(
+    board: &Board,
+    king: Square,
+    mover: Color,
+    origin: Square,
+    targets: Bitboard,
+    list: &mut MoveList,
+) {
     let (forward, starting_rank, last_but_one) = if mover == Color::White {
         (1, Rank::Second, Rank::Seventh)
     } else {
         (-1, Rank::Seventh, Rank::Second)
     };
     let occupied = board.occupied();
-    let opponents = board.by_color(!mover);
-    for origin in board.by_piece(Piece::new(mover, Role::Pawn)) {
-        let allowed = if pinned.contains(origin) {
-            line(king, origin)
-        } else {
-            Bitboard::FULL
-        } & targets;
-        let mut reach = pawn_attacks(mover, origin) & opponents;
-        if let Some(one) = origin.offset(0, forward)
-            && !occupied.contains(one)
+    let mut reach = pawn_attacks(mover, origin) & board.by_color(!mover);
+    if let Some(one) = origin.offset(0, forward)
+        && !occupied.contains(one)
+    {
+        reach.insert(one);
+        if origin.rank() == starting_rank
+            && let Some(two) = one.offset(0, forward)
+            && !occupied.contains(two)
         {
-            reach.insert(one);
-            if origin.rank() == starting_rank
-                && let Some(two) = one.offset(0, forward)
-                && !occupied.contains(two)
-            {
-                reach.insert(two);
-            }
+            reach.insert(two);
         }
-        reach &= allowed;
-        if origin.rank() == last_but_one {
-            list.push_promotions(origin, reach);
-        } else {
-            list.push_moves(origin, Role::Pawn, reach);
-        }
+    }
+    reach &= line(king, origin) & targets;
+    if origin.rank() == last_but_one {
+        list.push_promotions(origin, reach);
+    } else {
+        list.push_moves(origin, Role::Pawn, reach);
     }
 }
 

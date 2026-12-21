@@ -4,6 +4,7 @@
 
 use crate::{Bitboard, Board, CastlingSide, File, Piece, Role, Square};
 use core::fmt::{self, Debug, Formatter};
+use core::iter::FusedIterator;
 
 /// The kind of a move, in the top two bits of its detail byte.
 const NORMAL: u8 = 0;
@@ -198,24 +199,27 @@ impl Debug for Move {
     }
 }
 
-/// The most entries a list holds: one per piece of the side to move, at most 16 (decision 0003), and one per pawn that can take en passant, at most 2 (`docs/decisions/0007-the-move-list-holds-destination-sets.md`).
-const CAPACITY: usize = 18;
+/// The most entries a list holds (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): a side has at most 16 pieces (decision 0003). Each piece other than a pawn, and each pinned pawn, takes one entry. The unpinned pawns take at most 7 together: an advance of one square and a capture on each side, each split into a promoting entry and another, and an advance of two squares, which never promotes; and at most 4 for each pawn. Each en passant capture takes one, at most 2. With `free` unpinned pawns that is at most 16 − free + min(7, 4 × free) + 2, which is largest, 23, at two.
+const CAPACITY: usize = 23;
 
 /// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.
 pub(crate) const PROMOTIONS: [Role; 4] = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight];
 
-/// What an entry's destinations are: plain moves, a pawn's promotions (four moves a destination), or an en passant capture. A king's entry holds its castlings too, as its moves of two files.
+/// What an entry's destinations are, as flags: plain moves (none), promotions (four moves a destination), an en passant capture, and moves of pawns whose origins are found from the destination by the entry's step. A king's entry holds its castlings too, as its moves of two files.
 const PLAIN: u8 = 0;
 const PROMOTING: u8 = 1;
 const TAKING_EN_PASSANT: u8 = 2;
+const STEPPING: u8 = 4;
 
-/// One piece of the side to move and the squares it may go to: 16 bytes.
+/// One piece of the side to move and the squares it may go to, or pawns that all move by the same step: 16 bytes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Entry {
     destinations: Bitboard,
     origin: Square,
     role: Role,
     kind: u8,
+    // For a stepping entry, the destination's index minus the origin's, modulo 256.
+    step: u8,
 }
 
 /// The value of the entries not in use: all zero bytes, so that a new list is cheap to make.
@@ -224,11 +228,12 @@ const UNUSED: Entry = Entry {
     origin: Square::A1,
     role: Role::Pawn,
     kind: PLAIN,
+    step: 0,
 };
 
 /// The legal moves of a position, held on the stack as each piece's set of destinations.
 ///
-/// A list never allocates: it holds at most 18 entries, one per piece that can move and one per en passant capture, each a bitboard of destinations (decision 0007). Its length is a sum of popcounts, so counting moves builds none of them; each [`Move`] is built when the list is iterated, by value. The order of the moves is unspecified.
+/// A list never allocates: it holds at most 23 entries, each a bitboard of destinations: one per piece that can move, one per en passant capture, and for the pawns not pinned, one per step they move by (an advance of one or two squares, a capture on each side) and per promoting or not (decision 0007). Its length is a sum of popcounts, so counting moves builds none of them; each [`Move`] is built when the list is iterated, by value. The order of the moves is unspecified.
 ///
 /// ```
 /// use judith::{Position, Role};
@@ -266,7 +271,7 @@ impl MoveList {
     /// # Preconditions
     ///
     /// The list is not full: generation adds one entry per piece and per en passant capture, at most [`CAPACITY`].
-    fn push(&mut self, origin: Square, role: Role, destinations: Bitboard, kind: u8) {
+    fn push(&mut self, origin: Square, role: Role, destinations: Bitboard, kind: u8, step: u8) {
         if destinations.is_empty() {
             return;
         }
@@ -277,6 +282,7 @@ impl MoveList {
                 origin,
                 role,
                 kind,
+                step,
             };
             self.count += 1;
         }
@@ -284,17 +290,39 @@ impl MoveList {
 
     /// Adds the moves of the piece of `role` on `origin` to `destinations`; for the king, a move of two files is castling.
     pub(crate) fn push_moves(&mut self, origin: Square, role: Role, destinations: Bitboard) {
-        self.push(origin, role, destinations, PLAIN);
+        self.push(origin, role, destinations, PLAIN, 0);
     }
 
     /// Adds the pawn's moves from `origin` to `destinations` on the last rank, each as its four promotions.
     pub(crate) fn push_promotions(&mut self, origin: Square, destinations: Bitboard) {
-        self.push(origin, Role::Pawn, destinations, PROMOTING);
+        self.push(origin, Role::Pawn, destinations, PROMOTING, 0);
+    }
+
+    /// Adds the moves of pawns to `destinations`, each from the square `step` indexes before it (8 for White's advance of one square, −8 for Black's).
+    pub(crate) fn push_pawn_moves(&mut self, destinations: Bitboard, step: i8) {
+        self.push(Square::A1, Role::Pawn, destinations, STEPPING, step.cast_unsigned());
+    }
+
+    /// Adds the moves of pawns to `destinations` on the last rank, each from the square `step` indexes before it, and each as its four promotions.
+    pub(crate) fn push_pawn_promotions(&mut self, destinations: Bitboard, step: i8) {
+        self.push(
+            Square::A1,
+            Role::Pawn,
+            destinations,
+            STEPPING | PROMOTING,
+            step.cast_unsigned(),
+        );
     }
 
     /// Adds the en passant capture of the pawn on `origin` to `destination`.
     pub(crate) fn push_en_passant(&mut self, origin: Square, destination: Square) {
-        self.push(origin, Role::Pawn, Bitboard::EMPTY.with(destination), TAKING_EN_PASSANT);
+        self.push(
+            origin,
+            Role::Pawn,
+            Bitboard::EMPTY.with(destination),
+            TAKING_EN_PASSANT,
+            0,
+        );
     }
 
     /// The entries in use.
@@ -302,20 +330,10 @@ impl MoveList {
         self.entries.get(..usize::from(self.count)).unwrap_or_default()
     }
 
-    /// The number of moves.
+    /// The number of moves, counted without building them.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.entries()
-            .iter()
-            .map(|entry| {
-                let count = entry.destinations.count() as usize;
-                if entry.kind == PROMOTING {
-                    count * PROMOTIONS.len()
-                } else {
-                    count
-                }
-            })
-            .sum()
+        self.entries().iter().map(move_count).sum()
     }
 
     /// Whether there is no move: the side to move is checkmated or stalemated.
@@ -335,11 +353,12 @@ impl MoveList {
                 .first()
                 .map_or(Bitboard::EMPTY, |entry| entry.destinations),
             promotion: 0,
-            left: self.len(),
         }
     }
 
     /// The move at `index` in the order of [`MoveList::iter`], or `None` past the end.
+    ///
+    /// It builds the moves before it, so its cost grows with `index`: to visit every move, iterate the list.
     #[must_use]
     pub fn get(&self, index: usize) -> Option<Move> {
         self.iter().nth(index)
@@ -349,9 +368,10 @@ impl MoveList {
     #[must_use]
     pub fn contains(&self, chess_move: Move) -> bool {
         self.entries().iter().any(|entry| {
-            entry.origin == chess_move.origin()
-                && entry.destinations.contains(chess_move.destination())
-                && (entry.kind != PROMOTING || chess_move.promotion().is_some_and(|role| PROMOTIONS.contains(&role)))
+            entry.destinations.contains(chess_move.destination())
+                && origin(entry, chess_move.destination()) == chess_move.origin()
+                && (entry.kind & PROMOTING == 0
+                    || chess_move.promotion().is_some_and(|role| PROMOTIONS.contains(&role)))
                 && self.build(
                     entry,
                     chess_move.destination(),
@@ -362,6 +382,20 @@ impl MoveList {
 
     /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes.
     fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
+        if entry.kind & STEPPING != 0 {
+            let promotion = if entry.kind & PROMOTING == 0 {
+                None
+            } else {
+                Some(promotion)
+            };
+            return Move::normal(
+                origin(entry, destination),
+                destination,
+                Role::Pawn,
+                self.captured(destination),
+                promotion,
+            );
+        }
         match entry.kind {
             TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
             PROMOTING => Move::normal(
@@ -388,14 +422,33 @@ impl MoveList {
     }
 }
 
+/// The square the move of `entry` to `destination` starts from.
+const fn origin(entry: &Entry, destination: Square) -> Square {
+    if entry.kind & STEPPING == 0 {
+        entry.origin
+    } else {
+        Square::from_index_modulo(destination.index().wrapping_sub(entry.step))
+    }
+}
+
+/// The number of moves of `entry`: one a destination, four for a promoting entry.
+const fn move_count(entry: &Entry) -> usize {
+    let count = entry.destinations.count() as usize;
+    if entry.kind & PROMOTING == 0 {
+        count
+    } else {
+        count * PROMOTIONS.len()
+    }
+}
+
 /// The moves of a [`MoveList`], built one by one as it is iterated.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Moves<'list> {
     list: &'list MoveList,
     entry: usize,
+    // The destinations of the current entry not yet visited, and the promotions already given for the first of them.
     remaining: Bitboard,
     promotion: usize,
-    left: usize,
 }
 
 impl Iterator for Moves<'_> {
@@ -406,13 +459,12 @@ impl Iterator for Moves<'_> {
             let entry = self.list.entries().get(self.entry)?;
             if let Some(destination) = self.remaining.first() {
                 let promotion = PROMOTIONS.get(self.promotion).copied().unwrap_or(Role::Queen);
-                if entry.kind == PROMOTING && self.promotion + 1 < PROMOTIONS.len() {
+                if entry.kind & PROMOTING != 0 && self.promotion + 1 < PROMOTIONS.len() {
                     self.promotion += 1;
                 } else {
                     self.promotion = 0;
                     self.remaining.remove(destination);
                 }
-                self.left = self.left.saturating_sub(1);
                 return Some(self.list.build(entry, destination, promotion));
             }
             self.entry += 1;
@@ -425,11 +477,25 @@ impl Iterator for Moves<'_> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.left, Some(self.left))
+        let entries = self.list.entries();
+        let current = entries.get(self.entry).map_or(0, |entry| {
+            let count = self.remaining.count() as usize;
+            if entry.kind & PROMOTING == 0 {
+                count
+            } else {
+                (count * PROMOTIONS.len()).saturating_sub(self.promotion)
+            }
+        });
+        let after: usize = entries
+            .get(self.entry + 1..)
+            .map_or(0, |rest| rest.iter().map(move_count).sum());
+        (current + after, Some(current + after))
     }
 }
 
 impl ExactSizeIterator for Moves<'_> {}
+
+impl FusedIterator for Moves<'_> {}
 
 impl<'list> IntoIterator for &'list MoveList {
     type Item = Move;
@@ -550,7 +616,7 @@ mod tests {
 
     #[test]
     fn a_list_is_small_and_copyable() {
-        assert_eq!(size_of::<MoveList>(), 360);
+        assert_eq!(size_of::<MoveList>(), 440);
     }
 
     fn list_on(fen: &str) -> MoveList {
@@ -587,6 +653,13 @@ mod tests {
             assert!(list.contains(*chess_move));
         }
         assert_eq!(list.get(10), None);
+        let mut moves_left = list.iter();
+        for left in (0..10).rev() {
+            moves_left.next();
+            assert_eq!(moves_left.len(), left);
+        }
+        assert_eq!(moves_left.next(), None);
+        assert_eq!(moves_left.next(), None);
         assert!(
             !list.contains(Move::normal(
                 Square::B7,
@@ -620,20 +693,64 @@ mod tests {
     }
 
     #[test]
-    fn a_full_list_holds_18_entries() {
-        let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
-        for index in 0..18 {
-            list.push_moves(Square::ALL[index], Role::Queen, Bitboard::EMPTY.with(Square::H8));
+    fn a_pawn_set_entry_finds_each_origin_from_its_step() {
+        let mut list = list_on("4k3/1P6/8/8/8/2p5/3P4/4K3 w - - 0 1");
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::D3), 8);
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::D4), 16);
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::C3), 7);
+        list.push_pawn_promotions(Bitboard::EMPTY.with(Square::B8), 8);
+        assert_eq!(list.len(), 7);
+        let mut moves = vec![
+            Move::normal(Square::D2, Square::D3, Role::Pawn, None, None),
+            Move::normal(Square::D2, Square::D4, Role::Pawn, None, None),
+            Move::normal(Square::D2, Square::C3, Role::Pawn, Some(Role::Pawn), None),
+        ];
+        moves.extend(
+            PROMOTIONS
+                .iter()
+                .map(|role| Move::normal(Square::B7, Square::B8, Role::Pawn, None, Some(*role))),
+        );
+        assert_eq!(list.iter().collect::<Vec<_>>(), moves);
+        for chess_move in &moves {
+            assert!(list.contains(*chess_move));
         }
-        assert_eq!(list.len(), 18);
-        assert_eq!(list.get(17).map(Move::origin), Some(Square::ALL[17]));
+        assert!(
+            !list.contains(Move::normal(Square::C2, Square::C3, Role::Pawn, Some(Role::Pawn), None)),
+            "the step gives the origin"
+        );
     }
 
     #[test]
-    #[should_panic(expected = "more than 18 entries")]
+    fn a_black_pawn_set_entry_steps_down_the_board() {
+        let mut list = list_on("4k3/3p4/4P3/8/8/8/8/4K3 b - - 0 1");
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::D6), -8);
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::D5), -16);
+        list.push_pawn_moves(Bitboard::EMPTY.with(Square::E6), -7);
+        assert_eq!(
+            list.iter().collect::<Vec<_>>(),
+            [
+                Move::normal(Square::D7, Square::D6, Role::Pawn, None, None),
+                Move::normal(Square::D7, Square::D5, Role::Pawn, None, None),
+                Move::normal(Square::D7, Square::E6, Role::Pawn, Some(Role::Pawn), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_full_list_holds_23_entries() {
+        let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+        for index in 0..23 {
+            list.push_moves(Square::ALL[index], Role::Queen, Bitboard::EMPTY.with(Square::H8));
+        }
+        assert_eq!(list.len(), 23);
+        assert_eq!(list.get(22).map(Move::origin), Some(Square::ALL[22]));
+    }
+
+    #[test]
+    #[should_panic(expected = "more than 23 entries")]
     fn an_entry_beyond_the_capacity_is_caught_in_debug_builds() {
         let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
-        for index in 0..=18 {
+        for index in 0..=23 {
             list.push_moves(Square::ALL[index], Role::Queen, Bitboard::EMPTY.with(Square::H8));
         }
     }

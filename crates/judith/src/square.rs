@@ -263,6 +263,12 @@ impl Square {
         if index < 64 { Some(Square(index)) } else { None }
     }
 
+    /// The square of `index` modulo 64: the square itself for an index below 64.
+    #[must_use]
+    pub(crate) const fn from_index_modulo(index: u8) -> Square {
+        Square(index % 64)
+    }
+
     /// The square's index, 8 × rank + file, from 0 (a1) to 63 (h8).
     #[must_use]
     pub const fn index(self) -> u8 {
