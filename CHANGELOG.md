@@ -4,6 +4,10 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Position::legal_moves` and `Position::is_legal`: the legal moves of the side to move by the FIDE Laws, castling and en passant included, generated with check and pin masks into a `MoveList`.
+- `Position::checkers` and `Position::is_check`: the pieces giving check to the side to move, kept with the position when it is built.
+- `MoveList`, a position's legal moves on the stack, at most 321 (decision 0005), read as a slice of moves.
+- `Move`, a move as a position gives it: origin, destination, role, captured role, promotion, castling side and en passant, in four bytes; castling is the king's move of two squares.
 - `Setup::epd` and `Position::epd`, which write the four fields of an EPD record.
 - `Epd::parse_lenient`, which also accepts loose spaces and tabs between the fields, the operations and the operands.
 - `Epd`, `Operation` and `EpdSyntaxError`: `Epd::parse` reads an EPD record to the letter of the PGN standard, section 16.2, its operations kept as read and its clocks taken from `hmvc` and `fmvn`; `Epd` writes itself back unchanged.

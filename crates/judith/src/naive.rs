@@ -54,8 +54,8 @@ pub(crate) fn attackers(board: &Board, target: Square, color: Color) -> Vec<Squa
         .collect()
 }
 
-/// A move as the naive generator finds it: origin, destination, the role that moves, the role captured and the promotion.
-pub(crate) type MoveTuple = (Square, Square, Role, Option<Role>, Option<Role>);
+/// A move as the naive generator finds it: origin, destination, the role that moves, the role captured, the promotion, and whether it is en passant and castling.
+pub(crate) type MoveTuple = (Square, Square, Role, Option<Role>, Option<Role>, bool, bool);
 
 /// The legal moves of `setup`, found without tables: each piece of the side to move walked to every square its moves reach (FIDE Laws, Article 3), each move played on a copy of the board, and kept when no piece then attacks the mover's king. Sorted.
 pub(crate) fn legal_moves(setup: &Setup) -> Vec<MoveTuple> {
@@ -84,7 +84,8 @@ pub(crate) fn legal_moves(setup: &Setup) -> Vec<MoveTuple> {
                     && origin.rank().index() == starting_rank
                     && target.is_none()
                     && one.is_some_and(|one| board.piece_at(one).is_none());
-                let capture = attacks(&board, piece, origin, destination) && target.is_some();
+                let capture = attacks(&board, piece, origin, destination)
+                    && (target.is_some() || setup.en_passant_square() == Some(destination));
                 advance || double || capture
             } else {
                 attacks(&board, piece, origin, destination)
@@ -106,8 +107,17 @@ pub(crate) fn legal_moves(setup: &Setup) -> Vec<MoveTuple> {
             for &promotion in promotions {
                 let mut after = board;
                 after.remove_piece(origin);
+                let en_passant = piece.role() == Role::Pawn && target.is_none() && origin.file() != destination.file();
+                if en_passant {
+                    after.remove_piece(Square::new(destination.file(), origin.rank()));
+                }
                 after.set_piece(destination, Piece::new(mover, promotion.unwrap_or(piece.role())));
-                let tuple = (origin, destination, piece.role(), target.map(Piece::role), promotion);
+                let capture = if en_passant {
+                    Some(Role::Pawn)
+                } else {
+                    target.map(Piece::role)
+                };
+                let tuple = (origin, destination, piece.role(), capture, promotion, en_passant, false);
                 candidates.push((tuple, after));
             }
         }
@@ -151,7 +161,7 @@ fn castlings(setup: &Setup) -> Vec<(MoveTuple, Board)> {
             after.remove_piece(rook);
             after.set_piece(at(destination_file), Piece::new(mover, Role::King));
             after.set_piece(at(rook_destination_file), Piece::new(mover, Role::Rook));
-            found.push(((king, at(destination_file), Role::King, None, None), after));
+            found.push(((king, at(destination_file), Role::King, None, None, false, true), after));
         }
     }
     found

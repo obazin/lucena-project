@@ -1,6 +1,6 @@
 //! Moves: what a move does, as a position's legal moves give it.
 //!
-//! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is a question for that position.
+//! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is what [`Position::is_legal`](crate::Position::is_legal) answers.
 
 use core::fmt::{self, Debug, Formatter};
 use core::ops::Deref;
@@ -21,7 +21,23 @@ const ROLE_MASK: u8 = 0b111;
 ///
 /// It is `Copy` and four bytes long. Castling is written as the king's move of two squares (e1 to g1 or c1, e8 to g8 or c8), its role `King`; the rook's move is implied. An en passant capture goes to the square the pawn passed over, and captures a pawn.
 ///
-/// Moves come from a position's move generation; there is no public constructor, so every move is one some position allows.
+/// Moves come from [`Position::legal_moves`](crate::Position::legal_moves); there is no public constructor, so every move is one some position allows.
+///
+/// ```
+/// use judith::{CastlingSide, Position, Role, Square};
+///
+/// let position = Position::from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")?;
+/// let castling = position
+///     .legal_moves()
+///     .iter()
+///     .copied()
+///     .find(|candidate| candidate.castling_side() == Some(CastlingSide::King));
+/// let castling = castling.expect("White may castle kingside");
+/// assert_eq!((castling.origin(), castling.destination()), (Square::E1, Square::G1));
+/// assert_eq!(castling.role(), Role::King);
+/// assert_eq!(castling.capture(), None);
+/// # Ok::<(), judith::FenError>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Move {
     origin: Square,
@@ -48,13 +64,6 @@ const fn role_from_bits(bits: u8) -> Option<Role> {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "move generation, the first caller, comes in a later step of #10"
-    )
-)]
 impl Move {
     /// A move other than castling and en passant: `role` goes from `origin` to `destination`, capturing `capture` and promoting to `promotion` when given.
     #[must_use]
@@ -198,6 +207,18 @@ const CAPACITY: usize = 321;
 /// The legal moves of a position, held on the stack.
 ///
 /// It holds at most 321 moves, more than any position judith accepts can have, so it never allocates and never overflows. It reads as a slice of moves (`Deref<Target = [Move]>`): its length, its moves by index, an iterator, `contains`. The order of the moves is unspecified.
+///
+/// ```
+/// use judith::{Position, Role};
+///
+/// let moves = Position::starting().legal_moves();
+/// assert_eq!(moves.len(), 20);
+/// let knight_moves = moves.iter().filter(|candidate| candidate.role() == Role::Knight).count();
+/// assert_eq!(knight_moves, 4);
+/// for candidate in &moves {
+///     assert!(!candidate.is_capture());
+/// }
+/// ```
 #[derive(Clone)]
 pub struct MoveList {
     moves: [Move; CAPACITY],

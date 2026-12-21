@@ -80,6 +80,25 @@ fn generate(position: &Position, list: &mut MoveList) {
         }
     }
     pawn_moves(&board, king, mover, targets, pinned, list);
+    en_passant_moves(position, &board, king, mover, list);
+}
+
+/// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1) that leave the mover's king safe.
+///
+/// En passant is the one move that removes a piece from a square other than its destination: it can uncover the king along the rank of both pawns, or answer a check by taking the pawn that gives it. So each capture is judged on the board after it, with no mask.
+fn en_passant_moves(position: &Position, board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+    let Some(destination) = position.en_passant_square() else {
+        return;
+    };
+    for origin in pawn_attacks(!mover, destination) & board.by_piece(Piece::new(mover, Role::Pawn)) {
+        let mut after = *board;
+        after.remove_piece(origin);
+        after.remove_piece(Square::new(destination.file(), origin.rank()));
+        after.set_piece(destination, Piece::new(mover, Role::Pawn));
+        if attackers(&after, king, !mover).is_empty() {
+            list.push(Move::en_passant(origin, destination));
+        }
+    }
 }
 
 /// The role of the piece on `square`, which a move there captures.
@@ -175,7 +194,7 @@ fn push_pawn_move(origin: Square, destination: Square, capture: Option<Role>, li
 #[cfg(test)]
 mod tests {
     use crate::random::{Xorshift, random_setup};
-    use crate::{CastlingRights, CastlingSide, Position, Role, Setup, Square, naive};
+    use crate::{CastlingRights, CastlingSide, Color, File, Piece, Position, Rank, Role, Setup, Square, naive};
 
     fn position(fen: &str) -> Position {
         Position::from_fen(fen).expect(fen)
@@ -401,6 +420,8 @@ mod tests {
                     found.role(),
                     found.capture(),
                     found.promotion(),
+                    found.is_en_passant(),
+                    found.is_castling(),
                 )
             })
             .collect();
@@ -535,5 +556,123 @@ mod tests {
             assert_eq!(found, naive::legal_moves(&position.into_setup()), "{}", position.fen());
         }
         assert!(castlings > 120, "{castlings} castlings met");
+    }
+
+    /// The en passant captures of `fen`, as their origins, sorted.
+    fn en_passant_origins(fen: &str) -> Vec<Square> {
+        let mut found: Vec<_> = position(fen)
+            .legal_moves()
+            .iter()
+            .filter(|found| found.is_en_passant())
+            .map(|found| found.origin())
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// A pawn beside one that has just advanced two squares takes it as if it had advanced one, on the next move only, when its king is safe after it (FIDE Laws, Articles 3.7.4.1 and 3.9).
+    #[test]
+    fn en_passant_follows_article_3_7_4_1() {
+        assert_eq!(en_passant_origins("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"), [Square::E5]);
+        assert_eq!(
+            en_passant_origins("4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1"),
+            [Square::E4],
+            "Black takes"
+        );
+        assert_eq!(
+            en_passant_origins("4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 1"),
+            [Square::C5, Square::E5],
+            "two pawns take"
+        );
+        assert!(
+            en_passant_origins("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1").is_empty(),
+            "without the square"
+        );
+        assert!(
+            en_passant_origins("8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1").is_empty(),
+            "both pawns leave the rank of the king and a rook"
+        );
+        assert!(
+            en_passant_origins("4k3/6b1/8/3pP3/8/2K5/8/8 w - d6 0 1").is_empty(),
+            "a pawn pinned on a diagonal leaves it"
+        );
+        assert_eq!(
+            en_passant_origins("4k3/2b5/8/3pP3/8/6K1/8/8 w - d6 0 1"),
+            [Square::E5],
+            "a pinned pawn taking along its pin"
+        );
+        assert_eq!(
+            en_passant_origins("8/8/8/3pP3/4K3/8/8/k7 w - d6 0 1"),
+            [Square::E5],
+            "taking the pawn that gives check"
+        );
+        assert!(
+            en_passant_origins("8/8/8/3pP3/8/8/8/r3K2k w - d6 0 1").is_empty(),
+            "a check from another piece"
+        );
+        assert_eq!(
+            en_passant_origins("k7/4K3/8/3pP3/1b6/8/8/8 w - d6 0 1"),
+            [Square::E5],
+            "landing between a bishop and the king"
+        );
+        let capture = position("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1")
+            .legal_moves()
+            .iter()
+            .copied()
+            .find(|found| found.is_en_passant())
+            .unwrap();
+        assert_eq!(
+            (capture.destination(), capture.role(), capture.capture()),
+            (Square::D6, Role::Pawn, Some(Role::Pawn))
+        );
+    }
+
+    /// Random positions where the side not to move has just advanced a pawn two squares, often beside pawns of the side to move, with castling rights where the board allows them.
+    fn random_en_passant_positions(seed: u64, count: usize) -> Vec<Position> {
+        let mut generator = Xorshift::new(seed);
+        let mut positions = Vec::new();
+        while positions.len() < count {
+            let mut setup: Setup = random_setup(&mut generator);
+            setup.set_en_passant_square(None).unwrap();
+            let mover = setup.side_to_move();
+            let (passed_rank, landing_rank, origin_rank) = if mover == Color::White { (5, 4, 6) } else { (2, 3, 1) };
+            let file = generator.below(8);
+            let at = |file: usize, rank: usize| Square::new(File::ALL[file], Rank::ALL[rank]);
+            let mut board = setup.board();
+            board.remove_piece(at(file, passed_rank));
+            board.remove_piece(at(file, origin_rank));
+            board.set_piece(at(file, landing_rank), Piece::new(!mover, Role::Pawn));
+            for neighbour in [file.wrapping_sub(1), file + 1] {
+                if neighbour < 8 && generator.below(3) != 0 {
+                    board.set_piece(at(neighbour, landing_rank), Piece::new(mover, Role::Pawn));
+                }
+            }
+            setup.set_board(board);
+            setup.set_en_passant_square(Some(at(file, passed_rank))).unwrap();
+            if let Ok(position) = Position::from_setup_lenient(setup) {
+                positions.push(position);
+            }
+        }
+        positions
+    }
+
+    /// On random positions just after a two-square advance, the moves are those found naively, en passant and castling included.
+    #[test]
+    fn the_moves_agree_with_the_naive_ones_with_en_passant() {
+        let mut captures = 0;
+        for position in random_en_passant_positions(0xE9A5_5A47_0000_0010, 6_000) {
+            captures += position
+                .legal_moves()
+                .iter()
+                .filter(|found| found.is_en_passant())
+                .count();
+            assert_eq!(
+                tuples(&position),
+                naive::legal_moves(&position.into_setup()),
+                "{}",
+                position.fen()
+            );
+        }
+        assert!(captures > 1_000, "{captures} en passant captures met");
     }
 }
