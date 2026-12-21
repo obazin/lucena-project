@@ -58,6 +58,22 @@ impl Board {
         }
     }
 
+    /// The role of the piece on `square`, or `None` when it is empty: the role sets alone, without the colour.
+    #[must_use]
+    pub(crate) const fn role_at(&self, square: Square) -> Option<Role> {
+        if !self.occupied().contains(square) {
+            return None;
+        }
+        let mut index = 0;
+        while index < Role::ALL.len() {
+            if self.by_role[index].contains(square) {
+                return Some(Role::ALL[index]);
+            }
+            index += 1;
+        }
+        None
+    }
+
     /// The piece on `square`, or `None` when it is empty.
     #[must_use]
     pub const fn piece_at(&self, square: Square) -> Option<Piece> {

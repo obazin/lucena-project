@@ -2,7 +2,7 @@
 //!
 //! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is what [`Position::is_legal`](crate::Position::is_legal) answers.
 
-use crate::{Bitboard, Board, CastlingSide, File, Piece, Role, Square};
+use crate::{Bitboard, Board, CastlingSide, File, Role, Square};
 use core::fmt::{self, Debug, Formatter};
 use core::iter::FusedIterator;
 
@@ -212,7 +212,7 @@ const TAKING_EN_PASSANT: u8 = 2;
 const STEPPING: u8 = 4;
 
 /// One piece of the side to move and the squares it may go to, or pawns that all move by the same step: 16 bytes.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Entry {
     destinations: Bitboard,
     origin: Square,
@@ -347,11 +347,8 @@ impl MoveList {
     pub fn iter(&self) -> Moves<'_> {
         Moves {
             list: self,
-            entry: 0,
-            remaining: self
-                .entries()
-                .first()
-                .map_or(Bitboard::EMPTY, |entry| entry.destinations),
+            next_entry: 0,
+            current: UNUSED,
             promotion: 0,
         }
     }
@@ -382,42 +379,24 @@ impl MoveList {
 
     /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes.
     fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
-        if entry.kind & STEPPING != 0 {
-            let promotion = if entry.kind & PROMOTING == 0 {
-                None
-            } else {
-                Some(promotion)
-            };
-            return Move::normal(
+        let capture = self.board.role_at(destination);
+        match entry.kind {
+            PLAIN
+                if entry.role == Role::King
+                    && entry.origin.file().index().abs_diff(destination.file().index()) == 2 =>
+            {
+                Move::castling(entry.origin, destination)
+            }
+            PLAIN => Move::normal(entry.origin, destination, entry.role, capture, None),
+            STEPPING => Move::normal(origin(entry, destination), destination, Role::Pawn, capture, None),
+            TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
+            _ => Move::normal(
                 origin(entry, destination),
                 destination,
                 Role::Pawn,
-                self.captured(destination),
-                promotion,
-            );
-        }
-        match entry.kind {
-            TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
-            PROMOTING => Move::normal(
-                entry.origin,
-                destination,
-                Role::Pawn,
-                self.captured(destination),
+                capture,
                 Some(promotion),
             ),
-            _ if entry.role == Role::King && entry.origin.file().index().abs_diff(destination.file().index()) == 2 => {
-                Move::castling(entry.origin, destination)
-            }
-            _ => Move::normal(entry.origin, destination, entry.role, self.captured(destination), None),
-        }
-    }
-
-    /// The role of the piece on `destination`, which a move there takes.
-    fn captured(&self, destination: Square) -> Option<Role> {
-        if self.board.occupied().contains(destination) {
-            self.board.piece_at(destination).map(Piece::role)
-        } else {
-            None
         }
     }
 }
@@ -445,9 +424,10 @@ const fn move_count(entry: &Entry) -> usize {
 #[derive(Clone, Debug)]
 pub struct Moves<'list> {
     list: &'list MoveList,
-    entry: usize,
-    // The destinations of the current entry not yet visited, and the promotions already given for the first of them.
-    remaining: Bitboard,
+    // The index of the entry after the current one.
+    next_entry: usize,
+    // The current entry, its destinations those not yet visited; and the promotions already given for the first of them.
+    current: Entry,
     promotion: usize,
 }
 
@@ -455,39 +435,27 @@ impl Iterator for Moves<'_> {
     type Item = Move;
 
     fn next(&mut self) -> Option<Move> {
-        loop {
-            let entry = self.list.entries().get(self.entry)?;
-            if let Some(destination) = self.remaining.first() {
-                let promotion = PROMOTIONS.get(self.promotion).copied().unwrap_or(Role::Queen);
-                if entry.kind & PROMOTING != 0 && self.promotion + 1 < PROMOTIONS.len() {
-                    self.promotion += 1;
-                } else {
-                    self.promotion = 0;
-                    self.remaining.remove(destination);
-                }
-                return Some(self.list.build(entry, destination, promotion));
-            }
-            self.entry += 1;
-            self.remaining = self
-                .list
-                .entries()
-                .get(self.entry)
-                .map_or(Bitboard::EMPTY, |next| next.destinations);
+        while self.current.destinations.is_empty() {
+            self.current = *self.list.entries().get(self.next_entry)?;
+            self.next_entry += 1;
         }
+        let destination = self.current.destinations.first()?;
+        let promotion = PROMOTIONS.get(self.promotion).copied().unwrap_or(Role::Queen);
+        if self.current.kind & PROMOTING != 0 && self.promotion + 1 < PROMOTIONS.len() {
+            self.promotion += 1;
+        } else {
+            self.promotion = 0;
+            self.current.destinations.remove(destination);
+        }
+        Some(self.list.build(&self.current, destination, promotion))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let entries = self.list.entries();
-        let current = entries.get(self.entry).map_or(0, |entry| {
-            let count = self.remaining.count() as usize;
-            if entry.kind & PROMOTING == 0 {
-                count
-            } else {
-                (count * PROMOTIONS.len()).saturating_sub(self.promotion)
-            }
-        });
-        let after: usize = entries
-            .get(self.entry + 1..)
+        let current = move_count(&self.current).saturating_sub(self.promotion);
+        let after: usize = self
+            .list
+            .entries()
+            .get(self.next_entry..)
             .map_or(0, |rest| rest.iter().map(move_count).sum());
         (current + after, Some(current + after))
     }
