@@ -38,7 +38,7 @@ deny:
 
 # The benchmarks (docs/performance.md).
 bench *arguments:
-    cargo bench --workspace {{arguments}}
+    cargo bench --workspace --bench '*' {{arguments}}
 
 # The magic numbers of the slider attack tables: writes crates/judith/src/attacks/magic_numbers.rs.
 magics:
