@@ -1,6 +1,6 @@
 {
   "clean": true,
-  "commit": "08aa7b6",
+  "commit": "4a3b0ec",
   "date": "2026-12-21",
   "dimensions": {
     "correctness": 10.0,
@@ -28,7 +28,7 @@
     },
     "duplicated_lines_percent": {
       "score": 10.0,
-      "value": 0.0
+      "value": 1.1275167785234899
     },
     "failing_suites": {
       "score": 10.0,
@@ -52,7 +52,7 @@
     },
     "rust_line_coverage": {
       "score": 10.0,
-      "value": 98.62151633203476
+      "value": 98.56576136710406
     },
     "rustdoc_warnings": {
       "score": 10.0,
