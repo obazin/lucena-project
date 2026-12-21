@@ -122,7 +122,7 @@ impl Position {
 
     /// Whether the halfmove clock has reached the fifty-move threshold: the last fifty moves of each player saw no pawn move and no capture, the clock is 100 or more (FIDE Laws, Article 9.3).
     ///
-    /// The player to move may then claim a draw (Article 9.3.2). A player about to make a move after which the threshold holds may claim it too (Article 9.3.1): ask this of the position after that move, where the claimant is no longer the player to move. The claim is not an outcome: the game goes on until a player makes it.
+    /// It reads the clock alone. A claim is only made in a game still going: when [`Position::outcome`] is `None`, the player to move may then claim a draw (Article 9.3.2). A player about to make a move after which the threshold holds may claim it too (Article 9.3.1): ask this, and `outcome`, of the position after that move, where the claimant is no longer the player to move. The claim is not an outcome: the game goes on until a player makes it.
     #[must_use]
     pub const fn can_claim_fifty_move_draw(&self) -> bool {
         self.halfmove_clock() >= FIFTY_MOVES
@@ -278,6 +278,11 @@ mod tests {
         assert!(with_clock(quiet, 100).can_claim_fifty_move_draw());
         assert_eq!(with_clock(quiet, 100).outcome(), None, "a claim is not an outcome");
         assert!(with_clock(quiet, 150).can_claim_fifty_move_draw());
+        let mated = with_clock("R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1", 120);
+        assert!(
+            mated.can_claim_fifty_move_draw() && mated.outcome().is_some(),
+            "the clock alone, the game over"
+        );
     }
 
     /// Checkmate is reported whatever the clock, even above 150, which no game played under the Laws reaches (decision 0006).
