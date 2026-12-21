@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter};
 use core::num::NonZeroU32;
 
-use crate::attacks::{attackers, between, bishop_attacks, knight_attacks, pawn_attacks, rook_attacks};
+use crate::attacks::{attackers, between, bishop_rays, knight_attacks, pawn_attacks, rook_rays};
 use crate::{Bitboard, Board, CastlingRights, CastlingSide, Color, File, Material, Piece, Rank, Role, Setup, Square};
 
 /// The two colours, in the order the checks look at them.
@@ -273,8 +273,8 @@ fn checkers_and_pinned(board: &Board, king: Square, color: Color) -> (Bitboard, 
     let mut checkers = ((knight_attacks(king) & board.by_role(Role::Knight))
         | (pawn_attacks(color, king) & board.by_role(Role::Pawn)))
         & opponents;
-    let snipers = ((rook_attacks(king, Bitboard::EMPTY) & (board.by_role(Role::Rook) | queens))
-        | (bishop_attacks(king, Bitboard::EMPTY) & (board.by_role(Role::Bishop) | queens)))
+    let snipers = ((rook_rays(king) & (board.by_role(Role::Rook) | queens))
+        | (bishop_rays(king) & (board.by_role(Role::Bishop) | queens)))
         & opponents;
     let occupied = board.occupied();
     let mut pinned = Bitboard::EMPTY;

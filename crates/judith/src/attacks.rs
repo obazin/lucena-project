@@ -307,6 +307,34 @@ pub(crate) fn bishop_attacks(square: Square, occupied: Bitboard) -> Bitboard {
     BISHOP_TABLE[BISHOP_MAGICS[usize::from(square.index())].index(occupied)]
 }
 
+/// For each square, the squares a slider moving in `directions` attacks from it on an empty board.
+const fn empty_board_rays(directions: &[usize; 4]) -> [Bitboard; 64] {
+    let mut table = [Bitboard::EMPTY; 64];
+    let mut index = 0;
+    while index < 64 {
+        table[index] = slide(Square::ALL[index], Bitboard::EMPTY, directions);
+        index += 1;
+    }
+    table
+}
+
+static ROOK_RAYS: [Bitboard; 64] = empty_board_rays(&ROOK_DIRECTIONS);
+static BISHOP_RAYS: [Bitboard; 64] = empty_board_rays(&BISHOP_DIRECTIONS);
+
+/// The squares a rook on `square` attacks on an empty board: its file and rank, without it. One load, for the search of the sliders on a king's lines.
+#[inline]
+#[must_use]
+pub(crate) fn rook_rays(square: Square) -> Bitboard {
+    ROOK_RAYS[usize::from(square.index())]
+}
+
+/// The squares a bishop on `square` attacks on an empty board: its two diagonals, without it.
+#[inline]
+#[must_use]
+pub(crate) fn bishop_rays(square: Square) -> Bitboard {
+    BISHOP_RAYS[usize::from(square.index())]
+}
+
 /// The squares a queen on `square` attacks: a rook's and a bishop's together.
 #[inline]
 #[must_use]
@@ -387,6 +415,37 @@ mod tests {
     use crate::naive;
     use crate::random::Xorshift;
     use crate::{Bitboard, Board, Color, Piece, Role, Square};
+
+    /// The empty-board rays are the slider attacks with no blocker, on every square, and they are the squares a rook or a bishop reaches by the geometry of the board alone: the same file or rank, or as many files as ranks away (FIDE Laws, Articles 3.3 and 3.4).
+    #[test]
+    fn the_empty_board_rays_are_the_slider_attacks_on_an_empty_board() {
+        for square in Square::ALL {
+            let mut same_line = Bitboard::EMPTY;
+            let mut same_diagonal = Bitboard::EMPTY;
+            for other in Square::ALL {
+                let files = (i16::from(other.file().index()) - i16::from(square.file().index())).abs();
+                let ranks = (i16::from(other.rank().index()) - i16::from(square.rank().index())).abs();
+                if other != square && (files == 0 || ranks == 0) {
+                    same_line.insert(other);
+                }
+                if other != square && files == ranks {
+                    same_diagonal.insert(other);
+                }
+            }
+            assert_eq!(super::rook_rays(square), same_line, "rook on {square}");
+            assert_eq!(super::bishop_rays(square), same_diagonal, "bishop on {square}");
+            assert_eq!(
+                super::rook_rays(square),
+                rook_attacks(square, Bitboard::EMPTY),
+                "rook on {square}"
+            );
+            assert_eq!(
+                super::bishop_rays(square),
+                bishop_attacks(square, Bitboard::EMPTY),
+                "bishop on {square}"
+            );
+        }
+    }
 
     fn set(squares: &[Square]) -> Bitboard {
         squares.iter().copied().collect()
