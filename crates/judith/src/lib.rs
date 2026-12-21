@@ -5,18 +5,22 @@
 mod attacks;
 mod bitboard;
 mod board;
+mod castling;
 mod color;
 mod material;
 mod piece;
 #[cfg(test)]
 mod random;
 mod role;
+mod setup;
 mod square;
 
 pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
+pub use castling::{CastlingRights, CastlingSide};
 pub use color::Color;
 pub use material::Material;
 pub use piece::Piece;
 pub use role::Role;
+pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
