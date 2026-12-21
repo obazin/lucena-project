@@ -34,6 +34,12 @@ impl Bitboard {
     /// Black's half of the board: ranks 5 to 8.
     pub const BLACK_HALF: Bitboard = Bitboard(0xFFFF_FFFF_0000_0000);
 
+    /// The 32 light squares, h1 and a8 among them.
+    pub(crate) const LIGHT_SQUARES: Bitboard = Bitboard(0x55AA_55AA_55AA_55AA);
+
+    /// The 32 dark squares, a1 and h8 among them.
+    pub(crate) const DARK_SQUARES: Bitboard = Bitboard(0xAA55_AA55_AA55_AA55);
+
     /// The eight squares of `file`.
     #[must_use]
     pub const fn from_file(file: File) -> Bitboard {
@@ -520,5 +526,16 @@ mod tests {
         assert_eq!(!Bitboard::WHITE_HALF, Bitboard::BLACK_HALF);
         assert_eq!(Bitboard::WHITE_HALF & Bitboard::BLACK_HALF, Bitboard::EMPTY);
         assert_eq!(Bitboard::WHITE_HALF | Bitboard::BLACK_HALF, Bitboard::FULL);
+    }
+
+    /// A square is dark when its file and rank, counted from 0, add up to an even number: a1 is dark, h1 light (FIDE Laws, Article 2.1).
+    #[test]
+    fn light_and_dark_squares_alternate_from_a_dark_a1() {
+        for index in 0..64 {
+            let square = Square::from_index(index).unwrap();
+            let dark = (square.file().index() + square.rank().index()).is_multiple_of(2);
+            assert_eq!(Bitboard::DARK_SQUARES.contains(square), dark, "{square}");
+            assert_eq!(Bitboard::LIGHT_SQUARES.contains(square), !dark, "{square}");
+        }
     }
 }
