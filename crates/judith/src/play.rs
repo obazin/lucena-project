@@ -104,7 +104,7 @@ impl Position {
     ///
     /// # Preconditions
     ///
-    /// `chess_move` is one of this position's legal moves, as [`Position::legal_moves`] gives them; debug builds check it. The pieces it moves and takes are taken from the move, not looked up on the board, so any other move gives an unspecified position: possibly one that would fail the checks of [`Position::from_setup`], or whose board holds a square in two role sets when the move names a piece other than the one standing there. Use [`Position::play`] for a move not known legal.
+    /// `chess_move` is one of this position's legal moves, as [`Position::legal_moves`] gives them; debug builds check it. The pieces it moves and takes are taken from the move, not looked up on the board, so any other move gives an unspecified position: possibly one that would fail the checks of [`Position::from_setup`], or whose board keeps a role on a square left empty, or holds a square in two role sets, when the move names a piece other than the one standing there. Use [`Position::play`] for a move not known legal.
     #[must_use]
     pub fn play_unchecked(&self, chess_move: Move) -> Position {
         debug_assert!(

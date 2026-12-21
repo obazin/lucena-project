@@ -414,6 +414,13 @@ mod tests {
     use crate::random::{Xorshift, random_setup};
     use crate::{CastlingRights, CastlingSide, Color, File, Piece, Rank, Role, Setup, Square, naive};
 
+    /// A position is copied whole on every move: its size is pinned, so a growth is seen and justified.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn a_position_is_96_bytes() {
+        assert_eq!(size_of::<Position>(), 96);
+    }
+
     const COLORS: [Color; 2] = [Color::White, Color::Black];
 
     fn position(fen: &str) -> Result<Position, PositionError> {

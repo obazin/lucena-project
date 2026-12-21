@@ -23,8 +23,9 @@ use crate::{Bitboard, Color, File, Material, Piece, Rank, Role, Square};
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Board {
-    // The squares of each colour, then of each role. The colour sets are disjoint, the role sets are disjoint, and both unions are the occupied squares, so two boards are equal exactly when their arrangements are.
-    by_color: [Bitboard; 2],
+    // The occupied squares, White's squares, then the squares of each role. Black's squares are the occupied ones that are not White's; the role sets are disjoint and their union is the occupied squares, so two boards are equal exactly when their arrangements are. The occupied squares are read on nearly every question the board answers, and a piece moved changes two fixed sets and one role set: both cost less than two colour sets would.
+    occupied: Bitboard,
+    white: Bitboard,
     by_role: [Bitboard; 6],
 }
 
@@ -33,7 +34,8 @@ impl Board {
     #[must_use]
     pub const fn empty() -> Board {
         Board {
-            by_color: [Bitboard::EMPTY; 2],
+            occupied: Bitboard::EMPTY,
+            white: Bitboard::EMPTY,
             by_role: [Bitboard::EMPTY; 6],
         }
     }
@@ -42,11 +44,11 @@ impl Board {
     #[must_use]
     pub const fn starting() -> Board {
         let back_ranks = Bitboard::from_rank(Rank::First).union(Bitboard::from_rank(Rank::Eighth));
+        let white = Bitboard::from_rank(Rank::First).union(Bitboard::from_rank(Rank::Second));
+        let black = Bitboard::from_rank(Rank::Seventh).union(Bitboard::from_rank(Rank::Eighth));
         Board {
-            by_color: [
-                Bitboard::from_rank(Rank::First).union(Bitboard::from_rank(Rank::Second)),
-                Bitboard::from_rank(Rank::Seventh).union(Bitboard::from_rank(Rank::Eighth)),
-            ],
+            occupied: white.union(black),
+            white,
             by_role: [
                 Bitboard::from_rank(Rank::Second).union(Bitboard::from_rank(Rank::Seventh)),
                 back_ranks.intersection(two_files(File::B, File::G)),
@@ -61,7 +63,7 @@ impl Board {
     /// The role of the piece on `square`, or `None` when it is empty: the role sets alone, without the colour.
     #[must_use]
     pub(crate) const fn role_at(&self, square: Square) -> Option<Role> {
-        if !self.occupied().contains(square) {
+        if !self.occupied.contains(square) {
             return None;
         }
         let mut index = 0;
@@ -77,29 +79,25 @@ impl Board {
     /// The piece on `square`, or `None` when it is empty.
     #[must_use]
     pub const fn piece_at(&self, square: Square) -> Option<Piece> {
-        let color = if self.by_color[Color::White.index()].contains(square) {
-            Color::White
-        } else if self.by_color[Color::Black.index()].contains(square) {
-            Color::Black
-        } else {
+        let Some(role) = self.role_at(square) else {
+            // An occupied square with no role is reached only on a board whose sets disagree, which the changes never make: this fails in debug builds.
+            debug_assert!(!self.occupied.contains(square), "an occupied square has no role");
             return None;
         };
-        let mut index = 0;
-        while index < Role::ALL.len() {
-            if self.by_role[index].contains(square) {
-                return Some(Piece::new(color, Role::ALL[index]));
-            }
-            index += 1;
-        }
-        // Reached only on a board whose colour and role sets disagree, which the changes never make: the square is occupied, so this fails in debug builds.
-        debug_assert!(!self.occupied().contains(square), "an occupied square has no role");
-        None
+        let color = if self.white.contains(square) {
+            Color::White
+        } else {
+            Color::Black
+        };
+        Some(Piece::new(color, role))
     }
 
     /// The squares of the pieces of `color`.
     #[must_use]
     pub const fn by_color(&self, color: Color) -> Bitboard {
-        self.by_color[color.index()]
+        // White's squares are a subset of the occupied ones, so Black's are their exclusive or: the colour selects it without a branch.
+        let black_mask = 0u64.wrapping_sub(color.index() as u64);
+        Bitboard::from_bits(self.white.bits() ^ (self.occupied.bits() & black_mask))
     }
 
     /// The squares of the pieces of `role`, of either colour.
@@ -117,7 +115,7 @@ impl Board {
     /// The squares that hold a piece.
     #[must_use]
     pub const fn occupied(&self) -> Bitboard {
-        self.by_color[Color::White.index()].union(self.by_color[Color::Black.index()])
+        self.occupied
     }
 
     /// How many pieces of each role each side has.
@@ -129,8 +127,7 @@ impl Board {
     /// Puts `piece` on `square`, replacing whatever stood there.
     pub const fn set_piece(&mut self, square: Square, piece: Piece) {
         self.remove_piece(square);
-        self.by_color[piece.color().index()].insert(square);
-        self.by_role[piece.role().index()].insert(square);
+        self.put_piece(square, piece);
     }
 
     /// Takes the piece off `square` and returns it, or returns `None` and changes nothing when the square is empty.
@@ -138,26 +135,25 @@ impl Board {
         let Some(piece) = self.piece_at(square) else {
             return None;
         };
-        self.by_color[piece.color().index()].remove(square);
-        self.by_role[piece.role().index()].remove(square);
+        self.take_piece(square, piece);
         Some(piece)
     }
 
     /// Puts `piece` on `square`, which is empty: the move that frees it is known, so the square is not looked up.
     pub(crate) const fn put_piece(&mut self, square: Square, piece: Piece) {
-        debug_assert!(!self.occupied().contains(square), "the square is empty");
-        self.by_color[piece.color().index()].insert(square);
+        debug_assert!(!self.occupied.contains(square), "the square is empty");
+        self.occupied.insert(square);
+        if matches!(piece.color(), Color::White) {
+            self.white.insert(square);
+        }
         self.by_role[piece.role().index()].insert(square);
     }
 
     /// Takes `piece` off `square`, where it stands: the move knows which piece it moves or takes, so the square is not looked up.
     pub(crate) const fn take_piece(&mut self, square: Square, piece: Piece) {
-        debug_assert!(
-            self.by_color[piece.color().index()].contains(square)
-                && self.by_role[piece.role().index()].contains(square),
-            "the piece stands on the square"
-        );
-        self.by_color[piece.color().index()].remove(square);
+        debug_assert!(self.by_piece(piece).contains(square), "the piece stands on the square");
+        self.occupied.remove(square);
+        self.white.remove(square);
         self.by_role[piece.role().index()].remove(square);
     }
 }
@@ -328,13 +324,14 @@ mod tests {
         assert_eq!(first, second);
     }
 
-    /// A board whose colour and role sets disagree cannot be built through the API; if a change ever made one, debug builds say so instead of reporting an occupied square as empty.
+    /// An occupied square with no role cannot be made through the API; if a change ever made one, debug builds say so instead of reporting an occupied square as empty.
     #[test]
     #[cfg(debug_assertions)]
     #[should_panic(expected = "an occupied square has no role")]
-    fn a_square_with_a_colour_but_no_role_is_caught_in_debug_builds() {
+    fn an_occupied_square_with_no_role_is_caught_in_debug_builds() {
         let broken = Board {
-            by_color: [Bitboard::EMPTY.with(Square::E4), Bitboard::EMPTY],
+            occupied: Bitboard::EMPTY.with(Square::E4),
+            white: Bitboard::EMPTY.with(Square::E4),
             by_role: [Bitboard::EMPTY; 6],
         };
         let _ = broken.piece_at(Square::E4);
