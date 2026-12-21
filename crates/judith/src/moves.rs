@@ -583,6 +583,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_pointer_width = "64")]
     fn a_list_is_small_and_copyable() {
         assert_eq!(size_of::<MoveList>(), 440);
     }
@@ -715,6 +716,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     #[should_panic(expected = "more than 23 entries")]
     fn an_entry_beyond_the_capacity_is_caught_in_debug_builds() {
         let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
