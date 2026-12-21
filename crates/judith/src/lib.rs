@@ -14,6 +14,7 @@ mod material;
 mod moves;
 #[cfg(test)]
 mod naive;
+mod outcome;
 mod piece;
 mod play;
 mod position;
