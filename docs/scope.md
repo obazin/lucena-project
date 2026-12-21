@@ -12,7 +12,7 @@ The capabilities below bound judith's public API: an item outside them is propos
 
 **Moves.** Origin, destination, role, promotion, capture, castling and en passant.
 
-**Notation.** FEN and EPD, read and written, the en passant square written only when a capture is legal; a lenient reading that keeps what it can use. UCI moves, read and written, castling as the king's two-square move, and converted to a legal move of a position. SAN, read and written with its check or mate suffix, converted to a legal move with an error when none or several match.
+**Notation.** FEN and EPD, read and written as the PGN standard defines them (`docs/decisions/0002-fen-and-epd-follow-the-pgn-standard.md`), the en passant square written whenever the last move was a two-square pawn advance; a strict reading to the letter of the standard, and a lenient one that also accepts loose spaces and tabs, missing counters and a fullmove number of 0, and drops the castling rights and en passant square the board contradicts. UCI moves, read and written, castling as the king's two-square move, and converted to a legal move of a position. SAN, read and written with its check or mate suffix, converted to a legal move with an error when none or several match.
 
 **Hashing.** A 64-bit Zobrist hash of a position on the PolyGlot key table, the en passant square counted only when a capture is legal, as 8 big-endian bytes when serialised.
 

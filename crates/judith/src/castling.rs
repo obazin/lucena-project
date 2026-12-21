@@ -53,16 +53,9 @@ impl CastlingRights {
         self.0 |= CastlingRights::bit(color, side);
     }
 
-    /// Takes from `color` the right to castle on `side`.
-    pub const fn remove(&mut self, color: Color, side: CastlingSide) {
-        self.0 &= !CastlingRights::bit(color, side);
-    }
-}
-
-impl core::fmt::Debug for CastlingRights {
-    /// The rights as FEN writes them: `KQkq`, `Kq`, or `-` for none.
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        if *self == CastlingRights::NONE {
+    /// Writes the rights as FEN's third field does (PGN standard, section 16.1.3.3): `-` for none, else the letters held of `K`, `Q`, `k` and `q`, in that order.
+    pub(crate) fn write_fen(self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self == CastlingRights::NONE {
             return formatter.write_str("-");
         }
         for (color, side, letter) in [
@@ -76,6 +69,18 @@ impl core::fmt::Debug for CastlingRights {
             }
         }
         Ok(())
+    }
+
+    /// Takes from `color` the right to castle on `side`.
+    pub const fn remove(&mut self, color: Color, side: CastlingSide) {
+        self.0 &= !CastlingRights::bit(color, side);
+    }
+}
+
+impl core::fmt::Debug for CastlingRights {
+    /// The rights as FEN writes them: `KQkq`, `Kq`, or `-` for none.
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.write_fen(formatter)
     }
 }
 

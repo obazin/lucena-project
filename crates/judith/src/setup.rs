@@ -1,10 +1,10 @@
 //! A setup: the six fields of a position as FEN writes them, not yet validated.
 //!
-//! A setup is what a FEN or an EPD record holds, and what a program builds in code before asking for a position: the board, the side to move, the castling rights, the en passant square and the two counters. Any values are accepted; whether they make a position that can be played is checked when a position is built from the setup.
+//! A setup is what a FEN or an EPD record holds, and what a program builds in code before asking for a position: the board, the side to move, the castling rights, the en passant square and the two counters. Each field takes any value FEN can write, the counters up to `u32::MAX`, so every setup writes a FEN its reader accepts; whether the values make a position that can be played is checked when a position is built from the setup.
 
 use core::num::NonZeroU32;
 
-use crate::{Board, CastlingRights, Color, Square};
+use crate::{Board, CastlingRights, Color, FenSyntaxError, Rank, Square};
 
 /// The six fields of a position, as the PGN standard's FEN gives them (section 16.1.3), not yet validated.
 ///
@@ -13,9 +13,11 @@ use crate::{Board, CastlingRights, Color, Square};
 ///
 /// let mut setup = Setup::starting();
 /// setup.set_side_to_move(Color::Black);
-/// setup.set_en_passant_square(Some(Square::E3));
+/// setup.set_en_passant_square(Some(Square::E3))?;
 /// assert_eq!(setup.side_to_move(), Color::Black);
 /// assert_eq!(setup.fullmove_number().get(), 1);
+/// assert!(setup.set_en_passant_square(Some(Square::E4)).is_err());
+/// # Ok::<(), judith::FenSyntaxError>(())
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Setup {
@@ -80,9 +82,21 @@ impl Setup {
         self.en_passant_square
     }
 
-    /// Sets the en passant square. Any square is accepted here; a position built from the setup refuses one that the board contradicts.
-    pub const fn set_en_passant_square(&mut self, square: Option<Square>) {
+    /// Sets the en passant square, or clears it with `None`.
+    ///
+    /// The square is one FEN can write: on rank 3 or rank 6 (PGN standard, section 16.1.3.4), so that every setup writes a FEN its reader accepts. Whether it agrees with the board and the side to move is checked when a position is built from the setup.
+    ///
+    /// # Errors
+    ///
+    /// [`FenSyntaxError::EnPassantSquare`] for a square on another rank; the setup is left as it was.
+    pub const fn set_en_passant_square(&mut self, square: Option<Square>) -> Result<(), FenSyntaxError> {
+        if let Some(square) = square
+            && !matches!(square.rank(), Rank::Third | Rank::Sixth)
+        {
+            return Err(FenSyntaxError::EnPassantSquare);
+        }
         self.en_passant_square = square;
+        Ok(())
     }
 
     /// The halfmoves since the last capture or pawn move, which the fifty-move rule counts.
@@ -113,7 +127,7 @@ mod tests {
     use core::num::NonZeroU32;
 
     use super::Setup;
-    use crate::{Board, CastlingRights, CastlingSide, Color, Square};
+    use crate::{Board, CastlingRights, CastlingSide, Color, FenSyntaxError, Rank, Square};
 
     type Fields = (Board, Color, CastlingRights, Option<Square>, u32, NonZeroU32);
 
@@ -169,7 +183,7 @@ mod tests {
                 |fields| fields.2.remove(Color::Black, CastlingSide::Queen),
             ),
             (
-                |setup| setup.set_en_passant_square(Some(Square::E3)),
+                |setup| assert_eq!(setup.set_en_passant_square(Some(Square::E3)), Ok(())),
                 |fields| fields.3 = Some(Square::E3),
             ),
             (|setup| setup.set_halfmove_clock(7), |fields| fields.4 = 7),
@@ -185,5 +199,30 @@ mod tests {
             expected_change(&mut expected);
             assert_eq!(fields(&setup), expected, "setter {index}");
         }
+    }
+
+    /// FEN writes an en passant square on rank 3 or 6 only (PGN standard, section 16.1.3.4), so a setup holds no other: every setup writes a FEN its reader accepts.
+    #[test]
+    fn the_en_passant_square_is_on_rank_3_or_6() {
+        for square in Square::ALL {
+            let mut setup = Setup::starting();
+            let allowed = matches!(square.rank(), Rank::Third | Rank::Sixth);
+            let expected = if allowed {
+                Ok(())
+            } else {
+                Err(FenSyntaxError::EnPassantSquare)
+            };
+            assert_eq!(setup.set_en_passant_square(Some(square)), expected, "{square}");
+            assert_eq!(setup.en_passant_square(), allowed.then_some(square), "{square}");
+        }
+        let mut setup = Setup::starting();
+        assert_eq!(setup.set_en_passant_square(Some(Square::C6)), Ok(()));
+        assert_eq!(
+            setup.set_en_passant_square(Some(Square::C5)),
+            Err(FenSyntaxError::EnPassantSquare)
+        );
+        assert_eq!(setup.en_passant_square(), Some(Square::C6));
+        assert_eq!(setup.set_en_passant_square(None), Ok(()));
+        assert_eq!(setup.en_passant_square(), None);
     }
 }

@@ -7,6 +7,7 @@ mod bitboard;
 mod board;
 mod castling;
 mod color;
+mod fen;
 mod material;
 mod piece;
 #[cfg(test)]
@@ -19,6 +20,7 @@ pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
 pub use castling::{CastlingRights, CastlingSide};
 pub use color::Color;
+pub use fen::FenSyntaxError;
 pub use material::Material;
 pub use piece::Piece;
 pub use role::Role;

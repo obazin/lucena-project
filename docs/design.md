@@ -32,7 +32,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 judith is right when independent references agree with it:
 
 1. Perft node counts of published test positions, to depth 6 in release mode.
-2. Differential tests against shakmaty and pgn-reader on generated positions and real PGN: same legal moves, same SAN, same FEN, same games read.
+2. Differential tests against shakmaty and pgn-reader on generated positions and real PGN: same legal moves, same SAN, same FEN (shakmaty's written with every en passant square kept, as the PGN standard has it, `docs/decisions/0002-fen-and-epd-follow-the-pgn-standard.md`), same games read.
 3. For the Zobrist hash, the published PolyGlot hashes of reference positions.
 
 ## Performance

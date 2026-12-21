@@ -4,7 +4,10 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
-- `Setup`, the six fields of a position not yet validated, with `starting` and a getter and a setter for each field.
+- `Setup::from_fen_lenient`, which also accepts loose spaces and tabs, a missing halfmove clock or fullmove number, and a fullmove number of 0.
+- `Setup::from_fen`, reading a FEN to the letter of the PGN standard, section 16.1, and `FenSyntaxError`, which names the first wrong field.
+- `Setup::fen`, a setup written as FEN, the en passant square written whenever the setup holds one.
+- `Setup`, the six fields of a position not yet validated, with `starting` and a getter and a setter for each field; `set_en_passant_square` refuses a square off ranks 3 and 6, so every setup writes a FEN its reader accepts.
 - `CastlingRights`, the four rights of castling, with `NONE`, `ALL`, `has`, `insert` and `remove`, and `CastlingSide`, the king's or the queen's.
 - `Material`, how many pieces of each role each side has, from `Board::material`, read with `count`.
 - `Board`, the pieces on the 64 squares: `empty` and `starting`; `piece_at`, `by_color`, `by_role`, `by_piece` and `occupied`; and `set_piece` and `remove_piece`, which accept any arrangement.
