@@ -27,6 +27,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 - Parsing never panics: FEN, EPD, SAN, UCI and PGN input returns a typed error.
 - `play_unchecked` exists for replaying moves already known legal (a PGN main line after SAN conversion); `play` checks, through `is_legal`. Judging one move generates only the moves of the piece on its origin, under the same check and pin masks as the full generation, and finds the move among them: no other piece's moves are generated.
 - `outcome` decides only what the position alone decides: checkmate, stalemate, insufficient material and the seventy-five-move rule, in that order (`docs/decisions/0006-the-outcome-is-decided-from-the-position-alone.md`); repetition needs the game's history, which the caller holds.
+- Notation is read from bytes: `Uci` and `San` parse a `&str` or a `&[u8]` without allocating, and write themselves through `Display` with no `String`. A UCI move converts to a legal move from the moves of its origin alone. A SAN is read to the letter of the PGN standard or leniently (`docs/decisions/0008-san-is-read-strictly-or-leniently.md`); it converts without listing the position's moves: a knight's, bishop's, rook's or queen's origins come from the lines and jumps that reach the destination under the check and pin masks, a pawn's from its destination and the file written. The SAN writer disambiguates against those same origins and always writes the check or mate suffix.
 
 ## Conformance
 
