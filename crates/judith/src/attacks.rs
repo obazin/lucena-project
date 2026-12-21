@@ -308,13 +308,6 @@ pub(crate) fn bishop_attacks(square: Square, occupied: Bitboard) -> Bitboard {
 }
 
 /// The squares a queen on `square` attacks: a rook's and a bishop's together.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "move generation, which reads the queen attacks, comes in milestone 3"
-    )
-)]
 #[inline]
 #[must_use]
 pub(crate) fn queen_attacks(square: Square, occupied: Bitboard) -> Bitboard {
@@ -372,13 +365,6 @@ pub(crate) fn between(from: Square, to: Square) -> Bitboard {
 /// The whole file, rank or diagonal through `from` and `to`, edge to edge, both included, when they share one; otherwise none.
 ///
 /// A piece pinned to its king keeps to the line through both.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "move generation, the first caller, comes in a later step of #10"
-    )
-)]
 #[inline]
 #[must_use]
 pub(crate) fn line(from: Square, to: Square) -> Bitboard {

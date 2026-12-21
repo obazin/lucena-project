@@ -204,13 +204,6 @@ pub struct MoveList {
     length: usize,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "move generation, the first caller, comes in a later step of #10"
-    )
-)]
 impl MoveList {
     /// The empty list.
     #[must_use]

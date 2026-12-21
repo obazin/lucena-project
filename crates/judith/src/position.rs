@@ -222,13 +222,6 @@ impl Position {
     }
 
     /// The pieces of the side to move pinned to their king: each the only piece between its king and an opposing rook, bishop or queen on their line, so that leaving the line would expose the king.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "move generation, the first caller, comes in a later step of #10"
-        )
-    )]
     #[must_use]
     pub(crate) const fn pinned(&self) -> Bitboard {
         self.pinned

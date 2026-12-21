@@ -1,0 +1,410 @@
+//! Legal move generation: the moves of a position that leave the mover's king safe.
+//!
+//! Legality is settled while generating, never by playing a move and testing it (`docs/design.md`). Two masks do it, from what the position caches: under a single check, a piece other than the king may only capture the checker or step between it and the king; a pinned piece may only move along the line through its king and its pinner. Under a double check only the king moves. The king's own destinations are tested with the king taken off the board, so it cannot step away along the line of a slider that checks it.
+
+use crate::attacks::{
+    attackers, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks, queen_attacks, rook_attacks,
+};
+use crate::{Bitboard, Board, Color, Move, MoveList, Piece, Position, Rank, Role, Square};
+
+/// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.
+const PROMOTIONS: [Role; 4] = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight];
+
+impl Position {
+    /// The legal moves of the side to move (FIDE Laws, Articles 3.1 to 3.9), in an unspecified order.
+    ///
+    /// ```
+    /// use judith::Position;
+    ///
+    /// let moves = Position::starting().legal_moves();
+    /// assert_eq!(moves.len(), 20);
+    /// assert!(moves.iter().all(|candidate| candidate.origin().rank() <= judith::Rank::Second));
+    /// ```
+    #[must_use]
+    pub fn legal_moves(&self) -> MoveList {
+        let mut moves = MoveList::new();
+        generate(self, &mut moves);
+        moves
+    }
+
+    /// Whether `chess_move` is one of the legal moves of this position: equal to one of them in every part, its captured role and its kind included, so a move of another position with the same squares but a different capture is not legal here.
+    #[must_use]
+    pub fn is_legal(&self, chess_move: Move) -> bool {
+        self.legal_moves().contains(&chess_move)
+    }
+}
+
+/// Adds the legal moves of `position` to `moves`.
+fn generate(position: &Position, list: &mut MoveList) {
+    let board = position.board();
+    let mover = position.side_to_move();
+    // A position always has a king of each side: validation checks it.
+    let Some(king) = board.by_piece(Piece::new(mover, Role::King)).first() else {
+        return;
+    };
+    king_moves(&board, king, mover, list);
+    let checkers = position.checkers();
+    if checkers.count() > 1 {
+        return;
+    }
+    let targets = match checkers.first() {
+        Some(checker) => between(king, checker).with(checker),
+        None => Bitboard::FULL,
+    } & !board.by_color(mover);
+    let pinned = position.pinned();
+    let occupied = board.occupied();
+    for role in [Role::Knight, Role::Bishop, Role::Rook, Role::Queen] {
+        for origin in board.by_piece(Piece::new(mover, role)) {
+            let attacks = match role {
+                Role::Knight => knight_attacks(origin),
+                Role::Bishop => bishop_attacks(origin, occupied),
+                Role::Rook => rook_attacks(origin, occupied),
+                _ => queen_attacks(origin, occupied),
+            };
+            let mut reach = attacks & targets;
+            if pinned.contains(origin) {
+                reach &= line(king, origin);
+            }
+            for destination in reach {
+                list.push(Move::normal(
+                    origin,
+                    destination,
+                    role,
+                    captured(&board, destination),
+                    None,
+                ));
+            }
+        }
+    }
+    pawn_moves(&board, king, mover, targets, pinned, list);
+}
+
+/// The role of the piece on `square`, which a move there captures.
+fn captured(board: &Board, square: Square) -> Option<Role> {
+    board.piece_at(square).map(Piece::role)
+}
+
+/// The king's steps to squares no opposing piece attacks, the king taken off the board first.
+fn king_moves(board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+    let mut without_king = *board;
+    without_king.remove_piece(king);
+    for destination in king_attacks(king) & !board.by_color(mover) {
+        if attackers(&without_king, destination, !mover).is_empty() {
+            list.push(Move::normal(
+                king,
+                destination,
+                Role::King,
+                captured(board, destination),
+                None,
+            ));
+        }
+    }
+}
+
+/// The pawns' advances of one and two squares and their captures, each promoting when it reaches the last rank.
+fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinned: Bitboard, list: &mut MoveList) {
+    let (forward, starting_rank) = if mover == Color::White {
+        (1, Rank::Second)
+    } else {
+        (-1, Rank::Seventh)
+    };
+    let occupied = board.occupied();
+    for origin in board.by_piece(Piece::new(mover, Role::Pawn)) {
+        let allowed = if pinned.contains(origin) {
+            line(king, origin)
+        } else {
+            Bitboard::FULL
+        } & targets;
+        if let Some(one) = origin.offset(0, forward)
+            && !occupied.contains(one)
+        {
+            if allowed.contains(one) {
+                push_pawn_move(origin, one, None, list);
+            }
+            if origin.rank() == starting_rank
+                && let Some(two) = one.offset(0, forward)
+                && !occupied.contains(two)
+                && allowed.contains(two)
+            {
+                push_pawn_move(origin, two, None, list);
+            }
+        }
+        for destination in pawn_attacks(mover, origin) & board.by_color(!mover) & allowed {
+            push_pawn_move(origin, destination, captured(board, destination), list);
+        }
+    }
+}
+
+/// A pawn's move from `origin` to `destination`: one move, or four promotions when `destination` is on a back rank.
+fn push_pawn_move(origin: Square, destination: Square, capture: Option<Role>, list: &mut MoveList) {
+    if matches!(destination.rank(), Rank::First | Rank::Eighth) {
+        for promotion in PROMOTIONS {
+            list.push(Move::normal(origin, destination, Role::Pawn, capture, Some(promotion)));
+        }
+    } else {
+        list.push(Move::normal(origin, destination, Role::Pawn, capture, None));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::random::{Xorshift, random_setup};
+    use crate::{CastlingRights, Position, Role, Setup, Square, naive};
+
+    fn position(fen: &str) -> Position {
+        Position::from_fen(fen).expect(fen)
+    }
+
+    /// The moves of `fen`, as (origin, destination, promotion), sorted.
+    fn moves(fen: &str) -> Vec<(Square, Square, Option<Role>)> {
+        let mut found: Vec<_> = position(fen)
+            .legal_moves()
+            .iter()
+            .map(|found| (found.origin(), found.destination(), found.promotion()))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// The destinations of the piece on `origin` in `fen`, sorted.
+    fn destinations(fen: &str, origin: Square) -> Vec<Square> {
+        let mut found: Vec<_> = moves(fen)
+            .into_iter()
+            .filter(|(from, _, _)| *from == origin)
+            .map(|(_, to, _)| to)
+            .collect();
+        found.dedup();
+        found
+    }
+
+    /// A piece pinned to its king moves only along the line of the pin, capturing the pinner included (FIDE Laws, Articles 3.9 and 3.10).
+    #[test]
+    fn a_pinned_piece_keeps_to_the_line_of_its_pin() {
+        let rook = "4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1";
+        assert_eq!(
+            destinations(rook, Square::E2),
+            [Square::E3, Square::E4, Square::E5, Square::E6, Square::E7, Square::E8]
+        );
+        let bishop = "4k3/8/8/b7/8/8/3B4/4K3 w - - 0 1";
+        assert_eq!(destinations(bishop, Square::D2), [Square::C3, Square::B4, Square::A5]);
+        assert!(
+            destinations("4k3/8/8/8/8/8/8/rN2K3 w - - 0 1", Square::B1).is_empty(),
+            "a pinned knight"
+        );
+        assert_eq!(
+            destinations("4r1k1/8/8/8/8/8/4P3/4K3 w - - 0 1", Square::E2),
+            [Square::E3, Square::E4],
+            "a pawn pinned on its file advances"
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/2b5/3P4/4K3 w - - 0 1", Square::D2),
+            [Square::C3],
+            "a pawn pinned on a diagonal only takes its pinner"
+        );
+        assert!(
+            destinations("4k3/8/8/8/8/8/rP2K3/8 w - - 0 1", Square::B2).is_empty(),
+            "a pawn pinned on its rank"
+        );
+    }
+
+    /// Under a single check the move must capture the checker, block it, or move the king to a safe square (FIDE Laws, Articles 3.9 and 3.10).
+    #[test]
+    fn a_single_check_is_answered_by_capturing_blocking_or_moving_the_king() {
+        assert_eq!(
+            moves("4k3/8/8/8/8/2B5/2NP4/r3K3 w - - 0 1"),
+            [
+                (Square::E1, Square::E2, None),
+                (Square::E1, Square::F2, None),
+                (Square::C2, Square::A1, None),
+                (Square::C3, Square::A1, None),
+            ]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/8/2N5/r3K3 w - - 0 1", Square::C2),
+            [Square::A1],
+            "a knight may only capture"
+        );
+        let blocks = destinations("4k3/8/8/8/8/8/3R4/r3K3 w - - 0 1", Square::D2);
+        assert_eq!(blocks, [Square::D1], "a rook may only step between");
+        assert_eq!(
+            destinations("4k3/8/8/8/8/8/2P5/1r2K3 w - - 0 1", Square::C2),
+            Vec::<Square>::new(),
+            "a pawn that neither blocks nor captures"
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/8/3P4/r3K3 w - - 0 1", Square::D2),
+            Vec::<Square>::new()
+        );
+    }
+
+    /// Under a double check only the king moves (FIDE Laws, Article 3.9).
+    #[test]
+    fn under_a_double_check_only_the_king_moves() {
+        assert_eq!(
+            moves("4k3/8/8/8/8/2B2n2/8/r3K3 w - - 0 1"),
+            [(Square::E1, Square::E2, None), (Square::E1, Square::F2, None)]
+        );
+    }
+
+    /// The king never moves to an attacked square, along the line of a slider checking it, or onto a defended piece (FIDE Laws, Articles 3.8.1 and 3.9).
+    #[test]
+    fn the_king_never_steps_into_check() {
+        assert_eq!(
+            moves("4k3/8/8/8/8/2b5/3q4/4K3 w - - 0 1"),
+            [(Square::E1, Square::F1, None)]
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/8/8/r3K3 w - - 0 1", Square::E1),
+            [Square::D2, Square::E2, Square::F2]
+        );
+        assert_eq!(
+            destinations("8/8/8/8/8/2k5/8/K7 w - - 0 1", Square::A1),
+            [Square::B1, Square::A2]
+        );
+    }
+
+    /// Pawns advance one square, two from their starting rank when both are free, capture diagonally forward, and promote on the last rank to a queen, a rook, a bishop or a knight (FIDE Laws, Articles 3.7.1 to 3.7.5).
+    #[test]
+    fn pawns_advance_capture_and_promote() {
+        assert_eq!(
+            destinations("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", Square::E2),
+            [Square::E3, Square::E4]
+        );
+        assert!(
+            destinations("4k3/8/8/8/8/4n3/4P3/4K3 w - - 0 1", Square::E2).is_empty(),
+            "blocked at once"
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/4n3/8/4P3/4K3 w - - 0 1", Square::E2),
+            [Square::E3],
+            "blocked on the fourth rank"
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/4P3/8/4K3 w - - 0 1", Square::E3),
+            [Square::E4],
+            "one square off the starting rank"
+        );
+        assert_eq!(
+            destinations("4k3/4p3/8/8/8/8/8/4K3 b - - 0 1", Square::E7),
+            [Square::E5, Square::E6],
+            "Black advances down the board"
+        );
+        assert_eq!(
+            destinations("4k3/8/8/8/8/3b1b2/4P3/4K3 w - - 0 1", Square::E2),
+            [Square::E3, Square::E4, Square::D3, Square::F3]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+        let promotions: Vec<_> = moves("r1n1k3/1P6/8/8/8/8/8/4K3 w - - 0 1")
+            .into_iter()
+            .filter(|(origin, _, _)| *origin == Square::B7)
+            .collect();
+        assert_eq!(promotions.len(), 12, "an advance and two captures, each to four roles");
+        for destination in [Square::A8, Square::B8, Square::C8] {
+            for role in [Role::Queen, Role::Rook, Role::Bishop, Role::Knight] {
+                assert!(
+                    promotions.contains(&(Square::B7, destination, Some(role))),
+                    "{destination} {role:?}"
+                );
+            }
+        }
+        let captures = position("r1n1k3/1P6/8/8/8/8/8/4K3 w - - 0 1").legal_moves();
+        assert!(
+            captures
+                .iter()
+                .filter(|found| found.destination() == Square::A8)
+                .all(|found| found.capture() == Some(Role::Rook))
+        );
+        assert!(
+            captures
+                .iter()
+                .filter(|found| found.destination() == Square::B8)
+                .all(|found| found.capture().is_none())
+        );
+    }
+
+    /// Each move names the role that moves and the role it captures.
+    #[test]
+    fn each_move_names_its_role_and_capture() {
+        for found in &position("4k3/8/8/3p4/4N3/8/8/4K3 w - - 0 1").legal_moves() {
+            let role = if found.origin() == Square::E4 {
+                Role::Knight
+            } else {
+                Role::King
+            };
+            assert_eq!(found.role(), role);
+            let capture = (found.destination() == Square::D5).then_some(Role::Pawn);
+            assert_eq!(found.capture(), capture);
+        }
+    }
+
+    /// The setups of random positions with castling rights and en passant squares, or without them.
+    pub(super) fn random_positions(seed: u64, count: usize, keep_rights: bool, keep_en_passant: bool) -> Vec<Position> {
+        let mut generator = Xorshift::new(seed);
+        let mut positions = Vec::new();
+        while positions.len() < count {
+            let mut setup: Setup = random_setup(&mut generator);
+            if !keep_rights {
+                setup.set_castling_rights(CastlingRights::NONE);
+            }
+            if !keep_en_passant {
+                setup.set_en_passant_square(None).unwrap();
+            }
+            if let Ok(position) = Position::from_setup_lenient(setup) {
+                positions.push(position);
+            }
+        }
+        positions
+    }
+
+    /// The legal moves of `position` as naive tuples, sorted.
+    pub(super) fn tuples(position: &Position) -> Vec<naive::MoveTuple> {
+        let mut found: Vec<_> = position
+            .legal_moves()
+            .iter()
+            .map(|found| {
+                (
+                    found.origin(),
+                    found.destination(),
+                    found.role(),
+                    found.capture(),
+                    found.promotion(),
+                )
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// On random positions without castling rights or en passant squares, the moves are those found naively: walked square by square and kept when the king is safe after them.
+    #[test]
+    fn the_moves_agree_with_the_naive_ones_without_castling_or_en_passant() {
+        for position in random_positions(0x6E4E_4A71_0000_0010, 4_000, false, false) {
+            assert_eq!(
+                tuples(&position),
+                naive::legal_moves(&position.into_setup()),
+                "{}",
+                position.fen()
+            );
+        }
+    }
+
+    #[test]
+    fn is_legal_accepts_exactly_the_legal_moves() {
+        let start = Position::starting();
+        let other = position("4k3/8/8/8/8/8/8/R3K2R w - - 0 1");
+        for found in &start.legal_moves() {
+            assert!(start.is_legal(*found));
+            assert!(!other.is_legal(*found));
+        }
+        for found in &other.legal_moves() {
+            assert!(!start.is_legal(*found));
+        }
+    }
+}

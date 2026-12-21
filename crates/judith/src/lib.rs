@@ -9,6 +9,7 @@ mod castling;
 mod color;
 mod epd;
 mod fen;
+mod generation;
 mod material;
 mod moves;
 #[cfg(test)]
