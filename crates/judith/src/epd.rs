@@ -67,9 +67,9 @@ pub enum EpdSyntaxError {
     Spacing,
     /// An opcode is not a letter followed by up to 14 letters, digits or underscores.
     Opcode,
-    /// An operand holds a character that is not printing ASCII, a quote inside it, or a string followed by something other than a space or `;`.
+    /// An operand holds a character other than printing ASCII, a space allowed only inside a string; or a string is followed by a character other than whitespace or `;`. An operand that does not start with a quote is a run of printing characters, quotes included: "a non-string operand is a set of contiguous non-white space printing characters" (section 16.2.4.1).
     Operand,
-    /// A string operand has no closing quote.
+    /// A string operand has no closing quote, whatever it holds.
     UnterminatedString,
     /// A string operand holds 256 bytes or more between its quotes.
     StringLength,
@@ -963,6 +963,35 @@ mod tests {
         let epd = Epd::parse(&text).unwrap();
         assert_eq!(epd.operations()[0].operands(), ["a\"b", "a\""]);
         assert_eq!(epd.to_string(), text);
+    }
+
+    /// A quote ending or inside an operand that does not start with one is one of its printing characters (section 16.2.4.1), for both readers.
+    #[test]
+    fn a_quote_after_the_first_character_of_an_operand_is_kept() {
+        for (text, operand) in [
+            (format!("{KINGS} id BK.15\";"), "BK.15\""),
+            (format!("{KINGS} noop a\"b;"), "a\"b"),
+        ] {
+            for read in [Epd::parse(&text), Epd::parse_lenient(&text)] {
+                let epd = read.unwrap();
+                assert_eq!(epd.operations()[0].operands(), [operand], "{text}");
+                assert_eq!(epd.to_string(), text);
+            }
+        }
+    }
+
+    /// Whitespace after a string is a spacing fault or, read leniently, a separator; a string with no closing quote is unterminated before its characters are checked.
+    #[test]
+    fn what_follows_a_string_and_an_unterminated_string_are_their_own_faults() {
+        let tab_after = format!("{KINGS} noop \"a\"\tb;");
+        assert_eq!(rejected(&tab_after), Some(EpdSyntaxError::Spacing));
+        assert_eq!(lenient(&tab_after), Ok(format!("{KINGS} noop \"a\" b;")));
+        let unterminated = format!("{KINGS} noop \"é;");
+        assert_eq!(rejected(&unterminated), Some(EpdSyntaxError::UnterminatedString));
+        assert_eq!(
+            Epd::parse_lenient(&unterminated).err(),
+            Some(EpdSyntaxError::UnterminatedString)
+        );
     }
 
     #[test]
