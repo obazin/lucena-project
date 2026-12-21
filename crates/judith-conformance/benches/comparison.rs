@@ -1,4 +1,4 @@
-//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, and the legal moves of the wiki's six positions.
+//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty is GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -144,5 +144,64 @@ fn legal_moves(criterion: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, perfts, legal_moves);
+/// Every legal move of the six positions played after a legality check, as a move from outside (typed, read from a file) is played.
+fn play_checked(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("play_checked/six-positions");
+    let judith: Vec<(Position, Vec<judith::Move>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let position = judith_position(fen);
+            let moves = position.legal_moves().iter().collect();
+            (position, moves)
+        })
+        .collect();
+    let shakmaty: Vec<(Chess, Vec<shakmaty::Move>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let position = shakmaty_position(fen);
+            let moves = position.legal_moves().into_iter().collect();
+            (position, moves)
+        })
+        .collect();
+    let chess: Vec<(Board, Vec<chess::ChessMove>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let board = chess_board(fen);
+            let moves = MoveGen::new_legal(&board).collect();
+            (board, moves)
+        })
+        .collect();
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&judith) {
+                for chess_move in moves {
+                    black_box(position.play(*chess_move)).ok();
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&shakmaty) {
+                for chess_move in moves {
+                    black_box(position.clone().play(*chess_move)).ok();
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&chess) {
+                for chess_move in moves {
+                    if board.legal(*chess_move) {
+                        black_box(board.make_move_new(*chess_move));
+                    }
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+criterion_group!(benches, perfts, legal_moves, play_checked);
 criterion_main!(benches);

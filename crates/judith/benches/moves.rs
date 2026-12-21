@@ -1,4 +1,4 @@
-//! Benchmarks of judith's hot paths in move generation (`docs/performance.md`): the legal moves and `play` on the Chess Programming Wiki's six perft positions, and perft.
+//! Benchmarks of judith's hot paths in move generation (`docs/performance.md`): the legal moves, `play_unchecked` and the checked `play` on the Chess Programming Wiki's six perft positions, and perft.
 //!
 //! `just bench` runs them with the bench profile; the comparison with shakmaty and chess lives in `crates/judith-conformance/benches/comparison.rs`.
 
@@ -78,6 +78,23 @@ fn play(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// `play`, which checks each move before playing it, of every legal move.
+fn play_checked(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("play_checked");
+    for (name, fen) in POSITIONS {
+        let position = position(fen);
+        let moves = position.legal_moves();
+        group.bench_function(name, |bencher| {
+            bencher.iter(|| {
+                for chess_move in &moves {
+                    black_box(black_box(&position).play(chess_move)).ok();
+                }
+            });
+        });
+    }
+    group.finish();
+}
+
 fn perfts(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("perft");
     group.sample_size(10);
@@ -93,5 +110,5 @@ fn perfts(criterion: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, legal_moves, play, perfts);
+criterion_group!(benches, legal_moves, play, play_checked, perfts);
 criterion_main!(benches);
