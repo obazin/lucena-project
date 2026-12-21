@@ -6,7 +6,7 @@ Its licence lets any program depend on it, whatever its own licence. It covers s
 
 ## Status
 
-`judith` holds the core types, the board and its attack tables, FEN and EPD read and written, and validated positions (milestone 2); `judith-pgn` is empty. Legal move generation comes next. `docs/roadmap.md` lists the milestones.
+`judith` holds the core types, the board and its attack tables, FEN and EPD read and written, validated positions (milestone 2), and legal moves, play and the outcome of a game, faster than shakmaty and chess on perft (milestone 3, `docs/performance.md`); `judith-pgn` is empty. UCI and SAN notation comes next. `docs/roadmap.md` lists the milestones.
 
 ## Crates
 
