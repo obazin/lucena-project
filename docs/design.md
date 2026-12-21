@@ -26,6 +26,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 - Named in full words (`.claude/rules/api.md`), with the chess standards kept as names (`Fen`, `San`, `Uci`, `Pgn`): `en_passant_square`, `fullmove_number`, never an abbreviation.
 - Parsing never panics: FEN, EPD, SAN, UCI and PGN input returns a typed error.
 - `play_unchecked` exists for replaying moves already known legal (a PGN main line after SAN conversion); `play` checks.
+- `outcome` decides only what the position alone decides: checkmate, stalemate, insufficient material and the seventy-five-move rule, in that order (`docs/decisions/0006-the-outcome-is-decided-from-the-position-alone.md`); repetition needs the game's history, which the caller holds.
 
 ## Conformance
 
