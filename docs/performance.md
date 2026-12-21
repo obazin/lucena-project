@@ -10,4 +10,6 @@ The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, 
 
 ## Figures
 
-No benchmark exists yet: the first lands with move generation (`docs/roadmap.md`, milestone 3).
+No criterion benchmark exists yet: the first lands with milestone 3's comparison with shakmaty and chess (`docs/roadmap.md`).
+
+`just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 31.5 s of tests, 44 s with the build, on an AMD Ryzen 7 7840HS, commit abc0fd8, rustc 1.99.0.
