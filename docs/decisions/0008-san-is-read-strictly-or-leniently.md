@@ -8,7 +8,7 @@ The PGN standard defines SAN in section 8.2.3: a piece's uppercase letter and no
 
 ## Decision
 
-- `San::parse` reads the standard's SAN exactly: at most seven bytes (8.2.3.6), a piece's move with an origin written as nothing, a file, a rank or a square, a pawn's capture with its file and `x`, a promotion as `=Q`, `=R`, `=B` or `=N` on the first or last rank, `O-O` or `O-O-O`, then at most one `+` or `#`.
+- `San::parse` reads the standard's SAN exactly: at most seven bytes (8.2.3.6), a piece's move with an origin written as nothing, a file, a rank or a square, a pawn's capture with `x` and its file, one next to the destination's, a promotion as `=Q`, `=R`, `=B` or `=N` on the first or last rank, `O-O` or `O-O-O`, then at most one `+` or `#`.
 - `San::parse_lenient` also reads castling with zeros (`0-0`, `0-0-0`), a promotion without `=` or with a lowercase letter (`e8Q`, `e8=q`, `e8q`), a lowercase `b` after the destination being a promotion to a bishop and never a file, and a pawn's capture without `x` (`ed5`). Nothing else.
 - Both readers refuse annotations (`!`, `?`, `!!`, `!?`, `?!`, `??`) and `e.p.`: they are not part of the move, and splitting them off is the work of a PGN reader. Both read an origin written where none is needed, such as `Ngf3` or `Ng1f3`: the text is valid SAN, and the disambiguation still names the piece.
 - Both refuse the null move `--` with an error of its own: judith's moves are moves of a piece.

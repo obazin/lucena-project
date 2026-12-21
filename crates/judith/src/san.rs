@@ -61,7 +61,7 @@ impl San {
     ///
     /// # Errors
     ///
-    /// A [`SanSyntaxError`] naming the first fault met, reading from left to right. Text that is not ASCII is refused the same way, never by a panic.
+    /// A [`SanSyntaxError`] naming the first fault met, checked in this order: no byte, the length, the null move; then the first byte (castling, a piece letter, a pawn's file); the destination, an `x` out of place, the origin written before it; the promotion; the suffix. Text that is not ASCII is refused the same way, never by a panic.
     pub fn parse(text: &str) -> Result<San, SanSyntaxError> {
         San::parse_bytes(text.as_bytes())
     }
@@ -244,26 +244,33 @@ struct Body<'text> {
     rest: &'text [u8],
 }
 
-/// Splits `bytes` at the destination: the last square of their leading run of files, ranks and `x`, with the `x` before it.
+/// Splits `bytes` at the destination: the last file and rank of their leading run of lowercase letters and digits, with the `x` before it.
+///
+/// The run takes in stray letters and digits, so that one in the origin is a fault of the origin, not a missing destination.
 fn split_body(bytes: &[u8]) -> Result<Body<'_>, SanSyntaxError> {
-    let run = bytes
+    let length = bytes
         .iter()
-        .position(|byte| !matches!(byte, b'a'..=b'h' | b'1'..=b'8' | b'x'))
+        .position(|byte| !matches!(byte, b'a'..=b'z' | b'0'..=b'9'))
         .unwrap_or(bytes.len());
-    let Some(rank_at) = bytes
-        .get(..run)
-        .and_then(|run| run.iter().rposition(u8::is_ascii_digit))
-    else {
-        return Err(capture_or_destination(bytes.get(..run).unwrap_or_default()));
+    let run = bytes.get(..length).unwrap_or_default();
+    let found = run
+        .windows(2)
+        .rposition(|pair| matches!(pair, [b'a'..=b'h', b'1'..=b'8']));
+    let Some(file_at) = found else {
+        return Err(if run.contains(&b'x') {
+            SanSyntaxError::CaptureMarker
+        } else {
+            SanSyntaxError::Destination
+        });
     };
-    let (Some(&file), Some(&rank)) = (bytes.get(rank_at.wrapping_sub(1)), bytes.get(rank_at)) else {
+    let (Some(&file), Some(&rank)) = (bytes.get(file_at), bytes.get(file_at + 1)) else {
         return Err(SanSyntaxError::Destination);
     };
     let Some(destination) = square_of(file, rank) else {
-        return Err(capture_or_destination(bytes.get(..run).unwrap_or_default()));
+        return Err(SanSyntaxError::Destination);
     };
-    let before = bytes.get(..rank_at - 1).unwrap_or_default();
-    let rest = bytes.get(rank_at + 1..).unwrap_or_default();
+    let before = bytes.get(..file_at).unwrap_or_default();
+    let rest = bytes.get(file_at + 2..).unwrap_or_default();
     if rest.first() == Some(&b'x') {
         return Err(SanSyntaxError::CaptureMarker);
     }
@@ -280,15 +287,6 @@ fn split_body(bytes: &[u8]) -> Result<Body<'_>, SanSyntaxError> {
         destination,
         rest,
     })
-}
-
-/// The fault of a run holding no destination: an `x` with nothing after it, or no square.
-fn capture_or_destination(run: &[u8]) -> SanSyntaxError {
-    if run.last() == Some(&b'x') {
-        SanSyntaxError::CaptureMarker
-    } else {
-        SanSyntaxError::Destination
-    }
 }
 
 /// The square a file letter and a rank digit name, as bytes.
@@ -315,7 +313,7 @@ fn read_piece_move(role: Role, bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyn
         },
         _ => return Err(SanSyntaxError::Disambiguation),
     };
-    if body.rest.first() == Some(&b'=') {
+    if let Some(b'=' | b'Q' | b'R' | b'B' | b'N' | b'q' | b'r' | b'b' | b'n') = body.rest.first() {
         return Err(SanSyntaxError::Promotion);
     }
     let movement = Movement::Piece {
@@ -334,8 +332,8 @@ fn read_pawn_move(bytes: &[u8], reading: Reading) -> Result<(Movement, &[u8]), S
     let body = split_body(bytes)?;
     let origin_file = match (body.origin, body.capture) {
         ([], false) => None,
-        ([file], true) => File::from_letter(*file as char),
-        ([file], false) if reading == Reading::Lenient => File::from_letter(*file as char),
+        ([file], true) => capturing_file(*file, body.destination)?,
+        ([file], false) if reading == Reading::Lenient => capturing_file(*file, body.destination)?,
         ([], true) | ([_], false) => return Err(SanSyntaxError::CaptureMarker),
         _ => return Err(SanSyntaxError::Disambiguation),
     };
@@ -366,6 +364,14 @@ fn read_pawn_move(bytes: &[u8], reading: Reading) -> Result<(Movement, &[u8]), S
         promotion,
     };
     Ok((movement, rest))
+}
+
+/// The file a pawn captures from onto `destination`: one next to the destination's (FIDE Laws, Article 3.7.2).
+fn capturing_file(letter: u8, destination: Square) -> Result<Option<File>, SanSyntaxError> {
+    match File::from_letter(letter as char) {
+        Some(file) if file.index().abs_diff(destination.file().index()) == 1 => Ok(Some(file)),
+        _ => Err(SanSyntaxError::Disambiguation),
+    }
 }
 
 /// The role a promotion letter names: `Q`, `R`, `B` or `N`, and read leniently their lowercase letters too.
@@ -459,13 +465,13 @@ pub enum SanSyntaxError {
     NullMove,
     /// An uppercase letter other than `K`, `Q`, `R`, `B`, `N` where a piece letter goes; the pawn has none (section 8.2.3.2).
     Role,
-    /// The origin written before the destination is not a file, a rank or a square; for a pawn, anything but its file before `x`.
+    /// The origin written before the destination is not a file, a rank or a square; for a pawn, anything but a file next to the destination's before `x`.
     Disambiguation,
     /// An `x` with no destination after it, or more than one; a pawn's capture without its origin file, or, read strictly, a pawn's origin file without `x`.
     CaptureMarker,
     /// No square where the destination goes.
     Destination,
-    /// A promotion on a piece's move, to a square off the first and last ranks, or to a role other than `Q`, `R`, `B`, `N`; read strictly, one written without `=` or in lowercase.
+    /// A promotion on a piece's move, with or without `=`, to a square off the first and last ranks, or to a role other than `Q`, `R`, `B`, `N`; read strictly, one written without `=` or in lowercase.
     Promotion,
     /// Text starting as castling, with `O`, or with `0` read leniently, that is neither `O-O` nor `O-O-O`.
     Castling,
@@ -667,7 +673,21 @@ mod tests {
             ("d6e.p.", SanSyntaxError::Suffix),
             ("e4 ", SanSyntaxError::Suffix),
             ("O-O!", SanSyntaxError::Suffix),
-            ("Nf3b", SanSyntaxError::Suffix),
+            ("Nif3", SanSyntaxError::Disambiguation),
+            ("N9f3", SanSyntaxError::Disambiguation),
+            ("N0f3", SanSyntaxError::Disambiguation),
+            ("exe5", SanSyntaxError::Disambiguation),
+            ("axc5", SanSyntaxError::Disambiguation),
+            ("hxa4", SanSyntaxError::Disambiguation),
+            ("Nxf3x4", SanSyntaxError::CaptureMarker),
+            ("exd4x5", SanSyntaxError::CaptureMarker),
+            ("Nf3x4", SanSyntaxError::CaptureMarker),
+            ("Nfx3", SanSyntaxError::CaptureMarker),
+            ("ex4", SanSyntaxError::CaptureMarker),
+            ("Nf3b", SanSyntaxError::Promotion),
+            ("Ke1Q", SanSyntaxError::Promotion),
+            ("Bxc8b", SanSyntaxError::Promotion),
+            ("e4+e5", SanSyntaxError::Suffix),
         ];
         for (text, fault) in faults {
             assert_eq!(San::parse(text), Err(fault), "{text:?}");
@@ -750,6 +770,10 @@ mod tests {
             ("e8p", SanSyntaxError::Promotion),
             ("e7Q", SanSyntaxError::Promotion),
             ("Nf3=Q", SanSyntaxError::Promotion),
+            ("Ke1Q", SanSyntaxError::Promotion),
+            ("Bxc8b", SanSyntaxError::Promotion),
+            ("ee5", SanSyntaxError::Disambiguation),
+            ("ac5", SanSyntaxError::Disambiguation),
             ("0-0-", SanSyntaxError::Castling),
             ("0-O", SanSyntaxError::Castling),
             ("O-0", SanSyntaxError::Castling),
@@ -764,5 +788,97 @@ mod tests {
                 let _ = San::parse_bytes_lenient(&vec![byte; length]);
             }
         }
+    }
+
+    /// Every form of the PGN standard's grammar (section 8.2.3), built here from its parts: each piece to each square with each origin written and with or without `x`, each pawn's advance and capture from each file next to the destination, each promotion on the first and last ranks, each with each suffix.
+    #[test]
+    fn every_form_of_the_grammar_is_read_to_its_parts_and_written_back() {
+        let suffixes = [("", None), ("+", Some(Suffix::Check)), ("#", Some(Suffix::Checkmate))];
+        let pieces = [
+            ('K', Role::King),
+            ('Q', Role::Queen),
+            ('R', Role::Rook),
+            ('B', Role::Bishop),
+            ('N', Role::Knight),
+        ];
+        let origins = [
+            ("", None, None),
+            ("a", Some(File::A), None),
+            ("h", Some(File::H), None),
+            ("1", None, Some(Rank::First)),
+            ("8", None, Some(Rank::Eighth)),
+            ("c5", Some(File::C), Some(Rank::Fifth)),
+        ];
+        let promotions = [
+            ("", None),
+            ("=Q", Some(Role::Queen)),
+            ("=R", Some(Role::Rook)),
+            ("=B", Some(Role::Bishop)),
+            ("=N", Some(Role::Knight)),
+        ];
+        let mut checked = 0;
+        let mut check = |text: String, expected: Parts| {
+            for san in [San::parse(&text), San::parse_lenient(&text)] {
+                let san = san.unwrap_or_else(|fault| panic!("{text}: {fault:?}"));
+                assert_eq!(parts(san), expected, "{text}");
+                assert_eq!(san.to_string(), text);
+            }
+            checked += 1;
+        };
+        for destination in Square::ALL {
+            let name = destination.to_string();
+            for (sign, suffix) in suffixes {
+                for (letter, role) in pieces {
+                    for (origin, file, rank) in origins {
+                        for capture in [false, true] {
+                            let marker = if capture { "x" } else { "" };
+                            check(
+                                format!("{letter}{origin}{marker}{name}{sign}"),
+                                (Some(role), file, rank, capture, Some(destination), None, suffix),
+                            );
+                        }
+                    }
+                }
+                let last_rank = matches!(destination.rank(), Rank::First | Rank::Eighth);
+                for (written, promotion) in promotions {
+                    if promotion.is_some() && !last_rank {
+                        continue;
+                    }
+                    check(
+                        format!("{name}{written}{sign}"),
+                        (
+                            Some(Role::Pawn),
+                            None,
+                            None,
+                            false,
+                            Some(destination),
+                            promotion,
+                            suffix,
+                        ),
+                    );
+                    for step in [-1, 1] {
+                        let Some(origin) = destination.offset(step, 0) else {
+                            continue;
+                        };
+                        check(
+                            format!("{}x{name}{written}{sign}", origin.file().letter()),
+                            (
+                                Some(Role::Pawn),
+                                Some(origin.file()),
+                                None,
+                                true,
+                                Some(destination),
+                                promotion,
+                                suffix,
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            checked,
+            64 * 3 * (5 * 6 * 2 + 1 + 2) - 8 * 3 * 2 + 16 * 3 * 4 * 3 - 4 * 3 * 4
+        );
     }
 }
