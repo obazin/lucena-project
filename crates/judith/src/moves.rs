@@ -377,6 +377,19 @@ impl MoveList {
         })
     }
 
+    /// The move from `origin` to `destination` promoting to `promotion`, when the list holds it: found in the entries' destination sets, and only that move built.
+    pub(crate) fn find(&self, origin_square: Square, destination: Square, promotion: Option<Role>) -> Option<Move> {
+        let entry = self
+            .entries()
+            .iter()
+            .find(|entry| entry.destinations.contains(destination) && origin(entry, destination) == origin_square)?;
+        match (entry.kind & PROMOTING != 0, promotion) {
+            (false, None) => Some(self.build(entry, destination, Role::Queen)),
+            (true, Some(role)) if PROMOTIONS.contains(&role) => Some(self.build(entry, destination, role)),
+            _ => None,
+        }
+    }
+
     /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes.
     fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
         let capture = self.board.role_at(destination);

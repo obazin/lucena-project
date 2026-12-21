@@ -63,6 +63,13 @@ impl Position {
         generate_from(self, origin, &mut moves);
         moves.contains(chess_move)
     }
+
+    /// The legal moves of the piece of the side to move on `origin`, the same as [`Position::legal_moves`] gives from that square: none when the square holds no such piece.
+    pub(crate) fn moves_from(&self, origin: Square) -> MoveList {
+        let mut moves = MoveList::new(self.board());
+        generate_from(self, origin, &mut moves);
+        moves
+    }
 }
 
 /// Adds the legal moves of `position` to `moves`.

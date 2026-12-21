@@ -40,4 +40,4 @@ pub use position::{Position, PositionError};
 pub use role::Role;
 pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
-pub use uci::{Uci, UciSyntaxError};
+pub use uci::{IllegalUciError, Uci, UciSyntaxError};

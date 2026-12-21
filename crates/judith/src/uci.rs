@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter};
 use core::str::FromStr;
 
-use crate::{File, Move, Rank, Role, Square};
+use crate::{File, Move, Position, Rank, Role, Square};
 
 /// A move in UCI notation: an origin, a destination and, for a promotion, the role promoted to.
 ///
@@ -92,6 +92,30 @@ impl Uci {
             destination: chess_move.destination(),
             promotion: chess_move.promotion(),
         }
+    }
+
+    /// The legal move of `position` this names: the move of the piece on the origin to the destination, with the same promotion.
+    ///
+    /// Only the destinations of the piece on the origin are generated, as a set under the same check and pin masks as [`Position::legal_moves`], and only the move found there is built; nothing is allocated.
+    ///
+    /// ```
+    /// use judith::{Position, Uci};
+    ///
+    /// let position = Position::from_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1")?;
+    /// let castling = Uci::parse("e1g1")?.to_move(&position)?;
+    /// assert!(castling.is_castling());
+    /// assert!(Uci::parse("e1h1")?.to_move(&position).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// An [`IllegalUciError`] when no legal move matches: the origin holds no piece of the side to move, the piece cannot reach the destination, a promotion is named for a move that does not promote, or none is named for a pawn reaching the last rank.
+    pub fn to_move(&self, position: &Position) -> Result<Move, IllegalUciError> {
+        position
+            .moves_from(self.origin)
+            .find(self.origin, self.destination, self.promotion)
+            .ok_or(IllegalUciError { uci: *self })
     }
 
     /// The square the piece leaves; for castling, the king's.
@@ -183,10 +207,43 @@ impl Display for UciSyntaxError {
 
 impl core::error::Error for UciSyntaxError {}
 
+/// Why [`Uci::to_move`] refused a move: no legal move of the position has its origin, destination and promotion.
+///
+/// ```
+/// use judith::{Position, Uci};
+///
+/// let error = Uci::parse("e2e5")?.to_move(&Position::starting()).unwrap_err();
+/// assert_eq!(error.uci().to_string(), "e2e5");
+/// assert_eq!(error.to_string(), "the UCI move e2e5 is not legal in this position");
+/// # Ok::<(), judith::UciSyntaxError>(())
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct IllegalUciError {
+    uci: Uci,
+}
+
+impl IllegalUciError {
+    /// The move refused.
+    #[must_use]
+    pub const fn uci(&self) -> Uci {
+        self.uci
+    }
+}
+
+impl Display for IllegalUciError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(formatter, "the UCI move {} is not legal in this position", self.uci)
+    }
+}
+
+impl core::error::Error for IllegalUciError {}
+
 #[cfg(test)]
 mod tests {
-    use super::{Uci, UciSyntaxError};
-    use crate::{Position, Role, Square};
+    use super::{IllegalUciError, Uci, UciSyntaxError};
+    use crate::{CastlingSide, Move, Position, Role, Square};
+
+    const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
     /// The examples of the UCI protocol description (Stefan-Meyer Kahlen, April 2004, "Move format"): "e2e4, e7e5, e1g1 (white short castling), e7e8q (for promotion)".
     #[test]
@@ -290,5 +347,69 @@ mod tests {
             .find(|candidate| candidate.is_castling())
             .unwrap();
         assert_eq!(Uci::from_move(castling).to_string(), "e1g1");
+    }
+
+    fn converted(fen: &str, text: &str) -> Result<Move, IllegalUciError> {
+        Uci::parse(text).unwrap().to_move(&Position::from_fen(fen).unwrap())
+    }
+
+    #[test]
+    fn castling_is_the_kings_move_of_two_squares() {
+        let fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
+        assert_eq!(
+            converted(fen, "e1g1").unwrap().castling_side(),
+            Some(CastlingSide::King)
+        );
+        // Taking one's own rook is how Chess960 writes castling, which judith leaves out.
+        assert!(converted(fen, "e1h1").is_err());
+        let queen_side = converted("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", "e1c1").unwrap();
+        assert_eq!(queen_side.castling_side(), Some(CastlingSide::Queen));
+        let black = converted("4k2r/8/8/8/8/8/8/4K3 b k - 0 1", "e8g8").unwrap();
+        assert_eq!(black.castling_side(), Some(CastlingSide::King));
+    }
+
+    #[test]
+    fn en_passant_goes_to_the_square_passed_over() {
+        let capture = converted("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", "e5d6").unwrap();
+        assert!(capture.is_en_passant());
+        // Taking en passant would leave the king on the fifth rank open to the rook on h5.
+        assert!(converted("8/8/8/KPp4r/8/8/8/7k w - c6 0 2", "b5c6").is_err());
+    }
+
+    #[test]
+    fn a_pawn_reaching_the_last_rank_names_its_promotion() {
+        let fen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+        for (letter, role) in [
+            ('q', Role::Queen),
+            ('r', Role::Rook),
+            ('b', Role::Bishop),
+            ('n', Role::Knight),
+        ] {
+            assert_eq!(
+                converted(fen, &format!("a7a8{letter}")).unwrap().promotion(),
+                Some(role)
+            );
+        }
+        assert!(converted(fen, "a7a8").is_err());
+        let capture = converted("n1n1k3/1P6/8/8/8/8/1p6/N1N1K3 w - - 0 1", "b7a8n").unwrap();
+        assert_eq!(
+            (capture.capture(), capture.promotion()),
+            (Some(Role::Knight), Some(Role::Knight))
+        );
+        assert!(converted(START, "e2e4q").is_err());
+    }
+
+    #[test]
+    fn a_move_no_legal_move_matches_is_refused_with_its_notation() {
+        for text in ["e7e5", "e4e5", "e2e5", "e1g1", "g1g3", "a1a3"] {
+            let error = converted(START, text).unwrap_err();
+            assert_eq!(error.uci(), Uci::parse(text).unwrap(), "{text}");
+            assert_eq!(
+                error.to_string(),
+                format!("the UCI move {text} is not legal in this position")
+            );
+        }
+        // A pinned piece keeps to its pin line.
+        assert!(converted("4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1", "e2c3").is_err());
     }
 }

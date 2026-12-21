@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Uci::to_move` and `IllegalUciError`: a UCI move converted to the legal move of a position with its origin, destination and promotion, generating only the moves of the piece on its origin.
 - `Uci` and `UciSyntaxError`: `Uci::parse`, `Uci::parse_bytes` and `FromStr` read a move as the UCI protocol writes it, its squares then a lowercase promotion letter, castling as the king's two-square move, the null move `0000` refused; `Display` writes it back, and `Uci::from_move` writes a `Move`.
 - `Position::outcome` and `Outcome`: checkmate with its winner, stalemate, insufficient material and the seventy-five-move rule, decided from the position alone (decision 0006); `Position::is_checkmate`, `Position::is_stalemate`, `Position::is_insufficient_material` and `Position::can_claim_fifty_move_draw`.
 - `Position::legal_en_passant_square`: the en passant square only when a pawn of the side to move can take there legally, unlike `Position::en_passant_square`, which gives it after every two-square advance.
