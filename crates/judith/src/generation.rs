@@ -7,9 +7,6 @@ use crate::attacks::{
 };
 use crate::{Bitboard, Board, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Square};
 
-/// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.
-const PROMOTIONS: [Role; 4] = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight];
-
 impl Position {
     /// The legal moves of the side to move (FIDE Laws, Articles 3.1 to 3.9), in an unspecified order.
     ///
@@ -22,7 +19,7 @@ impl Position {
     /// ```
     #[must_use]
     pub fn legal_moves(&self) -> MoveList {
-        let mut moves = MoveList::new();
+        let mut moves = MoveList::new(self.board());
         generate(self, &mut moves);
         moves
     }
@@ -54,7 +51,7 @@ impl Position {
     /// Whether `chess_move` is one of the legal moves of this position: equal to one of them in every part, its captured role and its kind included, so a move of another position with the same squares but a different capture is not legal here.
     #[must_use]
     pub fn is_legal(&self, chess_move: Move) -> bool {
-        self.legal_moves().contains(&chess_move)
+        self.legal_moves().contains(chess_move)
     }
 }
 
@@ -66,11 +63,12 @@ fn generate(position: &Position, list: &mut MoveList) {
     let Some(king) = board.by_piece(Piece::new(mover, Role::King)).first() else {
         return;
     };
-    king_moves(&board, king, mover, list);
     let checkers = position.checkers();
+    let mut king_reach = king_destinations(&board, king, mover);
     if checkers.is_empty() {
-        castling_moves(position, &board, king, mover, list);
+        king_reach |= castling_destinations(position, &board, king, mover);
     }
+    list.push_moves(king, Role::King, king_reach);
     if checkers.count() > 1 {
         return;
     }
@@ -92,15 +90,7 @@ fn generate(position: &Position, list: &mut MoveList) {
             if pinned.contains(origin) {
                 reach &= line(king, origin);
             }
-            for destination in reach {
-                list.push(Move::normal(
-                    origin,
-                    destination,
-                    role,
-                    captured(&board, destination),
-                    None,
-                ));
-            }
+            list.push_moves(origin, role, reach);
         }
     }
     pawn_moves(&board, king, mover, targets, pinned, list);
@@ -113,7 +103,7 @@ fn en_passant_moves(position: &Position, board: &Board, king: Square, mover: Col
         return;
     };
     for origin in legal_en_passant_origins(position, board, king, mover) {
-        list.push(Move::en_passant(origin, destination));
+        list.push_en_passant(origin, destination);
     }
 }
 
@@ -137,32 +127,24 @@ fn legal_en_passant_origins(position: &Position, board: &Board, king: Square, mo
     origins
 }
 
-/// The role of the piece on `square`, which a move there captures.
-fn captured(board: &Board, square: Square) -> Option<Role> {
-    board.piece_at(square).map(Piece::role)
-}
-
 /// The king's steps to squares no opposing piece attacks, the king taken off the board first.
-fn king_moves(board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+fn king_destinations(board: &Board, king: Square, mover: Color) -> Bitboard {
     let mut without_king = *board;
     without_king.remove_piece(king);
+    let mut reach = Bitboard::EMPTY;
     for destination in king_attacks(king) & !board.by_color(mover) {
         if attackers(&without_king, destination, !mover).is_empty() {
-            list.push(Move::normal(
-                king,
-                destination,
-                Role::King,
-                captured(board, destination),
-                None,
-            ));
+            reach.insert(destination);
         }
     }
+    reach
 }
 
-/// Castling on each side the mover still has the right to, its king not in check (FIDE Laws, Article 3.8.2): the squares between king and rook empty, and neither the square the king crosses nor the one it reaches attacked.
+/// The king's destinations when castling on each side the mover still has the right to, its king not in check (FIDE Laws, Article 3.8.2): the squares between king and rook empty, and neither the square the king crosses nor the one it reaches attacked.
 ///
 /// A right held means its king and rook stand on their starting squares: validation checks it.
-fn castling_moves(position: &Position, board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+fn castling_destinations(position: &Position, board: &Board, king: Square, mover: Color) -> Bitboard {
+    let mut reach = Bitboard::EMPTY;
     let rank = king.rank();
     let occupied = board.occupied();
     for (side, rook_file, crossed_file, destination_file) in [
@@ -177,60 +159,52 @@ fn castling_moves(position: &Position, board: &Board, king: Square, mover: Color
         let destination = Square::new(destination_file, rank);
         let safe = |square: Square| attackers(board, square, !mover).is_empty();
         if (between(king, rook) & occupied).is_empty() && safe(crossed) && safe(destination) {
-            list.push(Move::castling(king, destination));
+            reach.insert(destination);
         }
     }
+    reach
 }
 
-/// The pawns' advances of one and two squares and their captures, each promoting when it reaches the last rank.
+/// The pawns' advances of one and two squares and their captures, as one entry a pawn, promoting when it reaches the last rank.
 fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinned: Bitboard, list: &mut MoveList) {
-    let (forward, starting_rank) = if mover == Color::White {
-        (1, Rank::Second)
+    let (forward, starting_rank, last_but_one) = if mover == Color::White {
+        (1, Rank::Second, Rank::Seventh)
     } else {
-        (-1, Rank::Seventh)
+        (-1, Rank::Seventh, Rank::Second)
     };
     let occupied = board.occupied();
+    let opponents = board.by_color(!mover);
     for origin in board.by_piece(Piece::new(mover, Role::Pawn)) {
         let allowed = if pinned.contains(origin) {
             line(king, origin)
         } else {
             Bitboard::FULL
         } & targets;
+        let mut reach = pawn_attacks(mover, origin) & opponents;
         if let Some(one) = origin.offset(0, forward)
             && !occupied.contains(one)
         {
-            if allowed.contains(one) {
-                push_pawn_move(origin, one, None, list);
-            }
+            reach.insert(one);
             if origin.rank() == starting_rank
                 && let Some(two) = one.offset(0, forward)
                 && !occupied.contains(two)
-                && allowed.contains(two)
             {
-                push_pawn_move(origin, two, None, list);
+                reach.insert(two);
             }
         }
-        for destination in pawn_attacks(mover, origin) & board.by_color(!mover) & allowed {
-            push_pawn_move(origin, destination, captured(board, destination), list);
+        reach &= allowed;
+        if origin.rank() == last_but_one {
+            list.push_promotions(origin, reach);
+        } else {
+            list.push_moves(origin, Role::Pawn, reach);
         }
-    }
-}
-
-/// A pawn's move from `origin` to `destination`: one move, or four promotions when `destination` is on a back rank.
-fn push_pawn_move(origin: Square, destination: Square, capture: Option<Role>, list: &mut MoveList) {
-    if matches!(destination.rank(), Rank::First | Rank::Eighth) {
-        for promotion in PROMOTIONS {
-            list.push(Move::normal(origin, destination, Role::Pawn, capture, Some(promotion)));
-        }
-    } else {
-        list.push(Move::normal(origin, destination, Role::Pawn, capture, None));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::random::{Xorshift, random_setup};
-    use crate::{CastlingRights, CastlingSide, Color, File, Piece, Position, Rank, Role, Setup, Square, naive};
+    use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Setup, Square, naive};
 
     fn position(fen: &str) -> Position {
         Position::from_fen(fen).expect(fen)
@@ -483,11 +457,11 @@ mod tests {
         let start = Position::starting();
         let other = position("4k3/8/8/8/8/8/8/R3K2R w - - 0 1");
         for found in &start.legal_moves() {
-            assert!(start.is_legal(*found));
-            assert!(!other.is_legal(*found));
+            assert!(start.is_legal(found));
+            assert!(!other.is_legal(found));
         }
         for found in &other.legal_moves() {
-            assert!(!start.is_legal(*found));
+            assert!(!start.is_legal(found));
         }
     }
 
@@ -497,7 +471,7 @@ mod tests {
             .legal_moves()
             .iter()
             .filter(|found| found.is_castling())
-            .map(|found| found.destination())
+            .map(Move::destination)
             .collect();
         found.sort();
         found
@@ -600,7 +574,7 @@ mod tests {
             .legal_moves()
             .iter()
             .filter(|found| found.is_en_passant())
-            .map(|found| found.origin())
+            .map(Move::origin)
             .collect();
         found.sort();
         found
@@ -654,7 +628,6 @@ mod tests {
         let capture = position("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1")
             .legal_moves()
             .iter()
-            .copied()
             .find(|found| found.is_en_passant())
             .unwrap();
         assert_eq!(

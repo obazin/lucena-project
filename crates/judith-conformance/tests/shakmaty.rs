@@ -78,11 +78,7 @@ struct Answers {
 }
 
 fn judith_answers(position: &Position) -> Answers {
-    let mut moves: Vec<String> = position
-        .legal_moves()
-        .iter()
-        .map(|chess_move| uci(*chess_move))
-        .collect();
+    let mut moves: Vec<String> = position.legal_moves().iter().map(uci).collect();
     moves.sort();
     Answers {
         moves,
@@ -174,7 +170,7 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
             if moves.is_empty() || position.outcome().is_some() || played.len() == PLIES {
                 break;
             }
-            let chosen = moves[generator.below(moves.len())];
+            let chosen = moves.get(generator.below(moves.len())).unwrap();
             coverage.castlings += usize::from(chosen.is_castling());
             coverage.en_passant_captures += usize::from(chosen.is_en_passant());
             coverage.promotions += usize::from(chosen.is_promotion());

@@ -58,7 +58,7 @@ fn judith_perft(position: &Position, depth: u32) -> u64 {
     }
     moves
         .iter()
-        .map(|chess_move| judith_perft(&position.play_unchecked(*chess_move), depth - 1))
+        .map(|chess_move| judith_perft(&position.play_unchecked(chess_move), depth - 1))
         .sum()
 }
 

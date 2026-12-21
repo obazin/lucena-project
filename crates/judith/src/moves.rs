@@ -2,10 +2,8 @@
 //!
 //! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is what [`Position::is_legal`](crate::Position::is_legal) answers.
 
+use crate::{Bitboard, Board, CastlingSide, File, Piece, Role, Square};
 use core::fmt::{self, Debug, Formatter};
-use core::ops::Deref;
-
-use crate::{CastlingSide, File, Role, Square};
 
 /// The kind of a move, in the top two bits of its detail byte.
 const NORMAL: u8 = 0;
@@ -30,7 +28,6 @@ const ROLE_MASK: u8 = 0b111;
 /// let castling = position
 ///     .legal_moves()
 ///     .iter()
-///     .copied()
 ///     .find(|candidate| candidate.castling_side() == Some(CastlingSide::King));
 /// let castling = castling.expect("White may castle kingside");
 /// assert_eq!((castling.origin(), castling.destination()), (Square::E1, Square::G1));
@@ -201,12 +198,37 @@ impl Debug for Move {
     }
 }
 
-/// The most moves a list holds: an upper bound of the legal moves of every position [`Position::from_setup`](crate::Position::from_setup) accepts (`docs/decisions/0005-the-move-list-holds-321-moves.md`).
-const CAPACITY: usize = 321;
+/// The most entries a list holds: one per piece of the side to move, at most 16 (decision 0003), and one per pawn that can take en passant, at most 2 (`docs/decisions/0007-the-move-list-holds-destination-sets.md`).
+const CAPACITY: usize = 18;
 
-/// The legal moves of a position, held on the stack.
+/// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.
+pub(crate) const PROMOTIONS: [Role; 4] = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight];
+
+/// What an entry's destinations are: plain moves, a pawn's promotions (four moves a destination), or an en passant capture. A king's entry holds its castlings too, as its moves of two files.
+const PLAIN: u8 = 0;
+const PROMOTING: u8 = 1;
+const TAKING_EN_PASSANT: u8 = 2;
+
+/// One piece of the side to move and the squares it may go to: 16 bytes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Entry {
+    destinations: Bitboard,
+    origin: Square,
+    role: Role,
+    kind: u8,
+}
+
+/// The value of the entries not in use: all zero bytes, so that a new list is cheap to make.
+const UNUSED: Entry = Entry {
+    destinations: Bitboard::EMPTY,
+    origin: Square::A1,
+    role: Role::Pawn,
+    kind: PLAIN,
+};
+
+/// The legal moves of a position, held on the stack as each piece's set of destinations.
 ///
-/// It holds at most 321 moves, more than any position judith accepts can have, so it never allocates and never overflows. It reads as a slice of moves (`Deref<Target = [Move]>`): its length, its moves by index, an iterator, `contains`. The order of the moves is unspecified.
+/// A list never allocates: it holds at most 18 entries, one per piece that can move and one per en passant capture, each a bitboard of destinations (decision 0007). Its length is a sum of popcounts, so counting moves builds none of them; each [`Move`] is built when the list is iterated, by value. The order of the moves is unspecified.
 ///
 /// ```
 /// use judith::{Position, Role};
@@ -218,53 +240,202 @@ const CAPACITY: usize = 321;
 /// for candidate in &moves {
 ///     assert!(!candidate.is_capture());
 /// }
+/// assert!(moves.get(20).is_none());
 /// ```
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct MoveList {
-    moves: [Move; CAPACITY],
-    length: usize,
+    entries: [Entry; CAPACITY],
+    count: u8,
+    // The board the moves are played on, for the role each capture takes.
+    board: Board,
 }
 
 impl MoveList {
-    /// The empty list.
+    /// The empty list of the moves played on `board`.
     #[must_use]
-    pub(crate) const fn new() -> MoveList {
+    pub(crate) const fn new(board: Board) -> MoveList {
         MoveList {
-            moves: [Move::normal(Square::A1, Square::A1, Role::Pawn, None, None); CAPACITY],
-            length: 0,
+            entries: [UNUSED; CAPACITY],
+            count: 0,
+            board,
         }
     }
 
-    /// Adds `chess_move` at the end.
+    /// Adds an entry, unless it has no destination.
     ///
     /// # Preconditions
     ///
-    /// The list is not full: generation never adds more moves than [`CAPACITY`], the bound decision 0005 proves.
-    pub(crate) fn push(&mut self, chess_move: Move) {
-        debug_assert!(
-            self.length < CAPACITY,
-            "a position has more than {CAPACITY} legal moves"
-        );
-        if let Some(slot) = self.moves.get_mut(self.length) {
-            *slot = chess_move;
-            self.length += 1;
+    /// The list is not full: generation adds one entry per piece and per en passant capture, at most [`CAPACITY`].
+    fn push(&mut self, origin: Square, role: Role, destinations: Bitboard, kind: u8) {
+        if destinations.is_empty() {
+            return;
+        }
+        debug_assert!(usize::from(self.count) < CAPACITY, "more than {CAPACITY} entries");
+        if let Some(slot) = self.entries.get_mut(usize::from(self.count)) {
+            *slot = Entry {
+                destinations,
+                origin,
+                role,
+                kind,
+            };
+            self.count += 1;
+        }
+    }
+
+    /// Adds the moves of the piece of `role` on `origin` to `destinations`; for the king, a move of two files is castling.
+    pub(crate) fn push_moves(&mut self, origin: Square, role: Role, destinations: Bitboard) {
+        self.push(origin, role, destinations, PLAIN);
+    }
+
+    /// Adds the pawn's moves from `origin` to `destinations` on the last rank, each as its four promotions.
+    pub(crate) fn push_promotions(&mut self, origin: Square, destinations: Bitboard) {
+        self.push(origin, Role::Pawn, destinations, PROMOTING);
+    }
+
+    /// Adds the en passant capture of the pawn on `origin` to `destination`.
+    pub(crate) fn push_en_passant(&mut self, origin: Square, destination: Square) {
+        self.push(origin, Role::Pawn, Bitboard::EMPTY.with(destination), TAKING_EN_PASSANT);
+    }
+
+    /// The entries in use.
+    fn entries(&self) -> &[Entry] {
+        self.entries.get(..usize::from(self.count)).unwrap_or_default()
+    }
+
+    /// The number of moves.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries()
+            .iter()
+            .map(|entry| {
+                let count = entry.destinations.count() as usize;
+                if entry.kind == PROMOTING {
+                    count * PROMOTIONS.len()
+                } else {
+                    count
+                }
+            })
+            .sum()
+    }
+
+    /// Whether there is no move: the side to move is checkmated or stalemated.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// The moves, built one by one.
+    #[must_use]
+    pub fn iter(&self) -> Moves<'_> {
+        Moves {
+            list: self,
+            entry: 0,
+            remaining: self
+                .entries()
+                .first()
+                .map_or(Bitboard::EMPTY, |entry| entry.destinations),
+            promotion: 0,
+            left: self.len(),
+        }
+    }
+
+    /// The move at `index` in the order of [`MoveList::iter`], or `None` past the end.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<Move> {
+        self.iter().nth(index)
+    }
+
+    /// Whether `chess_move` is in the list: equal to one of its moves in every part, its captured role and its kind included.
+    #[must_use]
+    pub fn contains(&self, chess_move: Move) -> bool {
+        self.entries().iter().any(|entry| {
+            entry.origin == chess_move.origin()
+                && entry.destinations.contains(chess_move.destination())
+                && (entry.kind != PROMOTING || chess_move.promotion().is_some_and(|role| PROMOTIONS.contains(&role)))
+                && self.build(
+                    entry,
+                    chess_move.destination(),
+                    chess_move.promotion().unwrap_or(Role::Queen),
+                ) == chess_move
+        })
+    }
+
+    /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes.
+    fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
+        match entry.kind {
+            TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
+            PROMOTING => Move::normal(
+                entry.origin,
+                destination,
+                Role::Pawn,
+                self.captured(destination),
+                Some(promotion),
+            ),
+            _ if entry.role == Role::King && entry.origin.file().index().abs_diff(destination.file().index()) == 2 => {
+                Move::castling(entry.origin, destination)
+            }
+            _ => Move::normal(entry.origin, destination, entry.role, self.captured(destination), None),
+        }
+    }
+
+    /// The role of the piece on `destination`, which a move there takes.
+    fn captured(&self, destination: Square) -> Option<Role> {
+        if self.board.occupied().contains(destination) {
+            self.board.piece_at(destination).map(Piece::role)
+        } else {
+            None
         }
     }
 }
 
-impl Deref for MoveList {
-    type Target = [Move];
+/// The moves of a [`MoveList`], built one by one as it is iterated.
+#[derive(Clone)]
+pub struct Moves<'list> {
+    list: &'list MoveList,
+    entry: usize,
+    remaining: Bitboard,
+    promotion: usize,
+    left: usize,
+}
 
-    fn deref(&self) -> &[Move] {
-        self.moves.get(..self.length).unwrap_or_default()
+impl Iterator for Moves<'_> {
+    type Item = Move;
+
+    fn next(&mut self) -> Option<Move> {
+        loop {
+            let entry = self.list.entries().get(self.entry)?;
+            if let Some(destination) = self.remaining.first() {
+                let promotion = PROMOTIONS.get(self.promotion).copied().unwrap_or(Role::Queen);
+                if entry.kind == PROMOTING && self.promotion + 1 < PROMOTIONS.len() {
+                    self.promotion += 1;
+                } else {
+                    self.promotion = 0;
+                    self.remaining.remove(destination);
+                }
+                self.left = self.left.saturating_sub(1);
+                return Some(self.list.build(entry, destination, promotion));
+            }
+            self.entry += 1;
+            self.remaining = self
+                .list
+                .entries()
+                .get(self.entry)
+                .map_or(Bitboard::EMPTY, |next| next.destinations);
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.left, Some(self.left))
     }
 }
 
-impl<'list> IntoIterator for &'list MoveList {
-    type Item = &'list Move;
-    type IntoIter = core::slice::Iter<'list, Move>;
+impl ExactSizeIterator for Moves<'_> {}
 
-    fn into_iter(self) -> core::slice::Iter<'list, Move> {
+impl<'list> IntoIterator for &'list MoveList {
+    type Item = Move;
+    type IntoIter = Moves<'list>;
+
+    fn into_iter(self) -> Moves<'list> {
         self.iter()
     }
 }
@@ -277,8 +448,8 @@ impl Debug for MoveList {
 
 #[cfg(test)]
 mod tests {
-    use super::{Move, MoveList};
-    use crate::{CastlingSide, Role, Square};
+    use super::{Move, MoveList, PROMOTIONS};
+    use crate::{Bitboard, CastlingSide, Role, Square};
 
     #[test]
     fn a_move_is_four_bytes() {
@@ -378,39 +549,92 @@ mod tests {
     }
 
     #[test]
-    fn a_list_reads_back_its_moves_in_order() {
-        let mut list = MoveList::new();
+    fn a_list_is_small_and_copyable() {
+        assert_eq!(size_of::<MoveList>(), 360);
+    }
+
+    fn list_on(fen: &str) -> MoveList {
+        MoveList::new(crate::Setup::from_fen(fen).unwrap().board())
+    }
+
+    #[test]
+    fn a_list_builds_its_moves_from_its_entries() {
+        let mut list = list_on("r3k3/1P6/8/8/8/8/8/4K2R w K - 0 1");
         assert!(list.is_empty());
-        let first = Move::normal(Square::E2, Square::E4, Role::Pawn, None, None);
-        let second = Move::castling(Square::E1, Square::G1);
-        list.push(first);
-        list.push(second);
-        assert_eq!(list.len(), 2);
-        assert_eq!(&*list, &[first, second]);
-        assert!(list.contains(&second));
-        assert_eq!((&list).into_iter().copied().collect::<Vec<_>>(), [first, second]);
-        assert_eq!(format!("{list:?}"), format!("[{first:?}, {second:?}]"));
-    }
-
-    #[test]
-    fn a_full_list_holds_321_moves() {
-        let mut list = MoveList::new();
-        for index in 0..321 {
-            let origin = Square::ALL[index % 64];
-            let destination = Square::ALL[index / 64];
-            list.push(Move::normal(origin, destination, Role::Queen, None, None));
+        assert_eq!(list.len(), 0);
+        list.push_moves(Square::H1, Role::Rook, Bitboard::EMPTY);
+        assert!(list.is_empty(), "an entry with no destination is not kept");
+        list.push_moves(Square::E1, Role::King, [Square::F1, Square::G1].into_iter().collect());
+        list.push_promotions(Square::B7, [Square::A8, Square::B8].into_iter().collect());
+        assert_eq!(list.len(), 10);
+        let moves: Vec<Move> = list.iter().collect();
+        assert_eq!(moves.len(), 10);
+        assert_eq!(list.iter().len(), 10);
+        assert_eq!(moves[0], Move::normal(Square::E1, Square::F1, Role::King, None, None));
+        assert_eq!(moves[1], Move::castling(Square::E1, Square::G1));
+        let promotions: Vec<Move> = PROMOTIONS
+            .iter()
+            .map(|role| Move::normal(Square::B7, Square::A8, Role::Pawn, Some(Role::Rook), Some(*role)))
+            .chain(
+                PROMOTIONS
+                    .iter()
+                    .map(|role| Move::normal(Square::B7, Square::B8, Role::Pawn, None, Some(*role))),
+            )
+            .collect();
+        assert_eq!(moves[2..], promotions);
+        for (index, chess_move) in moves.iter().enumerate() {
+            assert_eq!(list.get(index), Some(*chess_move));
+            assert!(list.contains(*chess_move));
         }
-        assert_eq!(list.len(), 321);
-        assert_eq!(list[320].origin(), Square::ALL[320 % 64]);
-        assert_eq!(list[320].destination(), Square::ALL[5]);
+        assert_eq!(list.get(10), None);
+        assert!(
+            !list.contains(Move::normal(
+                Square::B7,
+                Square::A8,
+                Role::Pawn,
+                None,
+                Some(Role::Queen)
+            )),
+            "the capture is part of the move"
+        );
+        assert!(
+            !list.contains(Move::normal(Square::B7, Square::B8, Role::Pawn, None, None)),
+            "a pawn on b8 must promote"
+        );
+        assert!(
+            !list.contains(Move::normal(Square::E1, Square::G1, Role::King, None, None)),
+            "e1 to g1 is castling"
+        );
+        assert_eq!(format!("{list:?}"), format!("{moves:?}"));
     }
 
     #[test]
-    #[should_panic(expected = "more than 321 legal moves")]
-    fn a_move_beyond_the_capacity_is_caught_in_debug_builds() {
-        let mut list = MoveList::new();
-        for _ in 0..=321 {
-            list.push(Move::castling(Square::E1, Square::G1));
+    fn an_en_passant_entry_holds_one_capture() {
+        let mut list = list_on("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+        list.push_en_passant(Square::E5, Square::D6);
+        assert_eq!(
+            list.iter().collect::<Vec<_>>(),
+            [Move::en_passant(Square::E5, Square::D6)]
+        );
+        assert!(!list.contains(Move::normal(Square::E5, Square::D6, Role::Pawn, None, None)));
+    }
+
+    #[test]
+    fn a_full_list_holds_18_entries() {
+        let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+        for index in 0..18 {
+            list.push_moves(Square::ALL[index], Role::Queen, Bitboard::EMPTY.with(Square::H8));
+        }
+        assert_eq!(list.len(), 18);
+        assert_eq!(list.get(17).map(Move::origin), Some(Square::ALL[17]));
+    }
+
+    #[test]
+    #[should_panic(expected = "more than 18 entries")]
+    fn an_entry_beyond_the_capacity_is_caught_in_debug_builds() {
+        let mut list = list_on("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+        for index in 0..=18 {
+            list.push_moves(Square::ALL[index], Role::Queen, Bitboard::EMPTY.with(Square::H8));
         }
     }
 }

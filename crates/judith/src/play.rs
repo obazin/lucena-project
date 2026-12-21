@@ -13,7 +13,7 @@ use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Ra
 ///
 /// let start = Position::starting();
 /// let other = Position::from_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1")?;
-/// let castling = other.legal_moves().iter().copied().find(|candidate| candidate.is_castling());
+/// let castling = other.legal_moves().iter().find(|candidate| candidate.is_castling());
 /// let castling = castling.expect("White may castle");
 /// let error = start.play(castling).unwrap_err();
 /// assert_eq!(error.illegal_move(), castling);
@@ -79,7 +79,6 @@ impl Position {
     /// let advance = start
     ///     .legal_moves()
     ///     .iter()
-    ///     .copied()
     ///     .find(|candidate| candidate.origin() == Square::E2 && candidate.destination() == Square::E4);
     /// let after = start.play(advance.expect("1. e4 is legal"))?;
     /// assert_eq!(after.fen().to_string(), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
@@ -202,7 +201,6 @@ mod tests {
         position(fen)
             .legal_moves()
             .iter()
-            .copied()
             .find(|found| {
                 found.origin() == origin && found.destination() == destination && found.promotion() == promotion
             })
@@ -375,7 +373,7 @@ mod tests {
             setup.set_halfmove_clock(halfmoves);
             setup.set_fullmove_number(fullmove);
             let start = Position::from_setup(setup).unwrap();
-            let next = start.play(start.legal_moves()[0]).unwrap();
+            let next = start.play(start.legal_moves().get(0).unwrap()).unwrap();
             (next.halfmove_clock(), next.fullmove_number())
         };
         let below = NonZeroU32::new(u32::MAX - 1).unwrap();
@@ -428,7 +426,7 @@ mod tests {
                 if moves.is_empty() {
                     break;
                 }
-                current = current.play(moves[generator.below(moves.len())]).unwrap();
+                current = current.play(moves.get(generator.below(moves.len())).unwrap()).unwrap();
                 assert_eq!(
                     Position::from_setup(current.into_setup()),
                     Ok(current),
@@ -460,7 +458,7 @@ mod tests {
                 if moves.is_empty() {
                     break;
                 }
-                let chosen = moves[generator.below(moves.len())];
+                let chosen = moves.get(generator.below(moves.len())).unwrap();
                 let expected = naive::play(
                     &current.into_setup(),
                     chosen.origin(),

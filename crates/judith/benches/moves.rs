@@ -46,7 +46,7 @@ fn perft(position: &Position, depth: u32) -> u64 {
         1 => u64::try_from(moves.len()).unwrap_or(u64::MAX),
         _ => moves
             .iter()
-            .map(|chess_move| perft(&position.play_unchecked(*chess_move), depth - 1))
+            .map(|chess_move| perft(&position.play_unchecked(chess_move), depth - 1))
             .sum(),
     }
 }
@@ -70,7 +70,7 @@ fn play(criterion: &mut Criterion) {
         group.bench_function(name, |bencher| {
             bencher.iter(|| {
                 for chess_move in &moves {
-                    black_box(black_box(&position).play_unchecked(*chess_move));
+                    black_box(black_box(&position).play_unchecked(chess_move));
                 }
             });
         });
