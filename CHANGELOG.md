@@ -4,6 +4,9 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Position::from_fen`, `Position::from_fen_lenient` and `Position::fen`, and `FenError`, which says whether the text or the position is wrong.
+- `Position::from_setup_lenient`, which drops the castling rights and the en passant square the board contradicts before checking the rest.
+- `Position`, a setup checked once when built: one king a side, no pawn on a back rank, at most 16 pieces and 8 pawns a side and no more promoted pieces than missing pawns, castling rights and an en passant square the board agrees with, the side not to move not in check, at most two checkers; `PositionError` names the first check that failed.
 - `Setup::from_fen_lenient`, which also accepts loose spaces and tabs, a missing halfmove clock or fullmove number, and a fullmove number of 0.
 - `Setup::from_fen`, reading a FEN to the letter of the PGN standard, section 16.1, and `FenSyntaxError`, which names the first wrong field.
 - `Setup::fen`, a setup written as FEN, the en passant square written whenever the setup holds one.

@@ -1,15 +1,8 @@
 //! Attack tables: the squares each piece attacks from each square.
 //!
 //! Finding checks and generating moves ask, again and again, which squares a piece attacks; the tables answer with one lookup. They are computed at compile time by `const fn`, so there is no initialisation at run time (`.claude/rules/performance.md`). They stay inside the crate: `docs/scope.md` leaves public attack tables out.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "position validation and move generation, the readers of these tables, come in later issues"
-    )
-)]
 
-use crate::{Bitboard, Color, File, Rank, Square};
+use crate::{Bitboard, Board, Color, File, Rank, Role, Square};
 
 /// The eight jumps of a knight, as (file, rank) offsets.
 const KNIGHT_OFFSETS: [(i8, i8); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
@@ -315,21 +308,45 @@ pub(crate) fn bishop_attacks(square: Square, occupied: Bitboard) -> Bitboard {
 }
 
 /// The squares a queen on `square` attacks: a rook's and a bishop's together.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "move generation, which reads the queen attacks, comes in milestone 3"
+    )
+)]
 #[inline]
 #[must_use]
 pub(crate) fn queen_attacks(square: Square, occupied: Bitboard) -> Bitboard {
     rook_attacks(square, occupied) | bishop_attacks(square, occupied)
 }
 
+/// The pieces of `color` that attack `square` on `board`, the sliders blocked by every piece on it.
+///
+/// Each kind of piece is looked up from `square` itself: a knight attacks `square` exactly when a knight on `square` would attack it, a pawn of `color` exactly when a pawn of the other colour on `square` would attack it, and likewise for the others. Checks are found this way: the attackers of a king by the other side.
+#[must_use]
+pub(crate) fn attackers(board: &Board, square: Square, color: Color) -> Bitboard {
+    let occupied = board.occupied();
+    let queens = board.by_role(Role::Queen);
+    let candidates = (knight_attacks(square) & board.by_role(Role::Knight))
+        | (king_attacks(square) & board.by_role(Role::King))
+        | (pawn_attacks(color.opposite(), square) & board.by_role(Role::Pawn))
+        | (rook_attacks(square, occupied) & (board.by_role(Role::Rook) | queens))
+        | (bishop_attacks(square, occupied) & (board.by_role(Role::Bishop) | queens));
+    candidates & board.by_color(color)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         BISHOP_DIRECTIONS, BISHOP_MAGIC_NUMBERS, BISHOP_TABLE, BISHOP_TABLE_SIZE, KING_OFFSETS, KNIGHT_OFFSETS,
-        PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, bishop_attacks, fill_table,
-        king_attacks, knight_attacks, leaper_table, pawn_attacks, queen_attacks, relevant_squares, rook_attacks,
+        PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, attackers, bishop_attacks,
+        fill_table, king_attacks, knight_attacks, leaper_table, pawn_attacks, queen_attacks, relevant_squares,
+        rook_attacks,
     };
+    use crate::naive;
     use crate::random::Xorshift;
-    use crate::{Bitboard, Color, Square};
+    use crate::{Bitboard, Board, Color, Piece, Role, Square};
 
     fn set(squares: &[Square]) -> Bitboard {
         squares.iter().copied().collect()
@@ -625,5 +642,54 @@ mod tests {
         let mut bishop = vec![Bitboard::EMPTY; BISHOP_TABLE_SIZE];
         assert!(fill_table(&mut bishop, &BISHOP_DIRECTIONS, &BISHOP_MAGIC_NUMBERS));
         assert_eq!(bishop[..], BISHOP_TABLE[..]);
+    }
+
+    #[test]
+    fn the_attackers_of_a_square_are_the_pieces_whose_moves_reach_it() {
+        let pieces: Vec<Piece> = [Color::White, Color::Black]
+            .into_iter()
+            .flat_map(|color| Role::ALL.map(|role| Piece::new(color, role)))
+            .collect();
+        let mut generator = Xorshift::new(0xA77A_C4E2_0000_0007);
+        for _ in 0..300 {
+            let mut board = Board::empty();
+            let density = 2 + generator.below(6);
+            for square in Square::ALL {
+                if generator.below(density) == 0 {
+                    board.set_piece(square, pieces[generator.below(pieces.len())]);
+                }
+            }
+            for target in Square::ALL {
+                for color in [Color::White, Color::Black] {
+                    let expected: Bitboard = Square::ALL
+                        .into_iter()
+                        .filter(|&from| {
+                            board.piece_at(from).is_some_and(|piece| {
+                                piece.color() == color && naive::attacks(&board, piece, from, target)
+                            })
+                        })
+                        .collect();
+                    assert_eq!(
+                        attackers(&board, target, color),
+                        expected,
+                        "{target} {color:?} {board:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f3_is_attacked_from_e2_g2_and_g1_on_the_starting_board() {
+        let board = Board::starting();
+        assert_eq!(
+            attackers(&board, Square::F3, Color::White),
+            set(&[Square::E2, Square::G2, Square::G1])
+        );
+        assert_eq!(attackers(&board, Square::F3, Color::Black), Bitboard::EMPTY);
+        assert_eq!(
+            attackers(&board, Square::F6, Color::Black),
+            set(&[Square::E7, Square::G7, Square::G8])
+        );
     }
 }

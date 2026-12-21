@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter, Write};
 use core::num::NonZeroU32;
 
-use crate::{Board, CastlingRights, CastlingSide, Color, File, Piece, Rank, Setup, Square};
+use crate::{Board, CastlingRights, CastlingSide, Color, File, Piece, Position, PositionError, Rank, Setup, Square};
 
 impl Setup {
     /// The setup written as FEN: the six fields of the PGN standard, section 16.1.3, separated by single spaces.
@@ -332,13 +332,102 @@ pub(crate) fn read_number(field: &[u8]) -> Option<u32> {
     })
 }
 
+/// Why a FEN gives no position: its text is not a FEN, or the setup it holds is not a position the rules can play from. The details are its [`source`](core::error::Error::source).
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum FenError {
+    /// The text is not a FEN.
+    Syntax(FenSyntaxError),
+    /// The text is a FEN, but its setup is not a position.
+    Position(PositionError),
+}
+
+impl Display for FenError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            FenError::Syntax(_) => "the text is not a FEN",
+            FenError::Position(_) => "the FEN is not a position the rules can play from",
+        })
+    }
+}
+
+impl core::error::Error for FenError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            FenError::Syntax(error) => Some(error),
+            FenError::Position(error) => Some(error),
+        }
+    }
+}
+
+impl From<FenSyntaxError> for FenError {
+    fn from(error: FenSyntaxError) -> FenError {
+        FenError::Syntax(error)
+    }
+}
+
+impl From<PositionError> for FenError {
+    fn from(error: PositionError) -> FenError {
+        FenError::Position(error)
+    }
+}
+
+impl Position {
+    /// Reads a position from a FEN: [`Setup::from_fen`], then [`Position::from_setup`].
+    ///
+    /// # Errors
+    ///
+    /// [`FenError::Syntax`] when the text is not a FEN, [`FenError::Position`] when its setup is not a position.
+    ///
+    /// ```
+    /// use judith::{Color, FenError, Position, PositionError, Square};
+    ///
+    /// let position = Position::from_fen("rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2")?;
+    /// assert_eq!(position.side_to_move(), Color::White);
+    /// assert_eq!(position.en_passant_square(), Some(Square::C6));
+    /// assert_eq!(position.fen().to_string(), "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2");
+    ///
+    /// let no_white_king = Position::from_fen("4k3/8/8/8/8/8/8/8 w - - 0 1");
+    /// assert_eq!(no_white_king, Err(FenError::Position(PositionError::MissingKing(Color::White))));
+    /// # Ok::<(), FenError>(())
+    /// ```
+    pub fn from_fen(fen: &str) -> Result<Position, FenError> {
+        Ok(Position::from_setup(Setup::from_fen(fen)?)?)
+    }
+
+    /// Reads a position from a FEN leniently: [`Setup::from_fen_lenient`], then [`Position::from_setup_lenient`].
+    ///
+    /// # Errors
+    ///
+    /// [`FenError::Syntax`] when the text is not a FEN even leniently, [`FenError::Position`] when its setup is not a position once the contradicted castling rights and en passant square are dropped.
+    ///
+    /// ```
+    /// use judith::Position;
+    ///
+    /// let position = Position::from_fen_lenient("4k3/8/8/8/8/8/8/4K3 w KQkq -")?;
+    /// assert_eq!(position.fen().to_string(), "4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    pub fn from_fen_lenient(fen: &str) -> Result<Position, FenError> {
+        Ok(Position::from_setup_lenient(Setup::from_fen_lenient(fen)?)?)
+    }
+
+    /// The position as a FEN, as [`Setup::fen`] writes it; [`Position::from_fen`] reads it back equal.
+    #[must_use]
+    pub fn fen(&self) -> impl Display + use<> {
+        self.into_setup().fen()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use core::num::NonZeroU32;
 
-    use super::FenSyntaxError;
+    use super::{FenError, FenSyntaxError};
     use crate::random::Xorshift;
-    use crate::{Board, CastlingRights, CastlingSide, Color, Piece, Rank, Role, Setup, Square};
+    use crate::{
+        Board, CastlingRights, CastlingSide, Color, Piece, Position, PositionError, Rank, Role, Setup, Square,
+    };
 
     /// `setup` after the piece on `from` moves to `to`.
     fn moved(mut setup: Setup, from: Square, to: Square) -> Setup {
@@ -902,6 +991,81 @@ mod tests {
         assert_eq!(
             rejected("pppppppp0/8/8/8/8/8/8/8 w - - 0 1"),
             Some(FenSyntaxError::PieceCharacter)
+        );
+    }
+
+    #[test]
+    fn a_position_is_read_from_a_fen_and_written_back() {
+        for fen in valid_fens() {
+            assert_eq!(
+                Position::from_fen(fen).map(|position| position.fen().to_string()),
+                Ok(fen.to_owned())
+            );
+        }
+        let kiwipete = Position::from_fen_lenient(PERFT_POSITIONS[1]).map(|position| position.fen().to_string());
+        assert_eq!(kiwipete, Ok(format!("{} 0 1", PERFT_POSITIONS[1])));
+    }
+
+    #[test]
+    fn a_fen_error_says_whether_the_text_or_the_position_is_wrong() {
+        use core::error::Error;
+        let syntax = Position::from_fen("8/8/8/8/8/8/8/8 w - - 0").unwrap_err();
+        assert_eq!(syntax, FenError::Syntax(FenSyntaxError::FieldCount));
+        assert_eq!(
+            syntax.source().map(ToString::to_string),
+            Some(FenSyntaxError::FieldCount.to_string())
+        );
+        assert_eq!(syntax.to_string(), "the text is not a FEN");
+        let position = Position::from_fen("8/8/8/8/8/8/8/8 w - - 0 1").unwrap_err();
+        assert_eq!(position, FenError::Position(PositionError::MissingKing(Color::White)));
+        let missing_king = PositionError::MissingKing(Color::White).to_string();
+        assert_eq!(position.source().map(ToString::to_string), Some(missing_king));
+        assert_eq!(
+            position.to_string(),
+            "the FEN is not a position the rules can play from"
+        );
+        assert_eq!(
+            FenError::from(FenSyntaxError::SideToMove),
+            FenError::Syntax(FenSyntaxError::SideToMove)
+        );
+        assert_eq!(
+            FenError::from(PositionError::TooManyCheckers),
+            FenError::Position(PositionError::TooManyCheckers)
+        );
+    }
+
+    #[test]
+    fn a_position_keeps_the_largest_counters() {
+        let fen = "4k3/8/8/8/8/8/8/4K3 w - - 4294967295 4294967295";
+        assert_eq!(
+            Position::from_fen(fen).map(|position| position.fen().to_string()),
+            Ok(fen.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_position_is_read_leniently_from_a_fen() {
+        let fen = "r3k2r/8/8/8/8/8/8/4K3\tw KQkq e3";
+        assert_eq!(
+            Position::from_fen_lenient(fen).map(|position| position.fen().to_string()),
+            Ok("r3k2r/8/8/8/8/8/8/4K3 w kq - 0 1".to_owned())
+        );
+        assert_eq!(
+            Position::from_fen(fen),
+            Err(FenError::Syntax(FenSyntaxError::Whitespace))
+        );
+        let castling = "r3k2r/8/8/8/8/8/8/4K3 w KQkq - 0 1";
+        assert_eq!(
+            Position::from_fen(castling),
+            Err(FenError::Position(PositionError::CastlingRights))
+        );
+        assert_eq!(
+            Position::from_fen_lenient("4k3/8/8/8/8/8/8/8 w - -"),
+            Err(FenError::Position(PositionError::MissingKing(Color::White)))
+        );
+        assert_eq!(
+            Position::from_fen_lenient("4k3/8/8"),
+            Err(FenError::Syntax(FenSyntaxError::FieldCount))
         );
     }
 }

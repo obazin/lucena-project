@@ -9,7 +9,10 @@ mod castling;
 mod color;
 mod fen;
 mod material;
+#[cfg(test)]
+mod naive;
 mod piece;
+mod position;
 #[cfg(test)]
 mod random;
 mod role;
@@ -20,9 +23,10 @@ pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
 pub use castling::{CastlingRights, CastlingSide};
 pub use color::Color;
-pub use fen::FenSyntaxError;
+pub use fen::{FenError, FenSyntaxError};
 pub use material::Material;
 pub use piece::Piece;
+pub use position::{Position, PositionError};
 pub use role::Role;
 pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
