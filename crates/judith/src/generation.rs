@@ -58,16 +58,16 @@ impl Position {
 
 /// Adds the legal moves of `position` to `moves`.
 fn generate(position: &Position, list: &mut MoveList) {
-    let board = position.board();
+    let board = position.board_reference();
     let mover = position.side_to_move();
     // A position always has a king of each side: validation checks it.
     let Some(king) = board.by_piece(Piece::new(mover, Role::King)).first() else {
         return;
     };
     let checkers = position.checkers();
-    let mut king_reach = king_destinations(&board, king, mover);
+    let mut king_reach = king_destinations(board, king, mover);
     if checkers.is_empty() {
-        king_reach |= castling_destinations(position, &board, king, mover);
+        king_reach |= castling_destinations(position, board, king, mover);
     }
     list.push_moves(king, Role::King, king_reach);
     if checkers.count() > 1 {
@@ -79,23 +79,29 @@ fn generate(position: &Position, list: &mut MoveList) {
     } & !board.by_color(mover);
     let pinned = position.pinned();
     let occupied = board.occupied();
-    for role in [Role::Knight, Role::Bishop, Role::Rook, Role::Queen] {
-        for origin in board.by_piece(Piece::new(mover, role)) {
-            let attacks = match role {
-                Role::Knight => knight_attacks(origin),
-                Role::Bishop => bishop_attacks(origin, occupied),
-                Role::Rook => rook_attacks(origin, occupied),
-                _ => queen_attacks(origin, occupied),
-            };
-            let mut reach = attacks & targets;
-            if pinned.contains(origin) {
-                reach &= line(king, origin);
-            }
-            list.push_moves(origin, role, reach);
+    // A pinned piece moves along the line through its king; a pinned knight, never.
+    let allowed = |origin: Square| {
+        if pinned.contains(origin) {
+            line(king, origin) & targets
+        } else {
+            targets
         }
+    };
+    let ours = board.by_color(mover);
+    for origin in board.by_role(Role::Knight) & ours & !pinned {
+        list.push_moves(origin, Role::Knight, knight_attacks(origin) & targets);
     }
-    pawn_moves(&board, king, mover, targets, pinned, list);
-    en_passant_moves(position, &board, king, mover, list);
+    for origin in board.by_role(Role::Bishop) & ours {
+        list.push_moves(origin, Role::Bishop, bishop_attacks(origin, occupied) & allowed(origin));
+    }
+    for origin in board.by_role(Role::Rook) & ours {
+        list.push_moves(origin, Role::Rook, rook_attacks(origin, occupied) & allowed(origin));
+    }
+    for origin in board.by_role(Role::Queen) & ours {
+        list.push_moves(origin, Role::Queen, queen_attacks(origin, occupied) & allowed(origin));
+    }
+    pawn_moves(board, king, mover, targets, pinned, list);
+    en_passant_moves(position, board, king, mover, list);
 }
 
 /// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1) that leave the mover's king safe.

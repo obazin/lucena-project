@@ -49,6 +49,12 @@ impl Setup {
         self.board
     }
 
+    /// The pieces on the board, borrowed, for the code that reads it many times without copying it.
+    #[must_use]
+    pub(crate) const fn board_reference(&self) -> &Board {
+        &self.board
+    }
+
     /// Replaces the pieces on the board.
     pub const fn set_board(&mut self, board: Board) {
         self.board = board;

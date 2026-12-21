@@ -179,6 +179,12 @@ impl Position {
         self.setup.board()
     }
 
+    /// The pieces on the board, borrowed, for the code that reads it many times without copying it.
+    #[must_use]
+    pub(crate) const fn board_reference(&self) -> &Board {
+        self.setup.board_reference()
+    }
+
     /// The side to move.
     #[must_use]
     pub const fn side_to_move(&self) -> Color {
