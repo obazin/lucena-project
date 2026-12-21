@@ -188,7 +188,7 @@ mod tests {
     use core::num::NonZeroU32;
 
     use crate::random::Xorshift;
-    use crate::{Move, Position, Role, Setup, Square};
+    use crate::{Move, Position, Role, Setup, Square, naive};
 
     fn position(fen: &str) -> Position {
         Position::from_fen(fen).expect(fen)
@@ -436,5 +436,44 @@ mod tests {
             }
         }
         assert!(plies > 40_000, "{plies} plies played");
+    }
+
+    /// Along random games from the reference positions and from positions with promotions, castlings and en passant at hand, each position played is the setup the naive model works out square by square, clocks, rights and en passant square included.
+    #[test]
+    fn play_agrees_with_the_naive_model_along_random_games() {
+        let starts = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "r3k2r/1P4P1/8/2pP4/8/8/1p4p1/R3K2R w KQkq c6 98 120",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        ];
+        let mut generator = Xorshift::new(0x9A1F_E000_0000_0011);
+        let (mut plies, mut special) = (0, 0);
+        for _ in 0..600 {
+            let mut current = position(starts[generator.below(starts.len())]);
+            for _ in 0..150 {
+                let moves = current.legal_moves();
+                if moves.is_empty() {
+                    break;
+                }
+                let chosen = moves[generator.below(moves.len())];
+                let expected = naive::play(
+                    &current.into_setup(),
+                    chosen.origin(),
+                    chosen.destination(),
+                    chosen.promotion(),
+                );
+                let next = current.play(chosen).unwrap();
+                assert_eq!(next.into_setup(), expected, "{chosen:?} in {}", current.fen());
+                special += usize::from(chosen.is_castling() || chosen.is_en_passant() || chosen.is_promotion());
+                plies += 1;
+                current = next;
+            }
+        }
+        assert!(
+            plies > 40_000 && special > 1_000,
+            "{plies} plies, {special} castlings, en passant captures and promotions"
+        );
     }
 }

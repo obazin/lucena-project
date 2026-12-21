@@ -1,6 +1,6 @@
 //! Naive answers to the questions the tables and bitboards answer fast, for the tests to compare against: the board read square by square, the moves of the FIDE Laws of Chess walked step by step, no table.
 
-use crate::{Board, CastlingSide, Color, Piece, Role, Setup, Square};
+use crate::{Board, CastlingRights, CastlingSide, Color, Piece, Role, Setup, Square};
 
 /// Whether a `piece` on `from` attacks `target`, by geometry alone: the moves of FIDE Laws Article 3, the board read square by square, no table.
 pub(crate) fn attacks(board: &Board, piece: Piece, from: Square, target: Square) -> bool {
@@ -165,4 +165,61 @@ fn castlings(setup: &Setup) -> Vec<(MoveTuple, Board)> {
         }
     }
     found
+}
+
+/// The setup after the move from `origin` to `destination`, promoting to `promotion`, worked out square by square from the FIDE Laws and the FEN fields of the PGN standard, section 16.1: the piece moves; a pawn moving diagonally to an empty square takes the pawn beside it (Article 3.7.4.1); a king moving two files brings the rook of that corner next to it on the other side (Article 3.8.2); each castling right is kept only while its king and rook still stand on their starting squares (Article 3.8.2.1); the en passant square is the one a pawn passed over moving two ranks; the halfmove clock goes back to 0 after a pawn move or a capture (Article 9.3); the fullmove number counts up after Black's move.
+pub(crate) fn play(setup: &Setup, origin: Square, destination: Square, promotion: Option<Role>) -> Setup {
+    let mut board = setup.board();
+    let mover = setup.side_to_move();
+    let Some(piece) = board.remove_piece(origin) else {
+        return *setup;
+    };
+    let file_delta = i32::from(destination.file().index()) - i32::from(origin.file().index());
+    let rank_delta = i32::from(destination.rank().index()) - i32::from(origin.rank().index());
+    let mut captured = board.remove_piece(destination).is_some();
+    if piece.role() == Role::Pawn && file_delta != 0 && !captured {
+        captured = board
+            .remove_piece(Square::new(destination.file(), origin.rank()))
+            .is_some();
+    }
+    if piece.role() == Role::King && file_delta.abs() == 2 {
+        let (corner, beside) = if file_delta > 0 { (7, -1) } else { (0, 1) };
+        let rank = origin.rank().index();
+        let rook = board.remove_piece(Square::from_index(rank * 8 + corner).unwrap_or(origin));
+        if let (Some(rook), Some(square)) = (rook, destination.offset(beside, 0)) {
+            board.set_piece(square, rook);
+        }
+    }
+    board.set_piece(destination, Piece::new(mover, promotion.unwrap_or(piece.role())));
+    let mut next = *setup;
+    next.set_board(board);
+    next.set_side_to_move(!mover);
+    let mut rights = CastlingRights::NONE;
+    for (color, side, king, rook) in [
+        (Color::White, CastlingSide::King, Square::E1, Square::H1),
+        (Color::White, CastlingSide::Queen, Square::E1, Square::A1),
+        (Color::Black, CastlingSide::King, Square::E8, Square::H8),
+        (Color::Black, CastlingSide::Queen, Square::E8, Square::A8),
+    ] {
+        let in_place = board.piece_at(king) == Some(Piece::new(color, Role::King))
+            && board.piece_at(rook) == Some(Piece::new(color, Role::Rook));
+        if setup.castling_rights().has(color, side) && in_place {
+            rights.insert(color, side);
+        }
+    }
+    next.set_castling_rights(rights);
+    let passed = (piece.role() == Role::Pawn && rank_delta.abs() == 2)
+        .then(|| origin.offset(0, if rank_delta > 0 { 1 } else { -1 }))
+        .flatten();
+    let _ = next.set_en_passant_square(passed);
+    let resets = piece.role() == Role::Pawn || captured;
+    next.set_halfmove_clock(if resets {
+        0
+    } else {
+        setup.halfmove_clock().saturating_add(1)
+    });
+    if mover == Color::Black {
+        next.set_fullmove_number(setup.fullmove_number().saturating_add(1));
+    }
+    next
 }
