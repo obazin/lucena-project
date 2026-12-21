@@ -6,7 +6,7 @@ Its licence lets any program depend on it, whatever its own licence. It covers s
 
 ## Status
 
-The workspace is in place, the crates are empty. `docs/roadmap.md` lists the milestones.
+`judith` holds the core types, the board and its attack tables, FEN and EPD read and written, and validated positions (milestone 2); `judith-pgn` is empty. Legal move generation comes next. `docs/roadmap.md` lists the milestones.
 
 ## Crates
 
