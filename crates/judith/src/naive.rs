@@ -1,6 +1,6 @@
 //! Naive answers to the questions the tables and bitboards answer fast, for the tests to compare against: the board read square by square, the moves of the FIDE Laws of Chess walked step by step, no table.
 
-use crate::{Board, Color, Piece, Role, Setup, Square};
+use crate::{Board, CastlingSide, Color, Piece, Role, Setup, Square};
 
 /// Whether a `piece` on `from` attacks `target`, by geometry alone: the moves of FIDE Laws Article 3, the board read square by square, no table.
 pub(crate) fn attacks(board: &Board, piece: Piece, from: Square, target: Square) -> bool {
@@ -112,6 +112,7 @@ pub(crate) fn legal_moves(setup: &Setup) -> Vec<MoveTuple> {
             }
         }
     }
+    candidates.extend(castlings(setup));
     let mut legal: Vec<MoveTuple> = candidates
         .into_iter()
         .filter(|(_, after)| {
@@ -124,4 +125,34 @@ pub(crate) fn legal_moves(setup: &Setup) -> Vec<MoveTuple> {
         .collect();
     legal.sort();
     legal
+}
+
+/// The castlings of `setup`, each with the board after it, read from FIDE Laws Article 3.8.2 square by square: the right held, king and rook on their starting squares, every square between them empty, the king not in check and the square it crosses not attacked. Whether the square it reaches is attacked is left to the check after the move, as for every other move.
+fn castlings(setup: &Setup) -> Vec<(MoveTuple, Board)> {
+    let board = setup.board();
+    let mover = setup.side_to_move();
+    let rank = if mover == Color::White { 0 } else { 7 };
+    let at = |file: u8| Square::from_index(rank * 8 + file).unwrap_or(Square::A1);
+    let king = at(4);
+    let mut found = Vec::new();
+    for (side, rook_file, crossed_file, destination_file, rook_destination_file) in
+        [(CastlingSide::King, 7, 5, 6, 5), (CastlingSide::Queen, 0, 3, 2, 3)]
+    {
+        let rook = at(rook_file);
+        let in_place = board.piece_at(king) == Some(Piece::new(mover, Role::King))
+            && board.piece_at(rook) == Some(Piece::new(mover, Role::Rook));
+        let (low, high) = (rook_file.min(4), rook_file.max(4));
+        let empty_between = (low + 1..high).all(|file| board.piece_at(at(file)).is_none());
+        let safe = |square: Square| attackers(&board, square, !mover).is_empty();
+        if setup.castling_rights().has(mover, side) && in_place && empty_between && safe(king) && safe(at(crossed_file))
+        {
+            let mut after = board;
+            after.remove_piece(king);
+            after.remove_piece(rook);
+            after.set_piece(at(destination_file), Piece::new(mover, Role::King));
+            after.set_piece(at(rook_destination_file), Piece::new(mover, Role::Rook));
+            found.push(((king, at(destination_file), Role::King, None, None), after));
+        }
+    }
+    found
 }

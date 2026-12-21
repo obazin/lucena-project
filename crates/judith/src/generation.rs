@@ -5,7 +5,7 @@
 use crate::attacks::{
     attackers, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks, queen_attacks, rook_attacks,
 };
-use crate::{Bitboard, Board, Color, Move, MoveList, Piece, Position, Rank, Role, Square};
+use crate::{Bitboard, Board, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Square};
 
 /// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.
 const PROMOTIONS: [Role; 4] = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight];
@@ -44,6 +44,9 @@ fn generate(position: &Position, list: &mut MoveList) {
     };
     king_moves(&board, king, mover, list);
     let checkers = position.checkers();
+    if checkers.is_empty() {
+        castling_moves(position, &board, king, mover, list);
+    }
     if checkers.count() > 1 {
         return;
     }
@@ -101,6 +104,29 @@ fn king_moves(board: &Board, king: Square, mover: Color, list: &mut MoveList) {
     }
 }
 
+/// Castling on each side the mover still has the right to, its king not in check (FIDE Laws, Article 3.8.2): the squares between king and rook empty, and neither the square the king crosses nor the one it reaches attacked.
+///
+/// A right held means its king and rook stand on their starting squares: validation checks it.
+fn castling_moves(position: &Position, board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+    let rank = king.rank();
+    let occupied = board.occupied();
+    for (side, rook_file, crossed_file, destination_file) in [
+        (CastlingSide::King, File::H, File::F, File::G),
+        (CastlingSide::Queen, File::A, File::D, File::C),
+    ] {
+        if !position.castling_rights().has(mover, side) {
+            continue;
+        }
+        let rook = Square::new(rook_file, rank);
+        let crossed = Square::new(crossed_file, rank);
+        let destination = Square::new(destination_file, rank);
+        let safe = |square: Square| attackers(board, square, !mover).is_empty();
+        if (between(king, rook) & occupied).is_empty() && safe(crossed) && safe(destination) {
+            list.push(Move::castling(king, destination));
+        }
+    }
+}
+
 /// The pawns' advances of one and two squares and their captures, each promoting when it reaches the last rank.
 fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinned: Bitboard, list: &mut MoveList) {
     let (forward, starting_rank) = if mover == Color::White {
@@ -149,7 +175,7 @@ fn push_pawn_move(origin: Square, destination: Square, capture: Option<Role>, li
 #[cfg(test)]
 mod tests {
     use crate::random::{Xorshift, random_setup};
-    use crate::{CastlingRights, Position, Role, Setup, Square, naive};
+    use crate::{CastlingRights, CastlingSide, Position, Role, Setup, Square, naive};
 
     fn position(fen: &str) -> Position {
         Position::from_fen(fen).expect(fen)
@@ -406,5 +432,108 @@ mod tests {
         for found in &other.legal_moves() {
             assert!(!start.is_legal(*found));
         }
+    }
+
+    /// The castlings of `fen`, as the king's destinations, sorted.
+    fn castlings(fen: &str) -> Vec<Square> {
+        let mut found: Vec<_> = position(fen)
+            .legal_moves()
+            .iter()
+            .filter(|found| found.is_castling())
+            .map(|found| found.destination())
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// Castling needs the right, the squares between king and rook empty, the king not in check, and neither the square it crosses nor the one it reaches attacked; an attack on the rook or on b1 or b8 does not prevent it (FIDE Laws, Article 3.8.2).
+    #[test]
+    fn castling_follows_article_3_8_2() {
+        assert_eq!(
+            castlings("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"),
+            [Square::C1, Square::G1]
+        );
+        assert_eq!(
+            castlings("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1"),
+            [Square::C8, Square::G8]
+        );
+        assert!(
+            castlings("r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1").is_empty(),
+            "without the rights"
+        );
+        assert_eq!(
+            castlings("r3k2r/8/8/8/8/8/8/R3K2R w Kkq - 0 1"),
+            [Square::G1],
+            "one right"
+        );
+        assert_eq!(
+            castlings("r3k2r/8/8/8/8/8/8/RN2K2R w KQkq - 0 1"),
+            [Square::G1],
+            "b1 occupied"
+        );
+        assert_eq!(
+            castlings("r3k2r/8/8/8/8/8/8/R3KB1R w KQkq - 0 1"),
+            [Square::C1],
+            "f1 occupied"
+        );
+        assert!(castlings("r3k2r/8/8/8/8/8/4r3/R3K2R w KQ - 0 1").is_empty(), "in check");
+        assert_eq!(
+            castlings("r3kr2/8/8/8/8/8/8/R3K2R w KQq - 0 1"),
+            [Square::C1],
+            "f1 attacked"
+        );
+        assert_eq!(
+            castlings("r3k1r1/8/8/8/8/8/8/R3K2R w KQq - 0 1"),
+            [Square::C1],
+            "g1 attacked"
+        );
+        assert_eq!(
+            castlings("3rk2r/8/8/8/8/8/8/R3K2R w KQk - 0 1"),
+            [Square::G1],
+            "d1 attacked"
+        );
+        assert_eq!(
+            castlings("2r1k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1"),
+            [Square::G1],
+            "c1 attacked"
+        );
+        assert_eq!(
+            castlings("1r2k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1"),
+            [Square::C1, Square::G1],
+            "b1 attacked"
+        );
+        assert_eq!(
+            castlings("r3k2r/7r/8/8/8/8/8/R3K2R w KQkq - 0 1"),
+            [Square::C1, Square::G1],
+            "h1 attacked"
+        );
+        let moves = position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").legal_moves();
+        for castling in moves.iter().filter(|found| found.is_castling()) {
+            assert_eq!(castling.origin(), Square::E1);
+            assert_eq!(castling.role(), Role::King);
+            assert_eq!(castling.capture(), None);
+            let side = if castling.destination() == Square::G1 {
+                CastlingSide::King
+            } else {
+                CastlingSide::Queen
+            };
+            assert_eq!(castling.castling_side(), Some(side));
+        }
+    }
+
+    /// On random positions with castling rights, the moves are those found naively, castling included.
+    #[test]
+    fn the_moves_agree_with_the_naive_ones_with_castling() {
+        let mut castlings = 0;
+        for position in random_positions(0xCA57_1E00_0000_0010, 15_000, true, false) {
+            let found = tuples(&position);
+            castlings += position
+                .legal_moves()
+                .iter()
+                .filter(|found| found.is_castling())
+                .count();
+            assert_eq!(found, naive::legal_moves(&position.into_setup()), "{}", position.fen());
+        }
+        assert!(castlings > 120, "{castlings} castlings met");
     }
 }
