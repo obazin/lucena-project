@@ -1,0 +1,655 @@
+//! SAN: a move in Standard Algebraic Notation, as the PGN standard writes it (section 8.2.3).
+//!
+//! Games are written in SAN: `e4`, `Nf3`, `exd5`, `O-O`, `e8=Q+`. A [`San`] is the text read, held without a position: what it names (a role, a destination, the disambiguation written, a capture, a promotion, or castling) and its check or mate suffix. It is read from text or bytes, to the letter of the standard or leniently, and written back in the standard's form.
+
+use core::fmt::{self, Display, Formatter};
+use core::str::FromStr;
+
+use crate::{CastlingSide, Color, File, Piece, Rank, Role, Square};
+
+/// The longest SAN, in bytes: "SAN moves can be as short as two characters (e.g., "d4"), or as long as seven characters (e.g., "Qa6xb7#", "fxg1=Q+")" (PGN standard, section 8.2.3.6).
+const LONGEST: usize = 7;
+
+/// A move in SAN, as read: castling, or a piece's move with the disambiguation, capture and promotion written; and its suffix.
+///
+/// It is `Copy`, a few bytes, and holds no position: `Nbd7` names a knight of the b-file going to d7 without saying which knights there are. Its `Display` writes the standard's form of what was read (PGN standard, section 8.2.3): the piece letter, none for a pawn; the origin's file and rank as written; `x` for a capture; the destination; `=` and the promotion's letter; `O-O` and `O-O-O` for castling; then `+` or `#`.
+///
+/// ```
+/// use judith::{Role, San, Square, Suffix};
+///
+/// let san = San::parse("fxg1=Q+")?;
+/// assert_eq!(san.role(), Some(Role::Pawn));
+/// assert_eq!(san.origin_file(), Some(judith::File::F));
+/// assert!(san.is_capture());
+/// assert_eq!(san.destination(), Some(Square::G1));
+/// assert_eq!(san.promotion(), Some(Role::Queen));
+/// assert_eq!(san.suffix(), Some(Suffix::Check));
+/// assert_eq!(san.to_string(), "fxg1=Q+");
+/// # Ok::<(), judith::SanSyntaxError>(())
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct San {
+    movement: Movement,
+    suffix: Option<Suffix>,
+}
+
+/// What a SAN names, without its suffix.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Movement {
+    Castling(CastlingSide),
+    Piece {
+        role: Role,
+        origin_file: Option<File>,
+        origin_rank: Option<Rank>,
+        capture: bool,
+        destination: Square,
+        promotion: Option<Role>,
+    },
+}
+
+/// The sign after a SAN: `+` for a check, `#` for a checkmate (PGN standard, section 8.2.3.5).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Suffix {
+    /// `+`: the move gives check.
+    Check,
+    /// `#`: the move gives checkmate.
+    Checkmate,
+}
+
+impl San {
+    /// Reads a SAN to the letter of the PGN standard, section 8.2.3: `e4`, `exd5`, `Nbd7`, `R1a3`, `Qh4xe1`, `e8=Q`, `O-O`, `O-O-O`, each with at most one `+` or `#` after it.
+    ///
+    /// # Errors
+    ///
+    /// A [`SanSyntaxError`] naming the first fault met, reading from left to right. Text that is not ASCII is refused the same way, never by a panic.
+    pub fn parse(text: &str) -> Result<San, SanSyntaxError> {
+        San::parse_bytes(text.as_bytes())
+    }
+
+    /// Reads a SAN from bytes, as [`San::parse`] reads text, so that bytes read from a stream need no UTF-8 check first.
+    ///
+    /// # Errors
+    ///
+    /// A [`SanSyntaxError`], as for [`San::parse`].
+    pub fn parse_bytes(bytes: &[u8]) -> Result<San, SanSyntaxError> {
+        read(bytes)
+    }
+
+    /// The side castled towards, when the SAN is castling.
+    #[must_use]
+    pub const fn castling_side(self) -> Option<CastlingSide> {
+        match self.movement {
+            Movement::Castling(side) => Some(side),
+            Movement::Piece { .. } => None,
+        }
+    }
+
+    /// The role of the piece moved, `Pawn` when no letter is written; `None` for castling.
+    #[must_use]
+    pub const fn role(self) -> Option<Role> {
+        match self.movement {
+            Movement::Piece { role, .. } => Some(role),
+            Movement::Castling(_) => None,
+        }
+    }
+
+    /// The origin's file, when it is written: a pawn's capture, or a piece's disambiguation.
+    #[must_use]
+    pub const fn origin_file(self) -> Option<File> {
+        match self.movement {
+            Movement::Piece { origin_file, .. } => origin_file,
+            Movement::Castling(_) => None,
+        }
+    }
+
+    /// The origin's rank, when a piece's disambiguation writes it.
+    #[must_use]
+    pub const fn origin_rank(self) -> Option<Rank> {
+        match self.movement {
+            Movement::Piece { origin_rank, .. } => origin_rank,
+            Movement::Castling(_) => None,
+        }
+    }
+
+    /// Whether the SAN is written as a capture, with `x`.
+    #[must_use]
+    pub const fn is_capture(self) -> bool {
+        match self.movement {
+            Movement::Piece { capture, .. } => capture,
+            Movement::Castling(_) => false,
+        }
+    }
+
+    /// The square the piece goes to; `None` for castling.
+    #[must_use]
+    pub const fn destination(self) -> Option<Square> {
+        match self.movement {
+            Movement::Piece { destination, .. } => Some(destination),
+            Movement::Castling(_) => None,
+        }
+    }
+
+    /// The role a pawn promotes to, when one is written.
+    #[must_use]
+    pub const fn promotion(self) -> Option<Role> {
+        match self.movement {
+            Movement::Piece { promotion, .. } => promotion,
+            Movement::Castling(_) => None,
+        }
+    }
+
+    /// The check or mate sign written after the move, as read.
+    #[must_use]
+    pub const fn suffix(self) -> Option<Suffix> {
+        self.suffix
+    }
+}
+
+/// Reads a SAN from its bytes, from left to right.
+fn read(bytes: &[u8]) -> Result<San, SanSyntaxError> {
+    let Some(&first) = bytes.first() else {
+        return Err(SanSyntaxError::Empty);
+    };
+    if bytes.len() > LONGEST {
+        return Err(SanSyntaxError::Length);
+    }
+    if bytes == b"--" {
+        return Err(SanSyntaxError::NullMove);
+    }
+    let (movement, rest) = match first {
+        b'O' => read_castling(bytes)?,
+        b'K' | b'Q' | b'R' | b'B' | b'N' => read_piece_move(piece_role(first), bytes.get(1..).unwrap_or_default())?,
+        b'A'..=b'Z' => return Err(SanSyntaxError::Role),
+        b'a'..=b'h' => read_pawn_move(bytes)?,
+        b'x' => return Err(SanSyntaxError::CaptureMarker),
+        _ => return Err(SanSyntaxError::Destination),
+    };
+    let suffix = match rest {
+        [] => None,
+        [b'+'] => Some(Suffix::Check),
+        [b'#'] => Some(Suffix::Checkmate),
+        _ => return Err(SanSyntaxError::Suffix),
+    };
+    Ok(San { movement, suffix })
+}
+
+/// The role a piece letter names, the knight for any byte but `K`, `Q`, `R` and `B`.
+const fn piece_role(letter: u8) -> Role {
+    match letter {
+        b'K' => Role::King,
+        b'Q' => Role::Queen,
+        b'R' => Role::Rook,
+        b'B' => Role::Bishop,
+        _ => Role::Knight,
+    }
+}
+
+/// Reads `O-O` or `O-O-O` at the start of `bytes`, and what follows it.
+fn read_castling(bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
+    let (side, rest) = match bytes {
+        [b'O', b'-', b'O', b'-', b'O', rest @ ..] => (CastlingSide::Queen, rest),
+        [b'O', b'-', b'O', rest @ ..] => (CastlingSide::King, rest),
+        _ => return Err(SanSyntaxError::Castling),
+    };
+    if let Some(b'-' | b'O') = rest.first() {
+        return Err(SanSyntaxError::Castling);
+    }
+    Ok((Movement::Castling(side), rest))
+}
+
+/// The parts of a move written before its suffix: the origin written (the bytes before the destination, its `x` removed), whether it is a capture, the destination, and what follows it.
+struct Body<'text> {
+    origin: &'text [u8],
+    capture: bool,
+    destination: Square,
+    rest: &'text [u8],
+}
+
+/// Splits `bytes` at the destination: the last square of their leading run of files, ranks and `x`, with the `x` before it.
+fn split_body(bytes: &[u8]) -> Result<Body<'_>, SanSyntaxError> {
+    let run = bytes
+        .iter()
+        .position(|byte| !matches!(byte, b'a'..=b'h' | b'1'..=b'8' | b'x'))
+        .unwrap_or(bytes.len());
+    let Some(rank_at) = bytes
+        .get(..run)
+        .and_then(|run| run.iter().rposition(u8::is_ascii_digit))
+    else {
+        return Err(capture_or_destination(bytes.get(..run).unwrap_or_default()));
+    };
+    let (Some(&file), Some(&rank)) = (bytes.get(rank_at.wrapping_sub(1)), bytes.get(rank_at)) else {
+        return Err(SanSyntaxError::Destination);
+    };
+    let Some(destination) = square_of(file, rank) else {
+        return Err(capture_or_destination(bytes.get(..run).unwrap_or_default()));
+    };
+    let before = bytes.get(..rank_at - 1).unwrap_or_default();
+    let rest = bytes.get(rank_at + 1..).unwrap_or_default();
+    if rest.first() == Some(&b'x') {
+        return Err(SanSyntaxError::CaptureMarker);
+    }
+    let (origin, capture) = match before {
+        [origin @ .., b'x'] => (origin, true),
+        origin => (origin, false),
+    };
+    if origin.contains(&b'x') {
+        return Err(SanSyntaxError::CaptureMarker);
+    }
+    Ok(Body {
+        origin,
+        capture,
+        destination,
+        rest,
+    })
+}
+
+/// The fault of a run holding no destination: an `x` with nothing after it, or no square.
+fn capture_or_destination(run: &[u8]) -> SanSyntaxError {
+    if run.last() == Some(&b'x') {
+        SanSyntaxError::CaptureMarker
+    } else {
+        SanSyntaxError::Destination
+    }
+}
+
+/// The square a file letter and a rank digit name, as bytes.
+const fn square_of(file: u8, rank: u8) -> Option<Square> {
+    match (File::from_letter(file as char), Rank::from_digit(rank as char)) {
+        (Some(file), Some(rank)) => Some(Square::new(file, rank)),
+        _ => None,
+    }
+}
+
+/// Reads the move of the piece of `role` from the bytes after its letter.
+fn read_piece_move(role: Role, bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
+    let body = split_body(bytes)?;
+    let (origin_file, origin_rank) = match *body.origin {
+        [] => (None, None),
+        [byte] => match (File::from_letter(byte as char), Rank::from_digit(byte as char)) {
+            (Some(file), _) => (Some(file), None),
+            (_, Some(rank)) => (None, Some(rank)),
+            _ => return Err(SanSyntaxError::Disambiguation),
+        },
+        [file, rank] => match (File::from_letter(file as char), Rank::from_digit(rank as char)) {
+            (Some(file), Some(rank)) => (Some(file), Some(rank)),
+            _ => return Err(SanSyntaxError::Disambiguation),
+        },
+        _ => return Err(SanSyntaxError::Disambiguation),
+    };
+    if body.rest.first() == Some(&b'=') {
+        return Err(SanSyntaxError::Promotion);
+    }
+    let movement = Movement::Piece {
+        role,
+        origin_file,
+        origin_rank,
+        capture: body.capture,
+        destination: body.destination,
+        promotion: None,
+    };
+    Ok((movement, body.rest))
+}
+
+/// Reads a pawn's move: an advance, or a capture written with the origin's file, then its promotion.
+fn read_pawn_move(bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
+    let body = split_body(bytes)?;
+    let origin_file = match (body.origin, body.capture) {
+        ([], false) => None,
+        ([file], true) => File::from_letter(*file as char),
+        ([], true) | ([_], false) => return Err(SanSyntaxError::CaptureMarker),
+        _ => return Err(SanSyntaxError::Disambiguation),
+    };
+    let (promotion, rest) = match body.rest {
+        [b'=', letter, rest @ ..] => (Some(promotion_role(*letter)?), rest),
+        [
+            b'=' | b'Q' | b'R' | b'B' | b'N' | b'K' | b'P' | b'q' | b'r' | b'b' | b'n' | b'k' | b'p',
+            ..,
+        ] => {
+            return Err(SanSyntaxError::Promotion);
+        }
+        rest => (None, rest),
+    };
+    if promotion.is_some() && !matches!(body.destination.rank(), Rank::First | Rank::Eighth) {
+        return Err(SanSyntaxError::Promotion);
+    }
+    let movement = Movement::Piece {
+        role: Role::Pawn,
+        origin_file,
+        origin_rank: None,
+        capture: body.capture,
+        destination: body.destination,
+        promotion,
+    };
+    Ok((movement, rest))
+}
+
+/// The role a promotion letter names: `Q`, `R`, `B` or `N`.
+const fn promotion_role(letter: u8) -> Result<Role, SanSyntaxError> {
+    match letter {
+        b'Q' => Ok(Role::Queen),
+        b'R' => Ok(Role::Rook),
+        b'B' => Ok(Role::Bishop),
+        b'N' => Ok(Role::Knight),
+        _ => Err(SanSyntaxError::Promotion),
+    }
+}
+
+/// A role's uppercase letter (PGN standard, section 8.2.3.2).
+const fn role_letter(role: Role) -> char {
+    Piece::new(Color::White, role).fen_letter()
+}
+
+impl Display for San {
+    /// Writes the standard's form (PGN standard, section 8.2.3): `Nbd7`, `exd5`, `e8=Q+`, `O-O-O#`.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        use fmt::Write as _;
+        match self.movement {
+            Movement::Castling(CastlingSide::King) => formatter.write_str("O-O")?,
+            Movement::Castling(CastlingSide::Queen) => formatter.write_str("O-O-O")?,
+            Movement::Piece {
+                role,
+                origin_file,
+                origin_rank,
+                capture,
+                destination,
+                promotion,
+            } => {
+                if role != Role::Pawn {
+                    formatter.write_char(role_letter(role))?;
+                }
+                if let Some(file) = origin_file {
+                    formatter.write_char(file.letter())?;
+                }
+                if let Some(rank) = origin_rank {
+                    formatter.write_char(rank.digit())?;
+                }
+                if capture {
+                    formatter.write_char('x')?;
+                }
+                write!(formatter, "{destination}")?;
+                if let Some(promotion) = promotion {
+                    formatter.write_char('=')?;
+                    formatter.write_char(role_letter(promotion))?;
+                }
+            }
+        }
+        match self.suffix {
+            Some(Suffix::Check) => formatter.write_char('+'),
+            Some(Suffix::Checkmate) => formatter.write_char('#'),
+            None => Ok(()),
+        }
+    }
+}
+
+impl FromStr for San {
+    type Err = SanSyntaxError;
+
+    /// Reads a SAN to the letter of the standard, as [`San::parse`] does.
+    fn from_str(text: &str) -> Result<San, SanSyntaxError> {
+        San::parse(text)
+    }
+}
+
+/// Why a text is not a SAN: the first fault met, reading from left to right.
+///
+/// ```
+/// use judith::{San, SanSyntaxError};
+///
+/// assert_eq!(San::parse("Pe4"), Err(SanSyntaxError::Role));
+/// assert_eq!(San::parse("e8=K"), Err(SanSyntaxError::Promotion));
+/// assert_eq!(San::parse("e4!"), Err(SanSyntaxError::Suffix));
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SanSyntaxError {
+    /// No byte at all.
+    Empty,
+    /// Longer than 7 bytes, the longest SAN (PGN standard, section 8.2.3.6).
+    Length,
+    /// `--`, the null move some programs write, which is no move of a piece.
+    NullMove,
+    /// An uppercase letter other than `K`, `Q`, `R`, `B`, `N` where a piece letter goes; the pawn has none (section 8.2.3.2).
+    Role,
+    /// The origin written before the destination is not a file, a rank or a square; for a pawn, anything but its file before `x`.
+    Disambiguation,
+    /// An `x` with no destination after it, or more than one; a pawn's capture without its origin file, or, read strictly, a pawn's origin file without `x`.
+    CaptureMarker,
+    /// No square where the destination goes.
+    Destination,
+    /// A promotion on a piece's move, to a square off the first and last ranks, or to a role other than `Q`, `R`, `B`, `N`; read strictly, one written without `=` or in lowercase.
+    Promotion,
+    /// Text starting as castling, with `O`, or with `0` read leniently, that is neither `O-O` nor `O-O-O`.
+    Castling,
+    /// Something after the move other than one `+` or `#`: a second sign, an annotation such as `!` or `?`, `e.p.`, a space.
+    Suffix,
+}
+
+impl Display for SanSyntaxError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            SanSyntaxError::Empty => "a SAN is not empty",
+            SanSyntaxError::Length => "a SAN is at most seven characters long, such as Qa6xb7#",
+            SanSyntaxError::NullMove => "-- is the null move, which no piece makes",
+            SanSyntaxError::Role => "a SAN starts with one of K, Q, R, B and N for a piece, or with a file for a pawn",
+            SanSyntaxError::Disambiguation => {
+                "the origin written before a SAN's destination is not a file, a rank or a square"
+            }
+            SanSyntaxError::CaptureMarker => "a SAN's x is misplaced: one, before the destination, after a pawn's file",
+            SanSyntaxError::Destination => "a SAN names no destination square",
+            SanSyntaxError::Promotion => "a SAN's promotion is not a pawn's =Q, =R, =B or =N on the first or last rank",
+            SanSyntaxError::Castling => "castling is written O-O or O-O-O",
+            SanSyntaxError::Suffix => "a SAN ends with at most one + or #",
+        })
+    }
+}
+
+impl core::error::Error for SanSyntaxError {}
+
+#[cfg(test)]
+mod tests {
+    use super::{San, SanSyntaxError, Suffix};
+    use crate::{CastlingSide, File, Rank, Role, Square};
+
+    type Parts = (
+        Option<Role>,
+        Option<File>,
+        Option<Rank>,
+        bool,
+        Option<Square>,
+        Option<Role>,
+        Option<Suffix>,
+    );
+
+    fn parts(san: San) -> Parts {
+        (
+            san.role(),
+            san.origin_file(),
+            san.origin_rank(),
+            san.is_capture(),
+            san.destination(),
+            san.promotion(),
+            san.suffix(),
+        )
+    }
+
+    /// The forms of the PGN standard, section 8.2.3: a pawn's advance and capture (8.2.3.3), a piece's move, disambiguated by file, by rank and by both (8.2.3.4), a promotion (8.2.3.3), the suffixes (8.2.3.5) and the seven-character examples of 8.2.3.6.
+    #[test]
+    fn the_standard_forms_are_read_and_written_back() {
+        let pawn = Some(Role::Pawn);
+        let examples: [(&str, Parts); 9] = [
+            ("e4", (pawn, None, None, false, Some(Square::E4), None, None)),
+            ("exd5", (pawn, Some(File::E), None, true, Some(Square::D5), None, None)),
+            (
+                "Nf3",
+                (Some(Role::Knight), None, None, false, Some(Square::F3), None, None),
+            ),
+            (
+                "Nbd7",
+                (
+                    Some(Role::Knight),
+                    Some(File::B),
+                    None,
+                    false,
+                    Some(Square::D7),
+                    None,
+                    None,
+                ),
+            ),
+            (
+                "R1a3",
+                (
+                    Some(Role::Rook),
+                    None,
+                    Some(Rank::First),
+                    false,
+                    Some(Square::A3),
+                    None,
+                    None,
+                ),
+            ),
+            (
+                "Qh4xe1",
+                (
+                    Some(Role::Queen),
+                    Some(File::H),
+                    Some(Rank::Fourth),
+                    true,
+                    Some(Square::E1),
+                    None,
+                    None,
+                ),
+            ),
+            (
+                "e8=Q",
+                (pawn, None, None, false, Some(Square::E8), Some(Role::Queen), None),
+            ),
+            (
+                "fxg1=Q+",
+                (
+                    pawn,
+                    Some(File::F),
+                    None,
+                    true,
+                    Some(Square::G1),
+                    Some(Role::Queen),
+                    Some(Suffix::Check),
+                ),
+            ),
+            (
+                "Qa6xb7#",
+                (
+                    Some(Role::Queen),
+                    Some(File::A),
+                    Some(Rank::Sixth),
+                    true,
+                    Some(Square::B7),
+                    None,
+                    Some(Suffix::Checkmate),
+                ),
+            ),
+        ];
+        for (text, expected) in examples {
+            let san = San::parse(text).unwrap();
+            assert_eq!(parts(san), expected, "{text}");
+            assert_eq!(san.castling_side(), None, "{text}");
+            assert_eq!(san.to_string(), text);
+        }
+        for promotion in ["e8=Q", "e8=R", "e8=B", "e8=N", "a1=N", "Kd2", "Bxc4"] {
+            assert_eq!(San::parse(promotion).unwrap().to_string(), promotion);
+        }
+    }
+
+    #[test]
+    fn castling_is_written_with_capital_os() {
+        for (text, side, suffix) in [
+            ("O-O", CastlingSide::King, None),
+            ("O-O-O", CastlingSide::Queen, None),
+            ("O-O+", CastlingSide::King, Some(Suffix::Check)),
+            ("O-O-O#", CastlingSide::Queen, Some(Suffix::Checkmate)),
+        ] {
+            let san = San::parse(text).unwrap();
+            assert_eq!((san.castling_side(), san.suffix()), (Some(side), suffix), "{text}");
+            assert_eq!(parts(san), (None, None, None, false, None, None, suffix), "{text}");
+            assert_eq!(san.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn each_fault_is_named() {
+        let long = "e4".repeat(500_000);
+        let faults = [
+            ("", SanSyntaxError::Empty),
+            ("Qa6xb7#+", SanSyntaxError::Length),
+            (long.as_str(), SanSyntaxError::Length),
+            ("--", SanSyntaxError::NullMove),
+            ("Pe4", SanSyntaxError::Role),
+            ("Xe4", SanSyntaxError::Role),
+            ("Na1b2c3", SanSyntaxError::Disambiguation),
+            ("N11f3", SanSyntaxError::Disambiguation),
+            ("e4xd5", SanSyntaxError::Disambiguation),
+            ("e2e4", SanSyntaxError::Disambiguation),
+            ("Nx", SanSyntaxError::CaptureMarker),
+            ("Nf3x", SanSyntaxError::CaptureMarker),
+            ("Nfxxg3", SanSyntaxError::CaptureMarker),
+            ("xd5", SanSyntaxError::CaptureMarker),
+            ("ed5", SanSyntaxError::CaptureMarker),
+            ("N", SanSyntaxError::Destination),
+            ("Nf", SanSyntaxError::Destination),
+            ("Ni3", SanSyntaxError::Destination),
+            ("e", SanSyntaxError::Destination),
+            ("9e4", SanSyntaxError::Destination),
+            ("0-0", SanSyntaxError::Destination),
+            ("Nf3=Q", SanSyntaxError::Promotion),
+            ("e7=Q", SanSyntaxError::Promotion),
+            ("e8=K", SanSyntaxError::Promotion),
+            ("e8=", SanSyntaxError::Promotion),
+            ("e8=q", SanSyntaxError::Promotion),
+            ("e8Q", SanSyntaxError::Promotion),
+            ("e8b", SanSyntaxError::Promotion),
+            ("O", SanSyntaxError::Castling),
+            ("O-", SanSyntaxError::Castling),
+            ("OO", SanSyntaxError::Castling),
+            ("O-O-", SanSyntaxError::Castling),
+            ("O-O-O-O", SanSyntaxError::Castling),
+            ("e4++", SanSyntaxError::Suffix),
+            ("e4+#", SanSyntaxError::Suffix),
+            ("e4!", SanSyntaxError::Suffix),
+            ("e4?!", SanSyntaxError::Suffix),
+            ("d6e.p.", SanSyntaxError::Suffix),
+            ("e4 ", SanSyntaxError::Suffix),
+            ("O-O!", SanSyntaxError::Suffix),
+            ("Nf3b", SanSyntaxError::Suffix),
+        ];
+        for (text, fault) in faults {
+            assert_eq!(San::parse(text), Err(fault), "{text:?}");
+            assert_eq!(San::parse_bytes(text.as_bytes()), Err(fault), "{text:?}");
+            assert_ne!(fault.to_string(), "");
+        }
+    }
+
+    #[test]
+    fn hostile_input_is_refused_without_panicking() {
+        assert_eq!(San::parse("é4"), Err(SanSyntaxError::Destination));
+        assert_eq!(San::parse("Né4"), Err(SanSyntaxError::Destination));
+        assert_eq!(San::parse("e4é"), Err(SanSyntaxError::Suffix));
+        assert_eq!(San::parse_bytes(&[0xff, 0xfe]), Err(SanSyntaxError::Destination));
+        assert_eq!(San::parse_bytes(&[b'e', b'4', 0x80]), Err(SanSyntaxError::Suffix));
+        assert_eq!(
+            San::parse_bytes(&[b'N', 0xc3, 0xa9, b'4']),
+            Err(SanSyntaxError::Destination)
+        );
+        for length in 0..=8 {
+            for byte in 0..=u8::MAX {
+                let bytes = vec![byte; length];
+                let _ = San::parse_bytes(&bytes);
+            }
+        }
+    }
+
+    #[test]
+    fn from_str_reads_as_parse_does() {
+        for text in ["e4", "O-O", "Nbd7+", "", "Pe4", "e8=Q#"] {
+            assert_eq!(text.parse::<San>(), San::parse(text), "{text}");
+        }
+    }
+}
