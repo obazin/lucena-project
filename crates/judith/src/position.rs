@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter};
 use core::num::NonZeroU32;
 
-use crate::attacks::{attackers, between, bishop_attacks, rook_attacks};
+use crate::attacks::{attackers, between, bishop_attacks, knight_attacks, pawn_attacks, rook_attacks};
 use crate::{Bitboard, Board, CastlingRights, CastlingSide, Color, File, Material, Piece, Rank, Role, Setup, Square};
 
 /// The two colours, in the order the checks look at them.
@@ -123,10 +123,13 @@ impl Position {
         let board = setup.board();
         let mover = setup.side_to_move();
         let king = board.by_piece(Piece::new(mover, Role::King)).first();
+        let (checkers, pinned) = king.map_or((Bitboard::EMPTY, Bitboard::EMPTY), |king| {
+            checkers_and_pinned(&board, king, mover)
+        });
         Position {
             setup,
-            checkers: king.map_or(Bitboard::EMPTY, |king| attackers(&board, king, !mover)),
-            pinned: king.map_or(Bitboard::EMPTY, |king| pinned_to(&board, king, mover)),
+            checkers,
+            pinned,
         }
     }
 
@@ -235,23 +238,29 @@ impl Position {
     }
 }
 
-/// The pieces of `color` pinned to its `king`: those standing alone between it and an opposing slider that would otherwise attack it along that slider's lines.
+/// The pieces of `!color` giving check to the king of `color` on `king`, and the pieces of `color` pinned to it, found together.
 ///
-/// The sliders are found from the king itself, looking through the pieces of `color` and stopping at the opposing ones: a rook or queen on a file or rank, a bishop or queen on a diagonal. Each pins the single piece of `color` between, when there is exactly one.
-fn pinned_to(board: &Board, king: Square, color: Color) -> Bitboard {
+/// A knight or a pawn checks from the squares it attacks the king from. A rook, a bishop or a queen on one of the king's lines checks with nothing between them, and pins the one piece between them when it is the king's own (FIDE Laws, Article 3.9).
+fn checkers_and_pinned(board: &Board, king: Square, color: Color) -> (Bitboard, Bitboard) {
     let opponents = board.by_color(!color);
     let queens = board.by_role(Role::Queen);
-    let snipers = ((rook_attacks(king, opponents) & (board.by_role(Role::Rook) | queens))
-        | (bishop_attacks(king, opponents) & (board.by_role(Role::Bishop) | queens)))
+    let mut checkers = ((knight_attacks(king) & board.by_role(Role::Knight))
+        | (pawn_attacks(color, king) & board.by_role(Role::Pawn)))
         & opponents;
+    let snipers = ((rook_attacks(king, Bitboard::EMPTY) & (board.by_role(Role::Rook) | queens))
+        | (bishop_attacks(king, Bitboard::EMPTY) & (board.by_role(Role::Bishop) | queens)))
+        & opponents;
+    let occupied = board.occupied();
     let mut pinned = Bitboard::EMPTY;
     for sniper in snipers {
-        let blockers = between(king, sniper) & board.occupied();
-        if blockers.count() == 1 && !(blockers & board.by_color(color)).is_empty() {
+        let blockers = between(king, sniper) & occupied;
+        if blockers.is_empty() {
+            checkers.insert(sniper);
+        } else if blockers.count() == 1 && !(blockers & board.by_color(color)).is_empty() {
             pinned |= blockers;
         }
     }
-    pinned
+    (checkers, pinned)
 }
 
 /// Runs the checks of [`Position::from_setup`] in order: the material, then the castling rights and the en passant square, then the checks.
