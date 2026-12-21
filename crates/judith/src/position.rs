@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter};
 use core::num::NonZeroU32;
 
-use crate::attacks::attackers;
+use crate::attacks::{attackers, between, bishop_attacks, rook_attacks};
 use crate::{Bitboard, Board, CastlingRights, CastlingSide, Color, File, Material, Piece, Rank, Role, Setup, Square};
 
 /// The two colours, in the order the checks look at them.
@@ -33,6 +33,9 @@ const COLORS: [Color; 2] = [Color::White, Color::Black];
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Position {
     setup: Setup,
+    // The pieces giving check to the side to move, and the pieces of the side to move pinned to its king; both follow from the setup, kept so that move generation reads them instead of finding them again.
+    checkers: Bitboard,
+    pinned: Bitboard,
 }
 
 /// Why a setup is not a position: the first check that failed, the checks run in the order of the variants.
@@ -96,6 +99,8 @@ impl Position {
     pub const fn starting() -> Position {
         Position {
             setup: Setup::starting(),
+            checkers: Bitboard::EMPTY,
+            pinned: Bitboard::EMPTY,
         }
     }
 
@@ -108,7 +113,14 @@ impl Position {
     /// The [`PositionError`] of the first failed check.
     pub fn from_setup(setup: Setup) -> Result<Position, PositionError> {
         validate(&setup)?;
-        Ok(Position { setup })
+        let board = setup.board();
+        let mover = setup.side_to_move();
+        let king = board.by_piece(Piece::new(mover, Role::King)).first();
+        Ok(Position {
+            setup,
+            checkers: king.map_or(Bitboard::EMPTY, |king| attackers(&board, king, !mover)),
+            pinned: king.map_or(Bitboard::EMPTY, |king| pinned_to(&board, king, mover)),
+        })
     }
 
     /// Builds a position from `setup` as [`Position::from_setup`] does, after dropping what the board contradicts: each castling right whose king or rook is not on its starting square, and an en passant square that does not follow a two-square advance of the side not to move.
@@ -186,6 +198,60 @@ impl Position {
     pub const fn fullmove_number(&self) -> NonZeroU32 {
         self.setup.fullmove_number()
     }
+
+    /// The squares of the pieces giving check to the side to move: none, one, or two for a double check.
+    ///
+    /// ```
+    /// use judith::{Position, Square};
+    ///
+    /// let position = Position::from_fen("4k3/8/8/8/8/8/8/R3K1r1 w - - 0 1")?;
+    /// assert!(position.is_check());
+    /// assert_eq!(position.checkers().first(), Some(Square::G1));
+    /// assert!(!Position::starting().is_check());
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    #[must_use]
+    pub const fn checkers(&self) -> Bitboard {
+        self.checkers
+    }
+
+    /// Whether the side to move is in check (FIDE Laws, Article 3.9.1).
+    #[must_use]
+    pub const fn is_check(&self) -> bool {
+        !self.checkers.is_empty()
+    }
+
+    /// The pieces of the side to move pinned to their king: each the only piece between its king and an opposing rook, bishop or queen on their line, so that leaving the line would expose the king.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "move generation, the first caller, comes in a later step of #10"
+        )
+    )]
+    #[must_use]
+    pub(crate) const fn pinned(&self) -> Bitboard {
+        self.pinned
+    }
+}
+
+/// The pieces of `color` pinned to its `king`: those standing alone between it and an opposing slider that would otherwise attack it along that slider's lines.
+///
+/// The sliders are found from the king itself, looking through the pieces of `color` and stopping at the opposing ones: a rook or queen on a file or rank, a bishop or queen on a diagonal. Each pins the single piece of `color` between, when there is exactly one.
+fn pinned_to(board: &Board, king: Square, color: Color) -> Bitboard {
+    let opponents = board.by_color(!color);
+    let queens = board.by_role(Role::Queen);
+    let snipers = ((rook_attacks(king, opponents) & (board.by_role(Role::Rook) | queens))
+        | (bishop_attacks(king, opponents) & (board.by_role(Role::Bishop) | queens)))
+        & opponents;
+    let mut pinned = Bitboard::EMPTY;
+    for sniper in snipers {
+        let blockers = between(king, sniper) & board.occupied();
+        if blockers.count() == 1 && !(blockers & board.by_color(color)).is_empty() {
+            pinned |= blockers;
+        }
+    }
+    pinned
 }
 
 /// Runs the checks of [`Position::from_setup`] in order: the material, then the castling rights and the en passant square, then the checks.
@@ -309,6 +375,7 @@ fn en_passant_square_holds(setup: &Setup, square: Square) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Position, PositionError};
+    use crate::Bitboard;
     use crate::random::{Xorshift, random_setup};
     use crate::{CastlingRights, CastlingSide, Color, File, Piece, Rank, Role, Setup, Square, naive};
 
@@ -920,5 +987,121 @@ mod tests {
         assert_eq!(lenient(fen).map(Position::into_setup), Ok(expected));
         expected.set_side_to_move(Color::Black);
         assert_ne!(lenient(fen).map(Position::into_setup), Ok(expected));
+    }
+
+    /// The checkers of the side to move: the pieces whose moves reach its king (FIDE Laws, Article 3.9.1).
+    #[test]
+    fn the_checkers_are_the_pieces_attacking_the_king_of_the_side_to_move() {
+        let checkers = |fen: &str| position(fen).unwrap().checkers();
+        assert_eq!(Position::starting().checkers(), Bitboard::EMPTY);
+        assert!(!Position::starting().is_check());
+        assert_eq!(checkers("4k3/8/8/8/8/8/8/R3K1r1 w - - 0 1"), Bitboard::from(Square::G1));
+        assert_eq!(checkers("4k3/8/8/8/8/8/3p4/4K3 w - - 0 1"), Bitboard::from(Square::D2));
+        assert_eq!(checkers("4k3/8/8/8/8/5n2/8/4K3 w - - 0 1"), Bitboard::from(Square::F3));
+        assert_eq!(
+            checkers("4k3/5P2/8/8/8/8/4R3/4K3 b - - 0 1"),
+            Bitboard::from(Square::F7) | Bitboard::from(Square::E2),
+            "a double check"
+        );
+        assert_eq!(
+            checkers("4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 1"),
+            Bitboard::EMPTY,
+            "a blocked bishop gives no check"
+        );
+        assert!(position("4k3/8/8/8/8/8/8/R3K1r1 w - - 0 1").unwrap().is_check());
+    }
+
+    /// A pinned piece stands alone between its king and an opposing slider on their line.
+    #[test]
+    fn a_piece_alone_between_its_king_and_a_slider_is_pinned() {
+        let pinned = |fen: &str| position(fen).unwrap().pinned();
+        assert_eq!(
+            pinned("4k3/8/8/8/8/8/8/rN2K3 w - - 0 1"),
+            Bitboard::from(Square::B1),
+            "on a rank"
+        );
+        assert_eq!(
+            pinned("4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1"),
+            Bitboard::from(Square::E2),
+            "on a file"
+        );
+        assert_eq!(
+            pinned("4k3/8/8/b7/8/2P5/8/4K3 w - - 0 1"),
+            Bitboard::from(Square::C3),
+            "on a diagonal"
+        );
+        assert_eq!(
+            pinned("4k3/8/8/q7/8/8/3P4/4K3 w - - 0 1"),
+            Bitboard::from(Square::D2),
+            "by a queen"
+        );
+        assert_eq!(
+            pinned("4k3/8/8/8/8/8/8/rNN1K3 w - - 0 1"),
+            Bitboard::EMPTY,
+            "two pieces between"
+        );
+        assert_eq!(
+            pinned("4k3/8/8/8/8/8/8/rnN1K3 w - - 0 1"),
+            Bitboard::EMPTY,
+            "an opposing piece between"
+        );
+        assert_eq!(
+            pinned("4k3/8/8/8/8/8/8/nN2K3 w - - 0 1"),
+            Bitboard::EMPTY,
+            "a knight pins nothing"
+        );
+        assert_eq!(
+            pinned("4k3/4n3/8/8/8/8/8/4R1K1 b - - 0 1"),
+            Bitboard::from(Square::E7),
+            "the side to move is Black"
+        );
+        assert_eq!(
+            pinned("1k6/8/8/8/8/8/8/rN2K2R b - - 0 1"),
+            Bitboard::EMPTY,
+            "only the side to move's pieces"
+        );
+    }
+
+    /// On random positions the checkers are the naive attackers of the king, and a piece is pinned exactly when taking it off lets a slider attack its king.
+    #[test]
+    fn the_checkers_and_the_pins_agree_with_the_naive_answers() {
+        let mut generator = Xorshift::new(0xC4EC_4E25_0000_0010);
+        let mut positions = 0;
+        let mut pins = 0;
+        while positions < 6_000 {
+            let Ok(position) = Position::from_setup_lenient(random_setup(&mut generator)) else {
+                continue;
+            };
+            positions += 1;
+            let board = position.board();
+            let mover = position.side_to_move();
+            let king = board.by_piece(Piece::new(mover, Role::King)).first().unwrap();
+            let attackers = naive::attackers(&board, king, !mover);
+            assert_eq!(
+                position.checkers(),
+                attackers.iter().copied().collect(),
+                "{}",
+                position.fen()
+            );
+            for square in board.by_color(mover).without(king) {
+                let mut without = board;
+                without.remove_piece(square);
+                let exposed = naive::attackers(&without, king, !mover).into_iter().any(|attacker| {
+                    !attackers.contains(&attacker)
+                        && matches!(
+                            without.piece_at(attacker).unwrap().role(),
+                            Role::Bishop | Role::Rook | Role::Queen
+                        )
+                });
+                assert_eq!(
+                    position.pinned().contains(square),
+                    exposed,
+                    "{square} in {}",
+                    position.fen()
+                );
+                pins += usize::from(exposed);
+            }
+        }
+        assert!(pins > 200, "{pins} pins met");
     }
 }

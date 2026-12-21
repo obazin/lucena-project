@@ -363,13 +363,6 @@ static LINES: [[(Bitboard, Bitboard); 64]; 64] = {
 /// The squares strictly between `from` and `to` when they share a file, a rank or a diagonal; otherwise none.
 ///
 /// A slider on `from` attacks `to` exactly when these squares are empty; a check by a slider is blocked by a piece moved onto one of them.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "move generation, the first caller, comes in a later step of #10"
-    )
-)]
 #[inline]
 #[must_use]
 pub(crate) fn between(from: Square, to: Square) -> Bitboard {
