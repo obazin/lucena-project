@@ -126,6 +126,24 @@ impl Board {
         self.by_role[piece.role().index()].remove(square);
         Some(piece)
     }
+
+    /// Puts `piece` on `square`, which is empty: the move that frees it is known, so the square is not looked up.
+    pub(crate) const fn put_piece(&mut self, square: Square, piece: Piece) {
+        debug_assert!(!self.occupied().contains(square), "the square is empty");
+        self.by_color[piece.color().index()].insert(square);
+        self.by_role[piece.role().index()].insert(square);
+    }
+
+    /// Takes `piece` off `square`, where it stands: the move knows which piece it moves or takes, so the square is not looked up.
+    pub(crate) const fn take_piece(&mut self, square: Square, piece: Piece) {
+        debug_assert!(
+            self.by_color[piece.color().index()].contains(square)
+                && self.by_role[piece.role().index()].contains(square),
+            "the piece stands on the square"
+        );
+        self.by_color[piece.color().index()].remove(square);
+        self.by_role[piece.role().index()].remove(square);
+    }
 }
 
 impl core::fmt::Debug for Board {
@@ -316,5 +334,25 @@ mod tests {
             format!("{board:?}"),
             "{e1: Piece { color: White, role: King }, e8: Piece { color: Black, role: King }}"
         );
+    }
+
+    /// Taking a known piece off and putting one down gives the board that removing and setting give, on random boards.
+    #[test]
+    fn take_and_put_agree_with_remove_and_set() {
+        let mut generator = crate::random::Xorshift::new(0x7A4E_0000_0000_0017);
+        for _ in 0..2_000 {
+            let board = crate::random::random_setup(&mut generator).board();
+            for square in board.occupied() {
+                let piece = board.piece_at(square).unwrap();
+                let mut taken = board;
+                taken.take_piece(square, piece);
+                let mut removed = board;
+                assert_eq!(removed.remove_piece(square), Some(piece));
+                assert_eq!(taken, removed);
+                let mut put = taken;
+                put.put_piece(square, piece);
+                assert_eq!(put, board);
+            }
+        }
     }
 }

@@ -105,7 +105,7 @@ impl Position {
     ///
     /// # Preconditions
     ///
-    /// `chess_move` is one of this position's legal moves, as [`Position::legal_moves`] gives them; debug builds check it. Any other move gives an unspecified position, possibly one that would fail the checks of [`Position::from_setup`]: use [`Position::play`] for a move not known legal.
+    /// `chess_move` is one of this position's legal moves, as [`Position::legal_moves`] gives them; debug builds check it. The pieces it moves and takes are taken from the move, not looked up on the board, so any other move gives an unspecified position: possibly one that would fail the checks of [`Position::from_setup`], or whose board holds a square in two role sets when the move names a piece other than the one standing there. Use [`Position::play`] for a move not known legal.
     #[must_use]
     pub fn play_unchecked(&self, chess_move: Move) -> Position {
         debug_assert!(
@@ -116,23 +116,26 @@ impl Position {
         let origin = chess_move.origin();
         let destination = chess_move.destination();
         let mut board = self.board();
-        board.remove_piece(origin);
-        if chess_move.is_en_passant() {
-            board.remove_piece(Square::new(destination.file(), origin.rank()));
+        if let Some(victim) = chess_move.capture() {
+            let taken = if chess_move.is_en_passant() {
+                Square::new(destination.file(), origin.rank())
+            } else {
+                destination
+            };
+            board.take_piece(taken, Piece::new(!mover, victim));
         }
+        board.take_piece(origin, Piece::new(mover, chess_move.role()));
         if let Some(side) = chess_move.castling_side() {
             let (rook_origin, rook_destination) = match side {
                 CastlingSide::King => (File::H, File::F),
                 CastlingSide::Queen => (File::A, File::D),
             };
-            board.remove_piece(Square::new(rook_origin, origin.rank()));
-            board.set_piece(
-                Square::new(rook_destination, origin.rank()),
-                Piece::new(mover, Role::Rook),
-            );
+            let rook = Piece::new(mover, Role::Rook);
+            board.take_piece(Square::new(rook_origin, origin.rank()), rook);
+            board.put_piece(Square::new(rook_destination, origin.rank()), rook);
         }
         let role = chess_move.promotion().unwrap_or(chess_move.role());
-        board.set_piece(destination, Piece::new(mover, role));
+        board.put_piece(destination, Piece::new(mover, role));
 
         let mut setup = self.into_setup();
         setup.set_board(board);
