@@ -24,7 +24,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 ## Interface
 
 - Named in full words (`.claude/rules/api.md`), with the chess standards kept as names (`Fen`, `San`, `Uci`, `Pgn`): `en_passant_square`, `fullmove_number`, never an abbreviation.
-- Parsing never panics: FEN, SAN, UCI and PGN input returns a typed error.
+- Parsing never panics: FEN, EPD, SAN, UCI and PGN input returns a typed error.
 - `play_unchecked` exists for replaying moves already known legal (a PGN main line after SAN conversion); `play` checks.
 
 ## Conformance

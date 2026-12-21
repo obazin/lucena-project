@@ -1,4 +1,4 @@
-//! Chess rules for standard chess: board representation, legal move generation, FEN, SAN and UCI notation, and Zobrist hashing.
+//! Chess rules for standard chess: board representation, legal move generation, FEN, EPD, SAN and UCI notation, and Zobrist hashing.
 //!
 //! judith is MIT-licensed, so that any program can depend on it whatever its own licence. What it covers is listed in `docs/scope.md` and how it is built in `docs/design.md`, at the root of the repository.
 
@@ -7,6 +7,7 @@ mod bitboard;
 mod board;
 mod castling;
 mod color;
+mod epd;
 mod fen;
 mod material;
 #[cfg(test)]
@@ -23,6 +24,7 @@ pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
 pub use castling::{CastlingRights, CastlingSide};
 pub use color::Color;
+pub use epd::{Epd, EpdSyntaxError, Operation};
 pub use fen::{FenError, FenSyntaxError};
 pub use material::Material;
 pub use piece::Piece;
