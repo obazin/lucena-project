@@ -119,7 +119,9 @@ fn legal_moves(criterion: &mut Criterion) {
     group.bench_function("judith", |bencher| {
         bencher.iter(|| {
             for position in black_box(&judith) {
-                black_box(position.legal_moves());
+                for chess_move in &position.legal_moves() {
+                    black_box(chess_move);
+                }
             }
         });
     });
