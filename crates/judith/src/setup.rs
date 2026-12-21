@@ -29,6 +29,11 @@ pub struct Setup {
     fullmove_number: NonZeroU32,
 }
 
+/// Whether `square` is on the rank an en passant square can be on: rank 3 after White's advance, rank 6 after Black's.
+const fn is_en_passant_rank(square: Square) -> bool {
+    matches!(square.rank(), Rank::Third | Rank::Sixth)
+}
+
 impl Setup {
     /// The start of a game: the starting arrangement (FIDE Laws of Chess, Article 2.3), White to move, the four castling rights, no en passant square, a halfmove clock of 0 and the fullmove number 1.
     #[must_use]
@@ -40,6 +45,33 @@ impl Setup {
             en_passant_square: None,
             halfmove_clock: 0,
             fullmove_number: NonZeroU32::MIN,
+        }
+    }
+
+    /// A setup of these six fields, unchecked: for the position after a move, whose fields the move already makes valid.
+    #[must_use]
+    pub(crate) const fn from_fields(
+        board: Board,
+        side_to_move: Color,
+        castling_rights: CastlingRights,
+        en_passant_square: Option<Square>,
+        halfmove_clock: u32,
+        fullmove_number: NonZeroU32,
+    ) -> Setup {
+        debug_assert!(
+            match en_passant_square {
+                Some(square) => is_en_passant_rank(square),
+                None => true,
+            },
+            "an en passant square is on rank 3 or 6"
+        );
+        Setup {
+            board,
+            side_to_move,
+            castling_rights,
+            en_passant_square,
+            halfmove_clock,
+            fullmove_number,
         }
     }
 
@@ -97,7 +129,7 @@ impl Setup {
     /// [`FenSyntaxError::EnPassantSquare`] for a square on another rank; the setup is left as it was.
     pub const fn set_en_passant_square(&mut self, square: Option<Square>) -> Result<(), FenSyntaxError> {
         if let Some(square) = square
-            && !matches!(square.rank(), Rank::Third | Rank::Sixth)
+            && !is_en_passant_rank(square)
         {
             return Err(FenSyntaxError::EnPassantSquare);
         }

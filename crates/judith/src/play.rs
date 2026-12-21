@@ -4,7 +4,7 @@
 
 use core::fmt::{self, Display, Formatter};
 
-use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Square};
+use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Setup, Square};
 
 /// Why [`Position::play`] refused a move: it is not one of the position's legal moves.
 ///
@@ -112,6 +112,8 @@ impl Position {
             "{chess_move:?} is not legal in this position"
         );
         let mover = self.side_to_move();
+        // The move never moves the king of the side that plays next.
+        let next_king = self.board_reference().by_piece(Piece::new(!mover, Role::King)).first();
         let origin = chess_move.origin();
         let destination = chess_move.destination();
         let mut board = self.board();
@@ -136,22 +138,27 @@ impl Position {
         let role = chess_move.promotion().unwrap_or(chess_move.role());
         board.put_piece(destination, Piece::new(mover, role));
 
-        let mut setup = self.into_setup();
-        setup.set_board(board);
-        setup.set_side_to_move(!mover);
-        setup.set_castling_rights(rights_after(self.castling_rights(), origin, destination));
-        let set = setup.set_en_passant_square(passed_square(chess_move));
-        debug_assert!(set.is_ok(), "a passed square is on rank 3 or 6");
         let resets = chess_move.role() == Role::Pawn || chess_move.is_capture();
-        setup.set_halfmove_clock(if resets {
-            0
-        } else {
-            self.halfmove_clock().saturating_add(1)
-        });
-        if mover == Color::Black {
-            setup.set_fullmove_number(self.fullmove_number().saturating_add(1));
+        let setup = Setup::from_fields(
+            board,
+            !mover,
+            rights_after(self.castling_rights(), origin, destination),
+            passed_square(chess_move),
+            if resets {
+                0
+            } else {
+                self.halfmove_clock().saturating_add(1)
+            },
+            if mover == Color::Black {
+                self.fullmove_number().saturating_add(1)
+            } else {
+                self.fullmove_number()
+            },
+        );
+        match next_king {
+            Some(king) => Position::from_valid_setup_and_king(setup, king),
+            None => Position::from_valid_setup(setup),
         }
-        Position::from_valid_setup(setup)
     }
 }
 

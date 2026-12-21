@@ -119,13 +119,33 @@ impl Position {
     /// The position of `setup`, which has passed the checks of [`Position::from_setup`], with its checkers and pinned pieces found.
     #[must_use]
     pub(crate) fn from_valid_setup(setup: Setup) -> Position {
+        let king = setup
+            .board_reference()
+            .by_piece(Piece::new(setup.side_to_move(), Role::King))
+            .first();
+        if let Some(king) = king {
+            return Position::from_valid_setup_and_king(setup, king);
+        }
         debug_assert!(validate(&setup).is_ok(), "the setup passes every check");
-        let board = setup.board();
-        let mover = setup.side_to_move();
-        let king = board.by_piece(Piece::new(mover, Role::King)).first();
-        let (checkers, pinned) = king.map_or((Bitboard::EMPTY, Bitboard::EMPTY), |king| {
-            checkers_and_pinned(&board, king, mover)
-        });
+        Position {
+            setup,
+            checkers: Bitboard::EMPTY,
+            pinned: Bitboard::EMPTY,
+        }
+    }
+
+    /// Builds the position of a setup that passes every check of [`Position::from_setup`], whose side to move has its king on `king`.
+    #[must_use]
+    pub(crate) fn from_valid_setup_and_king(setup: Setup, king: Square) -> Position {
+        debug_assert!(validate(&setup).is_ok(), "the setup passes every check");
+        debug_assert!(
+            setup
+                .board_reference()
+                .by_piece(Piece::new(setup.side_to_move(), Role::King))
+                .contains(king),
+            "the king of the side to move stands on {king}"
+        );
+        let (checkers, pinned) = checkers_and_pinned(setup.board_reference(), king, setup.side_to_move());
         Position {
             setup,
             checkers,
