@@ -336,13 +336,69 @@ pub(crate) fn attackers(board: &Board, square: Square, color: Color) -> Bitboard
     candidates & board.by_color(color)
 }
 
+/// For each pair of squares on one file, rank or diagonal, the squares strictly between them, and the whole line through them, edge to edge: `[from][to]`, empty for squares not aligned. Built from `RAYS`: the squares between are those of the ray from `from` towards `to` that come before `to`; the line is that ray, the opposite one, and `from`.
+static LINES: [[(Bitboard, Bitboard); 64]; 64] = {
+    let mut lines = [[(Bitboard::EMPTY, Bitboard::EMPTY); 64]; 64];
+    let mut from = 0;
+    while from < 64 {
+        let mut direction = 0;
+        while direction < 8 {
+            let ray = RAYS[direction][from];
+            let whole = ray.union(RAYS[(direction + 4) % 8][from]).with(Square::ALL[from]);
+            let mut to = 0;
+            while to < 64 {
+                let target = Square::ALL[to];
+                if ray.contains(target) {
+                    lines[from][to] = (ray.difference(RAYS[direction][to]).without(target), whole);
+                }
+                to += 1;
+            }
+            direction += 1;
+        }
+        from += 1;
+    }
+    lines
+};
+
+/// The squares strictly between `from` and `to` when they share a file, a rank or a diagonal; otherwise none.
+///
+/// A slider on `from` attacks `to` exactly when these squares are empty; a check by a slider is blocked by a piece moved onto one of them.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "move generation, the first caller, comes in a later step of #10"
+    )
+)]
+#[inline]
+#[must_use]
+pub(crate) fn between(from: Square, to: Square) -> Bitboard {
+    LINES[usize::from(from.index())][usize::from(to.index())].0
+}
+
+/// The whole file, rank or diagonal through `from` and `to`, edge to edge, both included, when they share one; otherwise none.
+///
+/// A piece pinned to its king keeps to the line through both.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "move generation, the first caller, comes in a later step of #10"
+    )
+)]
+#[inline]
+#[must_use]
+pub(crate) fn line(from: Square, to: Square) -> Bitboard {
+    LINES[usize::from(from.index())][usize::from(to.index())].1
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         BISHOP_DIRECTIONS, BISHOP_MAGIC_NUMBERS, BISHOP_TABLE, BISHOP_TABLE_SIZE, KING_OFFSETS, KNIGHT_OFFSETS,
-        PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, attackers, bishop_attacks,
-        fill_table, king_attacks, knight_attacks, leaper_table, pawn_attacks, queen_attacks, relevant_squares,
-        rook_attacks,
+        PAWN_OFFSETS, ROOK_DIRECTIONS, ROOK_MAGIC_NUMBERS, ROOK_TABLE, ROOK_TABLE_SIZE, attackers, between,
+        bishop_attacks, fill_table, king_attacks, knight_attacks, leaper_table, line, pawn_attacks, queen_attacks,
+        relevant_squares, rook_attacks,
     };
     use crate::naive;
     use crate::random::Xorshift;
@@ -691,5 +747,57 @@ mod tests {
             attackers(&board, Square::F6, Color::Black),
             set(&[Square::E7, Square::G7, Square::G8])
         );
+    }
+
+    /// The squares two squares share a line through, found by stepping from one towards the other: the steps of one square in each of the eight directions.
+    fn walked_line(from: Square, to: Square) -> (Bitboard, Bitboard) {
+        let file_delta = i32::from(to.file().index()) - i32::from(from.file().index());
+        let rank_delta = i32::from(to.rank().index()) - i32::from(from.rank().index());
+        let aligned = file_delta == 0 || rank_delta == 0 || file_delta.abs() == rank_delta.abs();
+        if from == to || !aligned {
+            return (Bitboard::EMPTY, Bitboard::EMPTY);
+        }
+        let step = (
+            i8::try_from(file_delta.signum()).unwrap(),
+            i8::try_from(rank_delta.signum()).unwrap(),
+        );
+        let mut between = Bitboard::EMPTY;
+        let mut square = from.offset(step.0, step.1).unwrap();
+        while square != to {
+            between.insert(square);
+            square = square.offset(step.0, step.1).unwrap();
+        }
+        let mut whole = Bitboard::from(from);
+        for (file_step, rank_step) in [step, (-step.0, -step.1)] {
+            let mut square = from;
+            while let Some(next) = square.offset(file_step, rank_step) {
+                whole.insert(next);
+                square = next;
+            }
+        }
+        (between, whole)
+    }
+
+    #[test]
+    fn the_squares_between_and_the_line_equal_a_walk_for_every_pair() {
+        for from in Square::ALL {
+            for to in Square::ALL {
+                let (expected_between, expected_line) = walked_line(from, to);
+                assert_eq!(between(from, to), expected_between, "between {from} and {to}");
+                assert_eq!(line(from, to), expected_line, "line through {from} and {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_squares_between_and_the_line_written_by_hand() {
+        assert_eq!(between(Square::A1, Square::H8).count(), 6);
+        assert_eq!(between(Square::E1, Square::H1), set(&[Square::F1, Square::G1]));
+        assert_eq!(between(Square::E1, Square::F1), Bitboard::EMPTY);
+        assert_eq!(between(Square::A1, Square::B3), Bitboard::EMPTY);
+        assert_eq!(line(Square::B2, Square::D4), line(Square::H8, Square::A1));
+        assert_eq!(line(Square::E2, Square::E7), Bitboard::from_file(crate::File::E));
+        assert_eq!(line(Square::A1, Square::B3), Bitboard::EMPTY);
+        assert_eq!(line(Square::C3, Square::C3), Bitboard::EMPTY);
     }
 }
