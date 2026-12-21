@@ -25,6 +25,9 @@ unused-allowed-license = "allow"
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+# shakmaty is GPL-licensed: only the unpublished conformance crate may depend on
+# it, for differential tests (.claude/rules/clean-room.md).
+deny = [{ crate = "shakmaty", wrappers = ["judith-conformance"] }]
 
 [sources]
 unknown-registry = "deny"
