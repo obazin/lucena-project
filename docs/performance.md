@@ -10,27 +10,27 @@ The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, 
 
 ## Figures
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 87d3d8e, rustc 1.99.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3 and chess 3.2.0. Each perft counts the last level in bulk, with each library's public API (`crates/judith-conformance/benches/comparison.rs`).
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 5b6265e, rustc 1.99.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3 and chess 3.2.0. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked (`crates/judith-conformance/benches/comparison.rs`).
 
 | Work | judith | shakmaty | chess |
 |---|---|---|---|
-| Perft, starting position, depth 5 (4,865,609 leaves) | 20.39 ms | 12.26 ms | 13.75 ms |
-| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 14.04 ms | 11.09 ms | 8.56 ms |
-| Legal moves of the wiki's six positions | 586 ns | 514 ns | 487 ns |
+| Perft, starting position, depth 5 (4,865,609 leaves) | 11.16 ms | 12.26 ms | 13.76 ms |
+| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.94 ms | 11.07 ms | 8.65 ms |
+| Legal moves of the wiki's six positions, every move walked | 468 ns | 512 ns | 488 ns |
 
-judith's perft is slower than shakmaty's: 1.66 times on the starting position, 1.27 times on position 2. The speed gate of `.claude/rules/performance.md` is not met.
+judith takes 0.91 times shakmaty's time on the starting position's perft, 0.72 times on position 2's, and 0.91 times on the legal moves: the speed gate of `.claude/rules/performance.md` is met. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
 
 judith alone (`crates/judith/benches/moves.rs`), same machine and build:
 
-| Position | `legal_moves` | `play_unchecked` of every legal move |
+| Position | `legal_moves`, no move built | every legal move built and played with `play_unchecked` |
 |---|---|---|
-| Initial | 85.0 ns | 416 ns |
-| Position 2 (Kiwipete) | 124.4 ns | 1.028 µs |
-| Position 3 | 72.6 ns | 321 ns |
-| Position 4 | 77.5 ns | 126 ns |
-| Position 5 | 113.4 ns | 966 ns |
-| Position 6 | 103.9 ns | 1.061 µs |
+| Initial | 32.2 ns | 342 ns |
+| Position 2 (Kiwipete) | 54.6 ns | 849 ns |
+| Position 3 | 36.7 ns | 261 ns |
+| Position 4 | 37.2 ns | 121 ns |
+| Position 5 | 50.5 ns | 826 ns |
+| Position 6 | 39.3 ns | 874 ns |
 
-Perft alone: 21.24 ms for the starting position at depth 5, 14.40 ms for position 2 at depth 4.
+Perft alone: 11.74 ms for the starting position at depth 5, 8.16 ms for position 2 at depth 4.
 
-`just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 31.5 s of tests, 44 s with the build, on an AMD Ryzen 7 7840HS, commit abc0fd8, rustc 1.99.0.
+`just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 17.9 s of tests on an AMD Ryzen 7 7840HS, commit 5b6265e, rustc 1.99.0.
