@@ -1,6 +1,8 @@
-//! Notation across the crate: every legal move of the Chess Programming Wiki's six perft positions written, read back and converted to itself.
+//! Notation across the crate: every legal move of the Chess Programming Wiki's six perft positions, and of two with Black to move, written, read back and converted to itself.
 
-use judith::{Position, Uci};
+use std::collections::HashSet;
+
+use judith::{Position, San, Uci};
 
 /// The six positions of the Chess Programming Wiki's "Perft Results", which together hold every kind of move, then its position 4 mirrored and its position 2 with Black to move, for Black's castlings, promotions and en passant captures.
 const POSITIONS: [&str; 8] = [
@@ -23,6 +25,21 @@ fn every_legal_move_written_in_uci_converts_back_to_itself() {
             let text = Uci::from_move(chess_move).to_string();
             let read = Uci::parse(&text).unwrap();
             assert_eq!(read.to_move(&position), Ok(chess_move), "{text} at {fen}");
+        }
+    }
+}
+
+#[test]
+fn every_legal_move_written_in_san_reads_back_equal_and_apart_from_the_others() {
+    for fen in POSITIONS {
+        let position = Position::from_fen(fen).unwrap();
+        let moves = position.legal_moves();
+        let mut texts = HashSet::new();
+        for chess_move in &moves {
+            let san = San::from_move(&position, chess_move);
+            let text = san.to_string();
+            assert_eq!(San::parse(&text), Ok(san), "{text} at {fen}");
+            assert!(texts.insert(text.clone()), "{text} names two moves at {fen}");
         }
     }
 }

@@ -5,7 +5,7 @@
 use core::fmt::{self, Display, Formatter};
 use core::str::FromStr;
 
-use crate::{CastlingSide, Color, File, Piece, Rank, Role, Square};
+use crate::{Bitboard, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Square};
 
 /// The longest SAN, in bytes: "SAN moves can be as short as two characters (e.g., "d4"), or as long as seven characters (e.g., "Qa6xb7#", "fxg1=Q+")" (PGN standard, section 8.2.3.6).
 const LONGEST: usize = 7;
@@ -104,6 +104,62 @@ impl San {
         read(bytes, Reading::Lenient)
     }
 
+    /// The SAN of a legal move of `position`, in the PGN standard's export form (section 8.2.3): the origin written only as far as needed to tell the piece from the others of its role that may legally go to the same square (section 8.2.3.4), a pawn's capture with its file, and `+` or `#` when the move checks or mates (section 8.2.3.5).
+    ///
+    /// The other pieces of the role are found from the destination's lines and jumps under the position's check and pin masks, without generating the legal moves; the suffix, from the position after the move. Nothing is allocated.
+    ///
+    /// ```
+    /// use judith::{Position, San, Square};
+    ///
+    /// let position = Position::from_fen("4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1")?;
+    /// let moves = position.legal_moves();
+    /// let knight = moves.iter().find(|candidate| candidate.origin() == Square::B1 && candidate.destination() == Square::D2);
+    /// let knight = knight.expect("the knight of b1 goes to d2");
+    /// assert_eq!(San::from_move(&position, knight).to_string(), "Nbd2");
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    ///
+    /// # Preconditions
+    ///
+    /// `chess_move` is legal in `position`, as one of its [`Position::legal_moves`]; debug builds check it. Given another move, the SAN is written for it without regard to legality, and nothing panics.
+    #[must_use]
+    pub fn from_move(position: &Position, chess_move: Move) -> San {
+        debug_assert!(
+            position.is_legal(chess_move),
+            "{chess_move:?} is not legal in {}",
+            position.fen()
+        );
+        let movement = if let Some(side) = chess_move.castling_side() {
+            Movement::Castling(side)
+        } else {
+            let role = chess_move.role();
+            let origin = chess_move.origin();
+            let destination = chess_move.destination();
+            let (origin_file, origin_rank) = match role {
+                Role::Pawn => (chess_move.is_capture().then_some(origin.file()), None),
+                Role::King => (None, None),
+                _ => disambiguation(position.origins_to(role, destination).without(origin), origin),
+            };
+            Movement::Piece {
+                role,
+                origin_file,
+                origin_rank,
+                capture: chess_move.is_capture(),
+                destination,
+                promotion: chess_move.promotion(),
+            }
+        };
+        let after = position.play_unchecked(chess_move);
+        let suffix = if !after.is_check() {
+            None
+        } else if after.legal_moves().is_empty() {
+            Some(Suffix::Checkmate)
+        } else {
+            Some(Suffix::Check)
+        };
+        San { movement, suffix }
+    }
+
     /// The side castled towards, when the SAN is castling.
     #[must_use]
     pub const fn castling_side(self) -> Option<CastlingSide> {
@@ -179,6 +235,19 @@ impl San {
 enum Reading {
     Strict,
     Lenient,
+}
+
+/// What a piece's SAN writes of its `origin` when `others` hold the other pieces of its role that may go to the same square: nothing when there is none, else the file if none of them shares it, else the rank if none shares it, else both (PGN standard, section 8.2.3.4).
+fn disambiguation(others: Bitboard, origin: Square) -> (Option<File>, Option<Rank>) {
+    if others.is_empty() {
+        (None, None)
+    } else if (others & Bitboard::from_file(origin.file())).is_empty() {
+        (Some(origin.file()), None)
+    } else if (others & Bitboard::from_rank(origin.rank())).is_empty() {
+        (None, Some(origin.rank()))
+    } else {
+        (Some(origin.file()), Some(origin.rank()))
+    }
 }
 
 /// Reads a SAN from its bytes, from left to right.
@@ -503,7 +572,7 @@ impl core::error::Error for SanSyntaxError {}
 #[cfg(test)]
 mod tests {
     use super::{San, SanSyntaxError, Suffix};
-    use crate::{CastlingSide, File, Rank, Role, Square};
+    use crate::{CastlingSide, File, Position, Rank, Role, Square};
 
     type Parts = (
         Option<Role>,
@@ -880,5 +949,107 @@ mod tests {
             checked,
             64 * 3 * (5 * 6 * 2 + 1 + 2) - 8 * 3 * 2 + 16 * 3 * 4 * 3 - 4 * 3 * 4
         );
+    }
+
+    /// The SAN of the legal move from `origin` to `destination` of `fen`.
+    fn written(fen: &str, origin: Square, destination: Square, promotion: Option<Role>) -> String {
+        let position = Position::from_fen(fen).unwrap();
+        let chess_move = position
+            .legal_moves()
+            .iter()
+            .find(|candidate| {
+                (candidate.origin(), candidate.destination(), candidate.promotion()) == (origin, destination, promotion)
+            })
+            .unwrap_or_else(|| panic!("no move from {origin} to {destination} in {fen}"));
+        San::from_move(&position, chess_move).to_string()
+    }
+
+    /// Positions built for each rule of the standard's SAN, section 8.2.3, the expected text derived from its rules: the disambiguation of 8.2.3.4 among the legal moves only, the pawn captures and promotions of 8.2.3.3, castling, and the suffixes of 8.2.3.5.
+    #[test]
+    fn a_move_is_written_as_the_standard_says() {
+        let knights = "4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1";
+        let rooks = "4k3/8/8/R7/8/8/8/R3K3 w - - 0 1";
+        let queens = "4k3/8/8/8/8/Q7/8/Q1Q1K3 w - - 0 1";
+        let promoting = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+        let castling = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+        let cases = [
+            (knights, Square::B1, Square::D2, None, "Nbd2"),
+            (knights, Square::F1, Square::D2, None, "Nfd2"),
+            (knights, Square::B1, Square::C3, None, "Nc3"),
+            (rooks, Square::A1, Square::A3, None, "R1a3"),
+            (rooks, Square::A5, Square::A3, None, "R5a3"),
+            (rooks, Square::A1, Square::B1, None, "Rb1"),
+            (queens, Square::A1, Square::B2, None, "Qa1b2"),
+            (queens, Square::A3, Square::B2, None, "Q3b2"),
+            (queens, Square::C1, Square::B2, None, "Qcb2"),
+            (
+                "4k3/4r3/8/8/8/1N6/4N3/4K3 w - - 0 1",
+                Square::B3,
+                Square::D4,
+                None,
+                "Nd4",
+            ),
+            (
+                "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1",
+                Square::E4,
+                Square::D5,
+                None,
+                "exd5",
+            ),
+            (
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+                Square::E5,
+                Square::D6,
+                None,
+                "exd6",
+            ),
+            (promoting, Square::A7, Square::A8, Some(Role::Queen), "a8=Q+"),
+            (promoting, Square::A7, Square::A8, Some(Role::Rook), "a8=R+"),
+            (promoting, Square::A7, Square::A8, Some(Role::Bishop), "a8=B"),
+            (promoting, Square::A7, Square::A8, Some(Role::Knight), "a8=N"),
+            (castling, Square::E1, Square::G1, None, "O-O"),
+            (castling, Square::E1, Square::C1, None, "O-O-O"),
+            ("5k2/8/8/8/8/8/8/4K2R w K - 0 1", Square::E1, Square::G1, None, "O-O+"),
+            ("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", Square::A1, Square::A8, None, "Ra8+"),
+            (
+                "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+                Square::A1,
+                Square::A8,
+                None,
+                "Ra8#",
+            ),
+            (
+                "4rkr1/4p1p1/8/8/8/8/8/4K2R w K - 0 1",
+                Square::E1,
+                Square::G1,
+                None,
+                "O-O#",
+            ),
+            (
+                "k7/2P5/1K6/8/8/8/8/8 w - - 0 1",
+                Square::C7,
+                Square::C8,
+                Some(Role::Queen),
+                "c8=Q#",
+            ),
+            (
+                "6bk/7p/8/3pP3/8/8/8/B3K3 w - d6 0 2",
+                Square::E5,
+                Square::D6,
+                None,
+                "exd6#",
+            ),
+            ("r3k3/8/8/8/8/8/8/4K3 b q - 0 1", Square::E8, Square::C8, None, "O-O-O"),
+            (
+                "4k3/8/8/8/8/8/p7/4K3 b - - 0 1",
+                Square::A2,
+                Square::A1,
+                Some(Role::Knight),
+                "a1=N",
+            ),
+        ];
+        for (fen, origin, destination, promotion, expected) in cases {
+            assert_eq!(written(fen, origin, destination, promotion), expected, "{fen}");
+        }
     }
 }

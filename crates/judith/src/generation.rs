@@ -70,6 +70,32 @@ impl Position {
         generate_from(self, origin, &mut moves);
         moves
     }
+
+    /// The squares of the pieces of `role`, a knight, a bishop, a rook or a queen of the side to move, that may legally go to `destination`: the same origins [`Position::legal_moves`] gives that role's moves to that square, found from the destination without generating a move.
+    ///
+    /// The piece's own attacks are read from the destination, as attacks are symmetric, and kept under the masks of the whole generation: nothing under a double check or when the destination is neither a capture of the checker nor between it and the king; a pinned piece only when the destination lies on the line of its pin. Empty for a pawn or a king.
+    pub(crate) fn origins_to(&self, role: Role, destination: Square) -> Bitboard {
+        let Some(masks) = Masks::of(self) else {
+            return Bitboard::EMPTY;
+        };
+        if masks.checkers.count() > 1 || !masks.targets.contains(destination) {
+            return Bitboard::EMPTY;
+        }
+        let reaching = match role {
+            Role::Knight => knight_attacks(destination),
+            Role::Bishop => bishop_attacks(destination, masks.occupied),
+            Role::Rook => rook_attacks(destination, masks.occupied),
+            Role::Queen => queen_attacks(destination, masks.occupied),
+            Role::Pawn | Role::King => return Bitboard::EMPTY,
+        } & self.board_reference().by_piece(Piece::new(self.side_to_move(), role));
+        let mut origins = reaching - masks.pinned;
+        for pinned in reaching & masks.pinned {
+            if line(masks.king, pinned).contains(destination) {
+                origins.insert(pinned);
+            }
+        }
+        origins
+    }
 }
 
 /// Adds the legal moves of `position` to `moves`.
@@ -359,7 +385,8 @@ fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard
 mod tests {
     use crate::random::{Xorshift, random_setup};
     use crate::{
-        CastlingRights, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Setup, Square, naive,
+        Bitboard, CastlingRights, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Setup,
+        Square, naive,
     };
 
     fn position(fen: &str) -> Position {
@@ -1042,5 +1069,59 @@ mod tests {
             }
         }
         assert!(legal > 1_000 && legal < 6_000, "{legal} legal en passant squares");
+    }
+
+    /// The origins of each role's legal moves to each square, against the legal moves, which perft proves.
+    #[test]
+    fn origins_to_agree_with_the_legal_moves() {
+        let mut positions = legality_positions();
+        positions.extend(random_positions(0x0816_2028, 2_000, true, true));
+        for position in positions {
+            let moves = position.legal_moves();
+            for role in [Role::Knight, Role::Bishop, Role::Rook, Role::Queen] {
+                for destination in Square::ALL {
+                    let expected: Bitboard = moves
+                        .iter()
+                        .filter(|found| found.role() == role && found.destination() == destination)
+                        .map(Move::origin)
+                        .collect();
+                    assert_eq!(
+                        position.origins_to(role, destination),
+                        expected,
+                        "{role:?} to {destination} at {}",
+                        position.fen()
+                    );
+                }
+            }
+        }
+    }
+
+    /// A pinned piece, a single check and a double check (FIDE Laws, Articles 3.9 and 3.10), built by hand.
+    #[test]
+    fn origins_to_keep_pins_and_checks() {
+        let pinned = position("4k3/4r3/8/8/8/1N6/4N3/4K3 w - - 0 1");
+        assert_eq!(pinned.origins_to(Role::Knight, Square::D4), Bitboard::from(Square::B3));
+        let checked = position("4k3/8/8/8/8/1N6/8/r3K3 w - - 0 1");
+        assert_eq!(
+            checked.origins_to(Role::Knight, Square::C1),
+            Bitboard::from(Square::B3),
+            "a block"
+        );
+        assert_eq!(
+            checked.origins_to(Role::Knight, Square::A1),
+            Bitboard::from(Square::B3),
+            "a capture of the checker"
+        );
+        assert_eq!(
+            checked.origins_to(Role::Knight, Square::D2),
+            Bitboard::EMPTY,
+            "no answer to the check"
+        );
+        let double = position("4k3/8/8/8/8/1N3n2/8/r3K3 w - - 0 1");
+        assert_eq!(double.origins_to(Role::Knight, Square::A1), Bitboard::EMPTY);
+        assert_eq!(
+            position("4k3/8/8/8/8/8/8/4K3 w - - 0 1").origins_to(Role::King, Square::E2),
+            Bitboard::EMPTY
+        );
     }
 }
