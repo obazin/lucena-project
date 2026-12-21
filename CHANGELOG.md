@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `San::parse_lenient` and `San::parse_bytes_lenient`, which also read castling with zeros, a promotion without `=` or in lowercase, and a pawn's capture without `x`, written back in the standard's form.
 - `San`, `Suffix` and `SanSyntaxError`: `San::parse`, `San::parse_bytes` and `FromStr` read a SAN to the letter of the PGN standard, section 8.2.3, held without a position with its role, the origin written, the capture, the destination, the promotion or the castling side, and its `+` or `#`; `Display` writes it back in the standard's form.
 - `Uci::to_move` and `IllegalUciError`: a UCI move converted to the legal move of a position with its origin, destination and promotion, generating only the moves of the piece on its origin.
 - `Uci` and `UciSyntaxError`: `Uci::parse`, `Uci::parse_bytes` and `FromStr` read a move as the UCI protocol writes it, its squares then a lowercase promotion letter, castling as the king's two-square move, the null move `0000` refused; `Display` writes it back, and `Uci::from_move` writes a `Move`.

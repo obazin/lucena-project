@@ -72,7 +72,36 @@ impl San {
     ///
     /// A [`SanSyntaxError`], as for [`San::parse`].
     pub fn parse_bytes(bytes: &[u8]) -> Result<San, SanSyntaxError> {
-        read(bytes)
+        read(bytes, Reading::Strict)
+    }
+
+    /// Reads a SAN as [`San::parse`] does, and also the departures from the standard common in real games: castling with zeros (`0-0`, `0-0-0`); a promotion without `=` or with a lowercase letter (`e8Q`, `e8=q`, `e8q`), a `b` right after the destination being a bishop, never a file; and a pawn's capture without `x` (`ed5`). What it reads is written in the standard's form: `0-0` as `O-O`, `e8q` as `e8=Q`, `ed5` as `exd5`.
+    ///
+    /// Annotations such as `!` or `?`, and `e.p.`, are refused here as by [`San::parse`]: splitting them off is the work of a PGN reader.
+    ///
+    /// ```
+    /// use judith::San;
+    ///
+    /// assert_eq!(San::parse_lenient("0-0")?.to_string(), "O-O");
+    /// assert_eq!(San::parse_lenient("bxc8b")?.to_string(), "bxc8=B");
+    /// assert!(San::parse("bxc8b").is_err());
+    /// # Ok::<(), judith::SanSyntaxError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// A [`SanSyntaxError`] naming the first fault met, as for [`San::parse`].
+    pub fn parse_lenient(text: &str) -> Result<San, SanSyntaxError> {
+        San::parse_bytes_lenient(text.as_bytes())
+    }
+
+    /// Reads a SAN from bytes, as [`San::parse_lenient`] reads text.
+    ///
+    /// # Errors
+    ///
+    /// A [`SanSyntaxError`], as for [`San::parse_lenient`].
+    pub fn parse_bytes_lenient(bytes: &[u8]) -> Result<San, SanSyntaxError> {
+        read(bytes, Reading::Lenient)
     }
 
     /// The side castled towards, when the SAN is castling.
@@ -145,8 +174,15 @@ impl San {
     }
 }
 
+/// How closely a SAN follows the standard to be read: to the letter, or with the departures [`San::parse_lenient`] lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Strict,
+    Lenient,
+}
+
 /// Reads a SAN from its bytes, from left to right.
-fn read(bytes: &[u8]) -> Result<San, SanSyntaxError> {
+fn read(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
     let Some(&first) = bytes.first() else {
         return Err(SanSyntaxError::Empty);
     };
@@ -157,10 +193,11 @@ fn read(bytes: &[u8]) -> Result<San, SanSyntaxError> {
         return Err(SanSyntaxError::NullMove);
     }
     let (movement, rest) = match first {
-        b'O' => read_castling(bytes)?,
+        b'O' => read_castling(bytes, b'O')?,
+        b'0' if reading == Reading::Lenient => read_castling(bytes, b'0')?,
         b'K' | b'Q' | b'R' | b'B' | b'N' => read_piece_move(piece_role(first), bytes.get(1..).unwrap_or_default())?,
         b'A'..=b'Z' => return Err(SanSyntaxError::Role),
-        b'a'..=b'h' => read_pawn_move(bytes)?,
+        b'a'..=b'h' => read_pawn_move(bytes, reading)?,
         b'x' => return Err(SanSyntaxError::CaptureMarker),
         _ => return Err(SanSyntaxError::Destination),
     };
@@ -184,14 +221,16 @@ const fn piece_role(letter: u8) -> Role {
     }
 }
 
-/// Reads `O-O` or `O-O-O` at the start of `bytes`, and what follows it.
-fn read_castling(bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
-    let (side, rest) = match bytes {
-        [b'O', b'-', b'O', b'-', b'O', rest @ ..] => (CastlingSide::Queen, rest),
-        [b'O', b'-', b'O', rest @ ..] => (CastlingSide::King, rest),
+/// Reads `O-O` or `O-O-O` at the start of `bytes`, written with `letter` (`O`, or `0` read leniently), and what follows it.
+fn read_castling(bytes: &[u8], letter: u8) -> Result<(Movement, &[u8]), SanSyntaxError> {
+    let (side, rest) = match *bytes {
+        [first, b'-', second, b'-', third, ref rest @ ..] if [first, second, third] == [letter; 3] => {
+            (CastlingSide::Queen, rest)
+        }
+        [first, b'-', second, ref rest @ ..] if [first, second] == [letter; 2] => (CastlingSide::King, rest),
         _ => return Err(SanSyntaxError::Castling),
     };
-    if let Some(b'-' | b'O') = rest.first() {
+    if let Some(b'-' | b'O' | b'0') = rest.first() {
         return Err(SanSyntaxError::Castling);
     }
     Ok((Movement::Castling(side), rest))
@@ -290,17 +329,22 @@ fn read_piece_move(role: Role, bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyn
     Ok((movement, body.rest))
 }
 
-/// Reads a pawn's move: an advance, or a capture written with the origin's file, then its promotion.
-fn read_pawn_move(bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
+/// Reads a pawn's move: an advance, or a capture written with the origin's file, then its promotion; read leniently, a capture without `x` and a promotion without `=` or in lowercase.
+fn read_pawn_move(bytes: &[u8], reading: Reading) -> Result<(Movement, &[u8]), SanSyntaxError> {
     let body = split_body(bytes)?;
     let origin_file = match (body.origin, body.capture) {
         ([], false) => None,
         ([file], true) => File::from_letter(*file as char),
+        ([file], false) if reading == Reading::Lenient => File::from_letter(*file as char),
         ([], true) | ([_], false) => return Err(SanSyntaxError::CaptureMarker),
         _ => return Err(SanSyntaxError::Disambiguation),
     };
     let (promotion, rest) = match body.rest {
-        [b'=', letter, rest @ ..] => (Some(promotion_role(*letter)?), rest),
+        [b'=', letter, rest @ ..] => (Some(promotion_role(*letter, reading)?), rest),
+        [
+            letter @ (b'Q' | b'R' | b'B' | b'N' | b'q' | b'r' | b'b' | b'n'),
+            rest @ ..,
+        ] if reading == Reading::Lenient => (Some(promotion_role(*letter, reading)?), rest),
         [
             b'=' | b'Q' | b'R' | b'B' | b'N' | b'K' | b'P' | b'q' | b'r' | b'b' | b'n' | b'k' | b'p',
             ..,
@@ -316,15 +360,20 @@ fn read_pawn_move(bytes: &[u8]) -> Result<(Movement, &[u8]), SanSyntaxError> {
         role: Role::Pawn,
         origin_file,
         origin_rank: None,
-        capture: body.capture,
+        // A pawn written with its origin's file captures, with or without the x.
+        capture: origin_file.is_some(),
         destination: body.destination,
         promotion,
     };
     Ok((movement, rest))
 }
 
-/// The role a promotion letter names: `Q`, `R`, `B` or `N`.
-const fn promotion_role(letter: u8) -> Result<Role, SanSyntaxError> {
+/// The role a promotion letter names: `Q`, `R`, `B` or `N`, and read leniently their lowercase letters too.
+const fn promotion_role(letter: u8, reading: Reading) -> Result<Role, SanSyntaxError> {
+    let letter = match reading {
+        Reading::Lenient => letter.to_ascii_uppercase(),
+        Reading::Strict => letter,
+    };
     match letter {
         b'Q' => Ok(Role::Queen),
         b'R' => Ok(Role::Rook),
@@ -650,6 +699,70 @@ mod tests {
     fn from_str_reads_as_parse_does() {
         for text in ["e4", "O-O", "Nbd7+", "", "Pe4", "e8=Q#"] {
             assert_eq!(text.parse::<San>(), San::parse(text), "{text}");
+        }
+    }
+
+    /// Each departure of the lenient reader, and the standard's form it is written in.
+    #[test]
+    fn the_lenient_reader_reads_the_listed_departures() {
+        for (text, written) in [
+            ("0-0", "O-O"),
+            ("0-0-0+", "O-O-O+"),
+            ("0-0#", "O-O#"),
+            ("e8Q", "e8=Q"),
+            ("e8=q", "e8=Q"),
+            ("e8q", "e8=Q"),
+            ("e8n+", "e8=N+"),
+            ("bxc8b", "bxc8=B"),
+            ("bxc8B#", "bxc8=B#"),
+            ("a1r", "a1=R"),
+            ("ed5", "exd5"),
+        ] {
+            let san = San::parse_lenient(text).unwrap();
+            assert_eq!(san.to_string(), written, "{text}");
+            assert_eq!(San::parse_bytes_lenient(text.as_bytes()), Ok(san), "{text}");
+            assert!(San::parse(text).is_err(), "{text} is not the standard's form");
+            assert_eq!(San::parse(written), Ok(san), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_lenient_reader_reads_the_standard_forms_too() {
+        for text in [
+            "e4", "exd5", "Nbd7", "R1a3", "Qh4xe1", "e8=Q", "fxg1=Q+", "O-O", "O-O-O#", "Qa6xb7#",
+        ] {
+            assert_eq!(San::parse_lenient(text), San::parse(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_lenient_reader_refuses_what_is_not_listed() {
+        for (text, fault) in [
+            ("", SanSyntaxError::Empty),
+            ("Qa6xb7#+", SanSyntaxError::Length),
+            ("--", SanSyntaxError::NullMove),
+            ("Pe4", SanSyntaxError::Role),
+            ("e4xd5", SanSyntaxError::Disambiguation),
+            ("xd5", SanSyntaxError::CaptureMarker),
+            ("Nf", SanSyntaxError::Destination),
+            ("e8=K", SanSyntaxError::Promotion),
+            ("e8k", SanSyntaxError::Promotion),
+            ("e8p", SanSyntaxError::Promotion),
+            ("e7Q", SanSyntaxError::Promotion),
+            ("Nf3=Q", SanSyntaxError::Promotion),
+            ("0-0-", SanSyntaxError::Castling),
+            ("0-O", SanSyntaxError::Castling),
+            ("O-0", SanSyntaxError::Castling),
+            ("e4!", SanSyntaxError::Suffix),
+            ("d6e.p.", SanSyntaxError::Suffix),
+            ("e4++", SanSyntaxError::Suffix),
+        ] {
+            assert_eq!(San::parse_lenient(text), Err(fault), "{text:?}");
+        }
+        for length in 0..=8 {
+            for byte in 0..=u8::MAX {
+                let _ = San::parse_bytes_lenient(&vec![byte; length]);
+            }
         }
     }
 }
