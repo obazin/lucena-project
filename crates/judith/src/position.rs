@@ -113,14 +113,21 @@ impl Position {
     /// The [`PositionError`] of the first failed check.
     pub fn from_setup(setup: Setup) -> Result<Position, PositionError> {
         validate(&setup)?;
+        Ok(Position::from_valid_setup(setup))
+    }
+
+    /// The position of `setup`, which has passed the checks of [`Position::from_setup`], with its checkers and pinned pieces found.
+    #[must_use]
+    pub(crate) fn from_valid_setup(setup: Setup) -> Position {
+        debug_assert!(validate(&setup).is_ok(), "the setup passes every check");
         let board = setup.board();
         let mover = setup.side_to_move();
         let king = board.by_piece(Piece::new(mover, Role::King)).first();
-        Ok(Position {
+        Position {
             setup,
             checkers: king.map_or(Bitboard::EMPTY, |king| attackers(&board, king, !mover)),
             pinned: king.map_or(Bitboard::EMPTY, |king| pinned_to(&board, king, mover)),
-        })
+        }
     }
 
     /// Builds a position from `setup` as [`Position::from_setup`] does, after dropping what the board contradicts: each castling right whose king or rook is not on its starting square, and an en passant square that does not follow a two-square advance of the side not to move.

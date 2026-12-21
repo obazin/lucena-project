@@ -15,6 +15,7 @@ mod moves;
 #[cfg(test)]
 mod naive;
 mod piece;
+mod play;
 mod position;
 #[cfg(test)]
 mod random;
@@ -31,6 +32,7 @@ pub use fen::{FenError, FenSyntaxError};
 pub use material::Material;
 pub use moves::{Move, MoveList};
 pub use piece::Piece;
+pub use play::IllegalMoveError;
 pub use position::{Position, PositionError};
 pub use role::Role;
 pub use setup::Setup;
