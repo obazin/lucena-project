@@ -32,6 +32,7 @@ pub use epd::{Epd, EpdSyntaxError, Operation};
 pub use fen::{FenError, FenSyntaxError};
 pub use material::Material;
 pub use moves::{Move, MoveList};
+pub use outcome::Outcome;
 pub use piece::Piece;
 pub use play::IllegalMoveError;
 pub use position::{Position, PositionError};
