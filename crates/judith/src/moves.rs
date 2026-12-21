@@ -3,6 +3,7 @@
 //! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is a question for that position.
 
 use core::fmt::{self, Debug, Formatter};
+use core::ops::Deref;
 
 use crate::{CastlingSide, File, Role, Square};
 
@@ -191,9 +192,78 @@ impl Debug for Move {
     }
 }
 
+/// The most moves a list holds: an upper bound of the legal moves of every position [`Position::from_setup`](crate::Position::from_setup) accepts (`docs/decisions/0005-the-move-list-holds-321-moves.md`).
+const CAPACITY: usize = 321;
+
+/// The legal moves of a position, held on the stack.
+///
+/// It holds at most 321 moves, more than any position judith accepts can have, so it never allocates and never overflows. It reads as a slice of moves (`Deref<Target = [Move]>`): its length, its moves by index, an iterator, `contains`. The order of the moves is unspecified.
+#[derive(Clone)]
+pub struct MoveList {
+    moves: [Move; CAPACITY],
+    length: usize,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "move generation, the first caller, comes in a later step of #10"
+    )
+)]
+impl MoveList {
+    /// The empty list.
+    #[must_use]
+    pub(crate) const fn new() -> MoveList {
+        MoveList {
+            moves: [Move::normal(Square::A1, Square::A1, Role::Pawn, None, None); CAPACITY],
+            length: 0,
+        }
+    }
+
+    /// Adds `chess_move` at the end.
+    ///
+    /// # Preconditions
+    ///
+    /// The list is not full: generation never adds more moves than [`CAPACITY`], the bound decision 0005 proves.
+    pub(crate) fn push(&mut self, chess_move: Move) {
+        debug_assert!(
+            self.length < CAPACITY,
+            "a position has more than {CAPACITY} legal moves"
+        );
+        if let Some(slot) = self.moves.get_mut(self.length) {
+            *slot = chess_move;
+            self.length += 1;
+        }
+    }
+}
+
+impl Deref for MoveList {
+    type Target = [Move];
+
+    fn deref(&self) -> &[Move] {
+        self.moves.get(..self.length).unwrap_or_default()
+    }
+}
+
+impl<'list> IntoIterator for &'list MoveList {
+    type Item = &'list Move;
+    type IntoIter = core::slice::Iter<'list, Move>;
+
+    fn into_iter(self) -> core::slice::Iter<'list, Move> {
+        self.iter()
+    }
+}
+
+impl Debug for MoveList {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.debug_list().entries(self.iter()).finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Move;
+    use super::{Move, MoveList};
     use crate::{CastlingSide, Role, Square};
 
     #[test]
@@ -291,5 +361,42 @@ mod tests {
             format!("{:?}", Move::en_passant(Square::E5, Square::D6)),
             "Move { origin: e5, destination: d6, role: Pawn, capture: Pawn, en_passant: true }"
         );
+    }
+
+    #[test]
+    fn a_list_reads_back_its_moves_in_order() {
+        let mut list = MoveList::new();
+        assert!(list.is_empty());
+        let first = Move::normal(Square::E2, Square::E4, Role::Pawn, None, None);
+        let second = Move::castling(Square::E1, Square::G1);
+        list.push(first);
+        list.push(second);
+        assert_eq!(list.len(), 2);
+        assert_eq!(&*list, &[first, second]);
+        assert!(list.contains(&second));
+        assert_eq!((&list).into_iter().copied().collect::<Vec<_>>(), [first, second]);
+        assert_eq!(format!("{list:?}"), format!("[{first:?}, {second:?}]"));
+    }
+
+    #[test]
+    fn a_full_list_holds_321_moves() {
+        let mut list = MoveList::new();
+        for index in 0..321 {
+            let origin = Square::ALL[index % 64];
+            let destination = Square::ALL[index / 64];
+            list.push(Move::normal(origin, destination, Role::Queen, None, None));
+        }
+        assert_eq!(list.len(), 321);
+        assert_eq!(list[320].origin(), Square::ALL[320 % 64]);
+        assert_eq!(list[320].destination(), Square::ALL[5]);
+    }
+
+    #[test]
+    #[should_panic(expected = "more than 321 legal moves")]
+    fn a_move_beyond_the_capacity_is_caught_in_debug_builds() {
+        let mut list = MoveList::new();
+        for _ in 0..=321 {
+            list.push(Move::castling(Square::E1, Square::G1));
+        }
     }
 }

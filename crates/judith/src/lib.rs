@@ -28,7 +28,7 @@ pub use color::Color;
 pub use epd::{Epd, EpdSyntaxError, Operation};
 pub use fen::{FenError, FenSyntaxError};
 pub use material::Material;
-pub use moves::Move;
+pub use moves::{Move, MoveList};
 pub use piece::Piece;
 pub use position::{Position, PositionError};
 pub use role::Role;
