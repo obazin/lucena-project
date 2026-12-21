@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `San::to_move`, `San::to_move_lenient` and `SanError`: a SAN converted to the one legal move it names, or `Illegal` when none matches and `Ambiguous` when several do; the strict conversion checks the `x`, the lenient one does not, and neither checks the suffix (decision 0008).
 - `San::from_move`: a legal move written as SAN in the PGN standard's export form, its origin written as far as needed to tell it from the other pieces of its role that may legally go to the same square, with `+` or `#` when it checks or mates.
 - `San::parse_lenient` and `San::parse_bytes_lenient`, which also read castling with zeros, a promotion without `=` or in lowercase, and a pawn's capture without `x`, written back in the standard's form.
 - `San`, `Suffix` and `SanSyntaxError`: `San::parse`, `San::parse_bytes` and `FromStr` read a SAN to the letter of the PGN standard, section 8.2.3, held without a position with its role, the origin written, the capture, the destination, the promotion or the castling side, and its `+` or `#`; `Display` writes it back in the standard's form.

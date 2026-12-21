@@ -39,7 +39,7 @@ pub use piece::Piece;
 pub use play::IllegalMoveError;
 pub use position::{Position, PositionError};
 pub use role::Role;
-pub use san::{San, SanSyntaxError, Suffix};
+pub use san::{San, SanError, SanSyntaxError, Suffix};
 pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
 pub use uci::{IllegalUciError, Uci, UciSyntaxError};

@@ -160,6 +160,105 @@ impl San {
         San { movement, suffix }
     }
 
+    /// The legal move of `position` this SAN names, its `x` agreeing with whether the move captures, en passant included; its suffix is not looked at (decision 0008).
+    ///
+    /// No list of the position's moves is built: a knight's, bishop's, rook's or queen's origins are found from the destination's lines and jumps under the position's check and pin masks, and only the move found is built; for a pawn, whose origin comes from the destination and the file written, for the king and for castling, only the moves of the one origin are generated. Nothing is allocated.
+    ///
+    /// ```
+    /// use judith::{Position, San, SanError, Square};
+    ///
+    /// let position = Position::from_fen("4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1")?;
+    /// let knight = San::parse("Nbd2")?.to_move(&position)?;
+    /// assert_eq!((knight.origin(), knight.destination()), (Square::B1, Square::D2));
+    /// assert_eq!(San::parse("Nd2")?.to_move(&position), Err(SanError::Ambiguous));
+    /// assert_eq!(San::parse("Nbxd2")?.to_move(&position), Err(SanError::Illegal));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`SanError::Illegal`] when no legal move matches: no such piece, a destination it cannot reach, castling not allowed, a promotion missing or not allowed, an origin written that is not the piece's, or an `x` that disagrees with the move; [`SanError::Ambiguous`] when several legal moves match, the origin written not telling them apart.
+    pub fn to_move(&self, position: &Position) -> Result<Move, SanError> {
+        self.find_move(position, CaptureMarker::Checked)
+    }
+
+    /// The legal move of `position` this SAN names, as [`San::to_move`] finds it but without looking at its `x`: `Nxf3` names a knight's move to an empty f3, `Nf3` its capture there (decision 0008). With [`San::parse_lenient`], it replays SAN as real games write it.
+    ///
+    /// # Errors
+    ///
+    /// A [`SanError`], as for [`San::to_move`], a wrong `x` aside.
+    pub fn to_move_lenient(&self, position: &Position) -> Result<Move, SanError> {
+        self.find_move(position, CaptureMarker::Ignored)
+    }
+
+    /// The legal move named, the capture marker checked or not.
+    fn find_move(self, position: &Position, marker: CaptureMarker) -> Result<Move, SanError> {
+        let board = position.board_reference();
+        let mover = position.side_to_move();
+        let king = board
+            .by_piece(Piece::new(mover, Role::King))
+            .first()
+            .ok_or(SanError::Illegal)?;
+        let (role, origin_file, origin_rank, capture, destination, promotion) = match self.movement {
+            Movement::Castling(side) => {
+                let destination = king
+                    .offset(if side == CastlingSide::King { 2 } else { -2 }, 0)
+                    .ok_or(SanError::Illegal)?;
+                return position
+                    .moves_from(king)
+                    .find(king, destination, None)
+                    .filter(|found| found.is_castling())
+                    .ok_or(SanError::Illegal);
+            }
+            Movement::Piece {
+                role,
+                origin_file,
+                origin_rank,
+                capture,
+                destination,
+                promotion,
+            } => (role, origin_file, origin_rank, capture, destination, promotion),
+        };
+        let mut origins = match role {
+            Role::Pawn => pawn_origin(position, origin_file, destination).map_or(Bitboard::EMPTY, Bitboard::from),
+            Role::King => Bitboard::from(king),
+            _ => position.origins_to(role, destination),
+        };
+        if let Some(file) = origin_file {
+            origins &= Bitboard::from_file(file);
+        }
+        if let Some(rank) = origin_rank {
+            origins &= Bitboard::from_rank(rank);
+        }
+        // Every piece going to the destination captures there or none does, so a wrong x matches none of them, however many there are.
+        if marker == CaptureMarker::Checked && role != Role::Pawn && board.role_at(destination).is_some() != capture {
+            return Err(SanError::Illegal);
+        }
+        let origin = origins.first().ok_or(SanError::Illegal)?;
+        if origins.count() > 1 {
+            return Err(SanError::Ambiguous);
+        }
+        let found = match role {
+            Role::Pawn | Role::King => position
+                .moves_from(origin)
+                .find(origin, destination, promotion)
+                .filter(|found| found.role() == role && !found.is_castling()),
+            // A piece's origins are those of its legal moves to the destination, so the move is built directly.
+            _ => Some(Move::normal(
+                origin,
+                destination,
+                role,
+                board.role_at(destination),
+                None,
+            )),
+        }
+        .ok_or(SanError::Illegal)?;
+        if marker == CaptureMarker::Checked && found.is_capture() != capture {
+            return Err(SanError::Illegal);
+        }
+        Ok(found)
+    }
+
     /// The side castled towards, when the SAN is castling.
     #[must_use]
     pub const fn castling_side(self) -> Option<CastlingSide> {
@@ -235,6 +334,30 @@ impl San {
 enum Reading {
     Strict,
     Lenient,
+}
+
+/// Whether converting a SAN checks its `x` against the move.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CaptureMarker {
+    Checked,
+    Ignored,
+}
+
+/// The square a pawn of the side to move writes from to `destination`: on `origin_file` one rank behind for a capture; for an advance one rank behind, or two when that square is empty and the destination is on the rank of the advance of two squares.
+fn pawn_origin(position: &Position, origin_file: Option<File>, destination: Square) -> Option<Square> {
+    let (backward, double_rank) = match position.side_to_move() {
+        Color::White => (-1, Rank::Fourth),
+        Color::Black => (1, Rank::Fifth),
+    };
+    if let Some(file) = origin_file {
+        return Square::new(file, destination.rank()).offset(0, backward);
+    }
+    let behind = destination.offset(0, backward)?;
+    if destination.rank() == double_rank && position.board_reference().piece_at(behind).is_none() {
+        behind.offset(0, backward)
+    } else {
+        Some(behind)
+    }
 }
 
 /// What a piece's SAN writes of its `origin` when `others` hold the other pieces of its role that may go to the same square: nothing when there is none, else the file if none of them shares it, else the rank if none shares it, else both (PGN standard, section 8.2.3.4).
@@ -569,10 +692,42 @@ impl Display for SanSyntaxError {
 
 impl core::error::Error for SanSyntaxError {}
 
+/// Why a SAN names no move of a position: no legal move matches, or several do.
+///
+/// ```
+/// use judith::{Position, San, SanError};
+///
+/// let start = Position::starting();
+/// assert_eq!(San::parse("e5")?.to_move(&start), Err(SanError::Illegal));
+/// assert_eq!(SanError::Illegal.to_string(), "no legal move of the position matches the SAN");
+/// # Ok::<(), judith::SanSyntaxError>(())
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SanError {
+    /// No legal move of the position matches the SAN.
+    Illegal,
+    /// Several legal moves match: the origin written does not tell them apart (PGN standard, section 8.2.3.4).
+    Ambiguous,
+}
+
+impl Display for SanError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            SanError::Illegal => "no legal move of the position matches the SAN",
+            SanError::Ambiguous => {
+                "several legal moves of the position match the SAN, its origin not telling them apart"
+            }
+        })
+    }
+}
+
+impl core::error::Error for SanError {}
+
 #[cfg(test)]
 mod tests {
-    use super::{San, SanSyntaxError, Suffix};
-    use crate::{CastlingSide, File, Position, Rank, Role, Square};
+    use super::{San, SanError, SanSyntaxError, Suffix};
+    use crate::{CastlingSide, File, Move, Position, Rank, Role, Square};
 
     type Parts = (
         Option<Role>,
@@ -1050,6 +1205,117 @@ mod tests {
         ];
         for (fen, origin, destination, promotion, expected) in cases {
             assert_eq!(written(fen, origin, destination, promotion), expected, "{fen}");
+        }
+    }
+
+    /// A conversion's origin, destination and promotion, or its error.
+    type Converted = Result<(Square, Square, Option<Role>), SanError>;
+
+    /// The squares and promotion of the move `text` names in `fen`, converted strictly then leniently.
+    fn converted(fen: &str, text: &str) -> [Converted; 2] {
+        let position = Position::from_fen(fen).unwrap();
+        let san = San::parse_lenient(text).unwrap();
+        let parts = |found: Move| (found.origin(), found.destination(), found.promotion());
+        [
+            san.to_move(&position).map(parts),
+            san.to_move_lenient(&position).map(parts),
+        ]
+    }
+
+    /// Positions built for each rule decision 0008 states, converted strictly and leniently.
+    #[test]
+    fn a_san_converts_to_the_one_legal_move_it_names() {
+        use SanError::{Ambiguous, Illegal};
+        let knights = "4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1";
+        let pinned = "4k3/4r3/8/8/8/1N6/4N3/4K3 w - - 0 1";
+        let queens = "4k3/8/8/8/8/Q7/8/Q1Q1K3 w - - 0 1";
+        let capture = "4k3/8/8/8/8/2p5/8/1N2K3 w - - 0 1";
+        let castling = "4kr2/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+        let rook = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
+        let promoting = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let black = "r3k3/8/8/8/8/8/p7/4K3 b q - 0 1";
+        let both = |result| [result, result];
+        let cases = [
+            (knights, "Nd2", both(Err(Ambiguous))),
+            (knights, "Nbd2", both(Ok((Square::B1, Square::D2, None)))),
+            (knights, "Nfd2", both(Ok((Square::F1, Square::D2, None)))),
+            (knights, "N1d2", both(Err(Ambiguous))),
+            (knights, "Nxd2", [Err(Illegal), Err(Ambiguous)]),
+            (knights, "Nb1d2", both(Ok((Square::B1, Square::D2, None)))),
+            (pinned, "Nd4", both(Ok((Square::B3, Square::D4, None)))),
+            (pinned, "Nbd4", both(Ok((Square::B3, Square::D4, None)))),
+            (pinned, "Ned4", both(Err(Illegal))),
+            (queens, "Qa1b2", both(Ok((Square::A1, Square::B2, None)))),
+            (queens, "Q3b2", both(Ok((Square::A3, Square::B2, None)))),
+            (queens, "Qcb2", both(Ok((Square::C1, Square::B2, None)))),
+            (queens, "Qb2", both(Err(Ambiguous))),
+            (queens, "Qab2", both(Err(Ambiguous))),
+            (queens, "Q1b2", both(Err(Ambiguous))),
+            (capture, "Nxc3", both(Ok((Square::B1, Square::C3, None)))),
+            (capture, "Nc3", [Err(Illegal), Ok((Square::B1, Square::C3, None))]),
+            (capture, "Nxd2", [Err(Illegal), Ok((Square::B1, Square::D2, None))]),
+            (capture, "Nxc3#", both(Ok((Square::B1, Square::C3, None)))),
+            (castling, "O-O", both(Err(Illegal))),
+            (castling, "O-O-O", both(Ok((Square::E1, Square::C1, None)))),
+            (rook, "Kg1", both(Err(Illegal))),
+            (rook, "Kf1", both(Ok((Square::E1, Square::F1, None)))),
+            (rook, "Kd1e2", both(Err(Illegal))),
+            (rook, "O-O+", both(Ok((Square::E1, Square::G1, None)))),
+            (promoting, "a8", both(Err(Illegal))),
+            (promoting, "a8=Q", both(Ok((Square::A7, Square::A8, Some(Role::Queen))))),
+            (
+                promoting,
+                "a8=N+",
+                both(Ok((Square::A7, Square::A8, Some(Role::Knight)))),
+            ),
+            (
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+                "exd6",
+                both(Ok((Square::E5, Square::D6, None))),
+            ),
+            (
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+                "ed6",
+                [Ok((Square::E5, Square::D6, None)), Ok((Square::E5, Square::D6, None))],
+            ),
+            (
+                "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1",
+                "exd5",
+                both(Ok((Square::E4, Square::D5, None))),
+            ),
+            (
+                "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1",
+                "e5",
+                both(Ok((Square::E4, Square::E5, None))),
+            ),
+            (start, "e4", both(Ok((Square::E2, Square::E4, None)))),
+            (start, "e3", both(Ok((Square::E2, Square::E3, None)))),
+            (start, "e5", both(Err(Illegal))),
+            (start, "Nf3", both(Ok((Square::G1, Square::F3, None)))),
+            (start, "Nd2", both(Err(Illegal))),
+            (start, "Bb5", both(Err(Illegal))),
+            (start, "O-O", both(Err(Illegal))),
+            (start, "dxe3", both(Err(Illegal))),
+            ("4k3/8/8/8/8/4p3/4P3/4K3 w - - 0 1", "e4", both(Err(Illegal))),
+            (black, "a1=N", both(Ok((Square::A2, Square::A1, Some(Role::Knight))))),
+            (black, "O-O-O", both(Ok((Square::E8, Square::C8, None)))),
+            (black, "Kd7", both(Ok((Square::E8, Square::D7, None)))),
+            (black, "e5", both(Err(Illegal))),
+            (
+                "4k3/4p3/8/8/8/8/8/4K3 b - - 0 1",
+                "e5",
+                both(Ok((Square::E7, Square::E5, None))),
+            ),
+            (
+                "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
+                "Rxa8",
+                [Err(Illegal), Ok((Square::A1, Square::A8, None))],
+            ),
+            ("4k3/8/8/8/8/8/1P6/4K3 w - - 0 1", "Ra3", both(Err(Illegal))),
+        ];
+        for (fen, text, expected) in cases {
+            assert_eq!(converted(fen, text), expected, "{text} in {fen}");
         }
     }
 }

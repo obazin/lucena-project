@@ -43,3 +43,16 @@ fn every_legal_move_written_in_san_reads_back_equal_and_apart_from_the_others() 
         }
     }
 }
+
+#[test]
+fn every_legal_move_written_in_san_converts_back_to_itself() {
+    for fen in POSITIONS {
+        let position = Position::from_fen(fen).unwrap();
+        let moves = position.legal_moves();
+        for chess_move in &moves {
+            let san = San::from_move(&position, chess_move);
+            assert_eq!(san.to_move(&position), Ok(chess_move), "{san} at {fen}");
+            assert_eq!(san.to_move_lenient(&position), Ok(chess_move), "{san} at {fen}");
+        }
+    }
+}
