@@ -33,7 +33,7 @@ The ideas come from jordanbray/chess (MIT, `NOTICE.md`), which is faster than sh
 judith is right when independent references agree with it:
 
 1. Perft node counts of published test positions: the Chess Programming Wiki's to depth 6 and Martin Sedlak's suite of move generation pitfalls, read from EPD fixtures in `crates/judith-conformance/tests/fixtures/`, every count in release mode (`just perft`) and those up to 2,000,000 nodes in debug mode.
-2. Differential tests against shakmaty (`crates/judith-conformance/tests/shakmaty.rs`): 10,000 random games in release mode, each move played by both libraries, with the same FEN after every move (shakmaty's written with every en passant square kept, as the PGN standard has it, `docs/decisions/0002-fen-and-epd-follow-the-pgn-standard.md`) and the same legal moves, checking pieces, checkmate, stalemate, insufficient material and legal en passant square at every position.
+2. Differential tests against shakmaty (`crates/judith-conformance/tests/shakmaty.rs`): 10,000 random games in release mode, each move played by both libraries, with the same FEN after every move (shakmaty's written with every en passant square kept, as the PGN standard has it, `docs/decisions/0002-fen-and-epd-follow-the-pgn-standard.md`), each library reading the other's to the same position, and the same legal moves, checking pieces, checkmate, stalemate, insufficient material and legal en passant square at every position; for every legal move, the same SAN with its suffix and the same UCI, each read back by judith to the same move.
 3. For the Zobrist hash, the published PolyGlot hashes of reference positions.
 
 ## Performance

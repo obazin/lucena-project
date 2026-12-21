@@ -1,6 +1,6 @@
-//! Legal moves and outcomes compared with shakmaty's, at every position of random games (`docs/design.md`, Conformance).
+//! Legal moves, outcomes and notation compared with shakmaty's, at every position of random games (`docs/design.md`, Conformance).
 //!
-//! The games start from the starting position and from every position of the perft fixtures, read by both libraries from the same FEN; each move is picked among judith's legal moves from a fixed seed and played by both, and a game runs until it is over or 300 plies. At every position both libraries must agree on the FEN, every en passant square written (decision 0002), on the legal moves, check and the checking pieces, checkmate, stalemate, insufficient material and the legal en passant square. Release builds (`just perft`) play 10,000 games, debug builds 20.
+//! The games start from the starting position and from every position of the perft fixtures, read by both libraries from the same FEN; each move is picked among judith's legal moves from a fixed seed and played by both, and a game runs until it is over or 300 plies. At every position both libraries must agree on the FEN, every en passant square written (decision 0002) and each library reading the other's, on the legal moves, check and the checking pieces, checkmate, stalemate, insufficient material and the legal en passant square; and for every legal move on its SAN with its suffix and its UCI, each written by one library and read back to the same move by judith. Release builds (`just perft`) play 10,000 games, debug builds 20.
 //!
 //! shakmaty is GPL-licensed: only its published API is used, and only here (`.claude/rules/clean-room.md`).
 
@@ -10,8 +10,9 @@
     reason = "the helpers of these tests fail them by panicking, as the tests themselves do"
 )]
 
-use judith::{Epd, Move, Position, Role};
+use judith::{Epd, Position, Role, San, Suffix, Uci};
 use shakmaty::fen::Fen;
+use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _};
 
@@ -48,17 +49,61 @@ fn starts() -> Vec<Position> {
     positions
 }
 
-/// A move in UCI notation, castling as the king's move of two squares.
-fn uci(chess_move: Move) -> String {
-    let promotion = match chess_move.promotion() {
-        Some(Role::Queen) => "q",
-        Some(Role::Rook) => "r",
-        Some(Role::Bishop) => "b",
-        Some(Role::Knight) => "n",
-        Some(role @ (Role::Pawn | Role::King)) => panic!("a promotion to {role:?}"),
-        None => "",
-    };
-    format!("{}{}{promotion}", chess_move.origin(), chess_move.destination())
+/// judith's SAN, UCI and FEN against shakmaty's at one position, each written by one library and read by the other: the SAN with its suffix and the UCI of every legal move, and the FEN of the position.
+fn compare_notation(position: &Position, reference: &Chess, coverage: &mut Coverage, context: &str) {
+    let fen = position.fen().to_string();
+    let reference_fen = shakmaty_fen(reference);
+    let read = Position::from_fen(&reference_fen)
+        .unwrap_or_else(|error| panic!("judith cannot read shakmaty's {reference_fen}: {error}{context}"));
+    assert_eq!(
+        read, *position,
+        "judith's reading of shakmaty's {reference_fen}{context}"
+    );
+    assert_eq!(read.fen().to_string(), reference_fen, "{context}");
+    assert_eq!(
+        shakmaty_fen(&shakmaty_position(&fen)),
+        fen,
+        "shakmaty's reading of judith's FEN{context}"
+    );
+    let moves = position.legal_moves();
+    for chess_move in &moves {
+        let uci = Uci::from_move(chess_move).to_string();
+        let reference_move = UciMove::from_ascii(uci.as_bytes())
+            .unwrap()
+            .to_move(reference)
+            .unwrap_or_else(|error| panic!("shakmaty refuses {uci} at {fen}: {error}{context}"));
+        let reference_uci = reference_move.to_uci(CastlingMode::Standard).to_string();
+        assert_eq!(uci, reference_uci, "the UCI, judith then shakmaty, at {fen}{context}");
+        assert_eq!(
+            Uci::parse(&reference_uci).unwrap().to_move(position),
+            Ok(chess_move),
+            "judith's reading of shakmaty's {reference_uci} at {fen}{context}"
+        );
+        let san = San::from_move(position, chess_move);
+        let reference_san = SanPlus::from_move(reference.clone(), reference_move).to_string();
+        assert_eq!(
+            san.to_string(),
+            reference_san,
+            "the SAN of {uci}, judith then shakmaty, at {fen}{context}"
+        );
+        let read_san = San::parse(&reference_san)
+            .unwrap_or_else(|error| panic!("judith cannot read shakmaty's {reference_san}: {error}{context}"));
+        assert_eq!(
+            read_san.to_move(position),
+            Ok(chess_move),
+            "judith's reading of shakmaty's {reference_san} at {fen}{context}"
+        );
+        if san.role() != Some(Role::Pawn) {
+            match (san.origin_file(), san.origin_rank()) {
+                (Some(_), None) => coverage.file_disambiguations += 1,
+                (None, Some(_)) => coverage.rank_disambiguations += 1,
+                (Some(_), Some(_)) => coverage.square_disambiguations += 1,
+                (None, None) => {}
+            }
+        }
+        coverage.mate_suffixes += usize::from(san.suffix() == Some(Suffix::Checkmate));
+        coverage.en_passant_sans += usize::from(chess_move.is_en_passant());
+    }
 }
 
 /// What judith and shakmaty must agree on, in a form both can give.
@@ -78,7 +123,11 @@ struct Answers {
 }
 
 fn judith_answers(position: &Position) -> Answers {
-    let mut moves: Vec<String> = position.legal_moves().iter().map(uci).collect();
+    let mut moves: Vec<String> = position
+        .legal_moves()
+        .iter()
+        .map(|chess_move| Uci::from_move(chess_move).to_string())
+        .collect();
     moves.sort();
     Answers {
         moves,
@@ -132,6 +181,11 @@ struct Coverage {
     checkmates: usize,
     stalemates: usize,
     insufficient_material: usize,
+    file_disambiguations: usize,
+    rank_disambiguations: usize,
+    square_disambiguations: usize,
+    mate_suffixes: usize,
+    en_passant_sans: usize,
 }
 
 #[test]
@@ -162,6 +216,12 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
                 start.fen(),
                 played.join(" ")
             );
+            compare_notation(
+                &position,
+                &reference,
+                &mut coverage,
+                &format!("\nreached from {} by {}", start.fen(), played.join(" ")),
+            );
             coverage.positions += 1;
             coverage.checkmates += usize::from(judith.checkmate);
             coverage.stalemates += usize::from(judith.stalemate);
@@ -174,7 +234,7 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
             coverage.castlings += usize::from(chosen.is_castling());
             coverage.en_passant_captures += usize::from(chosen.is_en_passant());
             coverage.promotions += usize::from(chosen.is_promotion());
-            let notation = uci(chosen);
+            let notation = Uci::from_move(chosen).to_string();
             let reference_move = UciMove::from_ascii(notation.as_bytes())
                 .unwrap()
                 .to_move(&reference)
@@ -191,7 +251,12 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
                 && coverage.promotions >= 5_000
                 && coverage.checkmates >= 250
                 && coverage.stalemates >= 250
-                && coverage.insufficient_material >= 3_000,
+                && coverage.insufficient_material >= 3_000
+                && coverage.file_disambiguations >= 1
+                && coverage.rank_disambiguations >= 1
+                && coverage.square_disambiguations >= 1
+                && coverage.mate_suffixes >= 1
+                && coverage.en_passant_sans >= 1,
             "{coverage:?}"
         );
     }
