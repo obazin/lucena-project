@@ -23,6 +23,7 @@ mod random;
 mod role;
 mod setup;
 mod square;
+mod uci;
 
 pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
@@ -39,3 +40,4 @@ pub use position::{Position, PositionError};
 pub use role::Role;
 pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
+pub use uci::{Uci, UciSyntaxError};
