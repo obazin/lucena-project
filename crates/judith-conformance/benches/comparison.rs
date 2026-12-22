@@ -1,4 +1,4 @@
-//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI.
+//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; and, on judith and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty is GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -17,7 +17,8 @@ use judith::{Position, San, Uci};
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Position as _};
+use shakmaty::zobrist::Zobrist64;
+use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _};
 
 /// The Chess Programming Wiki's six perft positions.
 const POSITIONS: [&str; 6] = [
@@ -372,6 +373,110 @@ fn uci_to_move(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// shakmaty's hash of a position on the PolyGlot table, the en passant file counted when the capture is legal, as judith's.
+fn shakmaty_zobrist(position: &Chess) -> u64 {
+    position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0
+}
+
+/// The hash of each of the six positions, each library's way: judith reads the hash its position keeps, shakmaty computes it from the board. Checked equal before timing.
+fn zobrist(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("zobrist/six-positions");
+    let judith: Vec<Position> = POSITIONS.iter().map(|fen| judith_position(fen)).collect();
+    let shakmaty: Vec<Chess> = POSITIONS.iter().map(|fen| shakmaty_position(fen)).collect();
+    for (position, reference) in judith.iter().zip(&shakmaty) {
+        assert_eq!(
+            position.zobrist().value(),
+            shakmaty_zobrist(reference),
+            "{}",
+            position.fen()
+        );
+    }
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for position in black_box(&judith) {
+                black_box(position.zobrist());
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for position in black_box(&shakmaty) {
+                black_box(position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal));
+            }
+        });
+    });
+    group.finish();
+}
+
+/// shakmaty's hash after a move, its way: the hash updated from the move, or, for a move whose update it leaves to the caller (a double pawn push), the new position's hash from scratch.
+fn shakmaty_zobrist_after(position: &Chess, hash: Zobrist64, chess_move: shakmaty::Move, next: &Chess) -> Zobrist64 {
+    position
+        .update_zobrist_hash(hash, chess_move, EnPassantMode::Legal)
+        .unwrap_or_else(|| next.zobrist_hash(EnPassantMode::Legal))
+}
+
+/// Every legal move of the six positions played and the new position's hash taken, each library's way: judith plays with `play_unchecked` and reads the hash the new position keeps; shakmaty plays the move on a copy and updates the hash from the move with `update_zobrist_hash`, hashing the new position from scratch when the update gives none. Checked equal before timing.
+fn play_and_zobrist(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("play_and_zobrist/six-positions");
+    let judith: Vec<(Position, Vec<judith::Move>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let position = judith_position(fen);
+            let moves = position.legal_moves().iter().collect();
+            (position, moves)
+        })
+        .collect();
+    let shakmaty: Vec<(Chess, Zobrist64, Vec<shakmaty::Move>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let position = shakmaty_position(fen);
+            let hash = position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal);
+            let moves = position.legal_moves().into_iter().collect();
+            (position, hash, moves)
+        })
+        .collect();
+    for ((position, moves), (reference, hash, _)) in judith.iter().zip(&shakmaty) {
+        for chess_move in moves {
+            let uci = Uci::from_move(*chess_move).to_string();
+            let reference_move = UciMove::from_ascii(uci.as_bytes())
+                .ok()
+                .and_then(|read| read.to_move(reference).ok())
+                .unwrap_or_else(|| panic!("shakmaty refuses {uci}"));
+            let mut next = reference.clone();
+            next.play_unchecked(reference_move);
+            assert_eq!(
+                position.play_unchecked(*chess_move).zobrist().value(),
+                shakmaty_zobrist_after(reference, *hash, reference_move, &next).0,
+                "{uci} at {}",
+                position.fen()
+            );
+        }
+    }
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&judith) {
+                for chess_move in moves {
+                    let next = position.play_unchecked(*chess_move);
+                    black_box((next, next.zobrist()));
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, hash, moves) in black_box(&shakmaty) {
+                for chess_move in moves {
+                    let mut next = position.clone();
+                    next.play_unchecked(*chess_move);
+                    let updated = shakmaty_zobrist_after(position, *hash, *chess_move, &next);
+                    black_box((next, updated));
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     perfts,
@@ -379,6 +484,8 @@ criterion_group!(
     play_checked,
     san_from_move,
     san_to_move,
-    uci_to_move
+    uci_to_move,
+    zobrist,
+    play_and_zobrist
 );
 criterion_main!(benches);
