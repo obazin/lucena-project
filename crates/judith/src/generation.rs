@@ -96,6 +96,40 @@ impl Position {
         }
         origins
     }
+
+    /// The legal move of the pawn of the side to move on `origin` to `destination`, promoting to `promotion`, en passant aside: the same move [`Position::legal_moves`] gives, found without generating a move. `None` when there is none: no pawn of the side to move on `origin`, a destination it cannot reach or that leaves its king in check, a promotion missing on the last rank or given elsewhere, and any en passant capture, which [`Position::moves_from`] judges.
+    pub(crate) fn pawn_move_to(&self, origin: Square, destination: Square, promotion: Option<Role>) -> Option<Move> {
+        let board = self.board_reference();
+        let mover = self.side_to_move();
+        if board.piece_at(origin) != Some(Piece::new(mover, Role::Pawn)) {
+            return None;
+        }
+        let masks = Masks::of(self)?;
+        // Under a double check only the king moves.
+        if masks.checkers.count() > 1
+            || !(one_pawn_reach(board, mover, origin) & masks.allowed(origin)).contains(destination)
+        {
+            return None;
+        }
+        let last_rank = if mover == Color::White {
+            Rank::Eighth
+        } else {
+            Rank::First
+        };
+        let promotes = destination.rank() == last_rank;
+        match promotion {
+            None if !promotes => {}
+            Some(Role::Queen | Role::Rook | Role::Bishop | Role::Knight) if promotes => {}
+            _ => return None,
+        }
+        Some(Move::normal(
+            origin,
+            destination,
+            Role::Pawn,
+            board.role_at(destination),
+            promotion,
+        ))
+    }
 }
 
 /// Adds the legal moves of `position` to `moves`.
@@ -355,10 +389,25 @@ fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinn
 
 /// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's in a full generation, along its pin line, and any pawn's when one move is judged.
 fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard, list: &mut MoveList) {
-    let (forward, starting_rank, last_but_one) = if mover == Color::White {
-        (1, Rank::Second, Rank::Seventh)
+    let last_but_one = if mover == Color::White {
+        Rank::Seventh
     } else {
-        (-1, Rank::Seventh, Rank::Second)
+        Rank::Second
+    };
+    let reach = one_pawn_reach(board, mover, origin) & allowed;
+    if origin.rank() == last_but_one {
+        list.push_promotions(origin, reach);
+    } else {
+        list.push_moves(origin, Role::Pawn, reach);
+    }
+}
+
+/// The squares the pawn of `mover` on `origin` reaches, its king's safety and en passant aside: the enemy pieces it attacks, the square ahead when empty, and from its starting rank the square two ahead when both are empty.
+fn one_pawn_reach(board: &Board, mover: Color, origin: Square) -> Bitboard {
+    let (forward, starting_rank) = if mover == Color::White {
+        (1, Rank::Second)
+    } else {
+        (-1, Rank::Seventh)
     };
     let occupied = board.occupied();
     let mut reach = pawn_attacks(mover, origin) & board.by_color(!mover);
@@ -373,12 +422,7 @@ fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard
             reach.insert(two);
         }
     }
-    reach &= allowed;
-    if origin.rank() == last_but_one {
-        list.push_promotions(origin, reach);
-    } else {
-        list.push_moves(origin, Role::Pawn, reach);
-    }
+    reach
 }
 
 #[cfg(test)]
@@ -1123,5 +1167,47 @@ mod tests {
             position("4k3/8/8/8/8/8/8/4K3 w - - 0 1").origins_to(Role::King, Square::E2),
             Bitboard::EMPTY
         );
+    }
+
+    /// Every pawn move judged alone, against the legal moves, which perft proves: from each square to each square, with no promotion and each of the four, on the legality positions, on random positions with castling rights and en passant squares, and on a double check a pawn could answer half of; en passant captures aside.
+    #[test]
+    fn pawn_moves_to_agree_with_the_legal_moves() {
+        let mut positions = legality_positions();
+        positions.extend(random_positions(0x5A17_9E3D, 1_000, true, true));
+        // A double check by a knight and a bishop, uncovered as the knight went from b4 to d3: the pawn on c2 reaches the knight and the square between the bishop and the king, and may do neither (FIDE Laws, Article 3.9).
+        positions.push(position("6k1/8/8/b7/8/3n4/2P5/4K3 w - - 0 1"));
+        let mut found = 0;
+        for position in positions {
+            let moves: Vec<Move> = position
+                .legal_moves()
+                .iter()
+                .filter(|candidate| candidate.role() == Role::Pawn && !candidate.is_en_passant())
+                .collect();
+            for origin in Square::ALL {
+                for destination in Square::ALL {
+                    for promotion in [
+                        None,
+                        Some(Role::Queen),
+                        Some(Role::Rook),
+                        Some(Role::Bishop),
+                        Some(Role::Knight),
+                    ] {
+                        let expected = moves.iter().copied().find(|candidate| {
+                            candidate.origin() == origin
+                                && candidate.destination() == destination
+                                && candidate.promotion() == promotion
+                        });
+                        found += usize::from(expected.is_some());
+                        assert_eq!(
+                            position.pawn_move_to(origin, destination, promotion),
+                            expected,
+                            "{origin}{destination} {promotion:?} at {}",
+                            position.fen()
+                        );
+                    }
+                }
+            }
+        }
+        assert!(found > 1_000, "{found} pawn moves");
     }
 }

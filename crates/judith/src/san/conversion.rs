@@ -102,7 +102,7 @@ fn candidate_origins(
     origins
 }
 
-/// The legal move from the one candidate `origin`: a pawn's or the king's among the moves of its square, castling aside; a piece's built directly, since its origins are those of its legal moves to the destination.
+/// The legal move from the one candidate `origin`: a pawn's judged alone, or among the moves of its square for an en passant capture; the king's among the moves of its square, castling aside; a piece's built directly, since its origins are those of its legal moves to the destination.
 fn found_move(
     position: &Position,
     role: Role,
@@ -111,6 +111,9 @@ fn found_move(
     promotion: Option<Role>,
 ) -> Option<Move> {
     match role {
+        Role::Pawn if position.en_passant_square() != Some(destination) => {
+            position.pawn_move_to(origin, destination, promotion)
+        }
         Role::Pawn | Role::King => position
             .moves_from(origin)
             .find(origin, destination, promotion)
