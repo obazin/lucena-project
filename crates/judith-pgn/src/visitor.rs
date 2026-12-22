@@ -1,5 +1,7 @@
 //! The visitor: what a program does with each part of a game, and how it steers the reading.
 
+use judith::San;
+
 use crate::{GameResult, Nag, PgnError};
 
 /// What the reader does after a visitor's method returns.
@@ -41,6 +43,12 @@ pub trait Visitor<'input> {
     /// A comment (PGN standard, section 5): the bytes between the braces of a brace comment, or after the semicolon of a line comment up to the end of its line, without the line feed and a carriage return before it.
     fn comment(&mut self, comment: &'input [u8]) -> Control {
         let _ = comment;
+        Control::Continue
+    }
+
+    /// A move (PGN standard, section 8.2.3), read as lenient SAN (`San::parse_bytes_lenient`, decision 0008): `san` the move, written in the standard's form by its `Display`, and `token` the bytes it was read from, past the move number before it (section 8.2.2). A word of the movetext that is no SAN goes to [`Visitor::error`] as [`PgnErrorKind::InvalidSan`](crate::PgnErrorKind::InvalidSan).
+    fn san(&mut self, san: San, token: &'input [u8]) -> Control {
+        let _ = (san, token);
         Control::Continue
     }
 

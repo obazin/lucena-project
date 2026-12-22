@@ -1,7 +1,9 @@
 //! The reader: the games of a byte slice, one after the other, each part handed to a visitor.
 
 use crate::tokens::{BYTE_ORDER_MARK, Cursor};
-use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor};
+use judith::San;
+
+use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor, movetext};
 
 /// Reads PGN from a byte slice, a game at a time (decision 0010).
 ///
@@ -166,14 +168,8 @@ impl<'input> Reader<'input> {
                         visitor.tag(name, value)
                     });
                 }
-                b'{' => {
-                    let comment = cursor.brace_comment();
-                    skipping = report(skipping, visitor, comment, Visitor::comment);
-                }
-                b';' => {
-                    let comment = cursor.line_comment();
-                    skipping = report(skipping, visitor, Ok(comment), Visitor::comment);
-                }
+                b'{' => skipping = report(skipping, visitor, cursor.brace_comment(), Visitor::comment),
+                b';' => skipping = report(skipping, visitor, Ok(cursor.line_comment()), Visitor::comment),
                 b'(' => {
                     cursor.advance();
                     if depth == 0 {
@@ -199,7 +195,9 @@ impl<'input> Reader<'input> {
                     skipping = report(skipping, visitor, nag, V::nag);
                 }
                 _ => {
-                    let Some(result) = GameResult::from_token(cursor.word()) else {
+                    let word = cursor.word();
+                    let Some(result) = GameResult::from_token(word) else {
+                        skipping = read_move(skipping, visitor, word, start);
                         continue;
                     };
                     if depth > 0 {
@@ -252,6 +250,24 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
     } else {
         InTags::Movetext
     }
+}
+
+/// Hands the move a movetext word at `start` holds, read as lenient SAN past its move number, to [`Visitor::san`], or the fault of a word that is no SAN to [`Visitor::error`], unless it is skipped: nothing is read while skipping.
+fn read_move<'input, V: Visitor<'input>>(
+    skipping: Skipping,
+    visitor: &mut V,
+    word: &'input [u8],
+    start: usize,
+) -> Skipping {
+    if skipping != Skipping::Nothing {
+        return skipping;
+    }
+    let Some((offset, token)) = movetext::move_of(word) else {
+        return skipping;
+    };
+    let san =
+        San::parse_bytes_lenient(token).map_err(|error| PgnError::new(start + offset, PgnErrorKind::InvalidSan(error)));
+    report(skipping, visitor, san, |visitor, san| visitor.san(san, token))
 }
 
 /// Hands a token read to the visitor through `method`, or its fault to [`Visitor::error`], unless it is skipped, and gives what is skipped next.

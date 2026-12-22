@@ -2,6 +2,7 @@
 
 use core::fmt::{self, Debug, Formatter};
 
+use judith::{San, SanSyntaxError};
 use judith_pgn::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Visitor};
 
 /// Bytes of the input, shown as escaped ASCII when a test fails.
@@ -21,6 +22,7 @@ enum Event {
     Tag(Text, Text),
     BeginMovetext,
     Comment(Text),
+    San(String, Text),
     Nag(u8),
     BeginVariation,
     EndVariation,
@@ -47,10 +49,16 @@ fn result(result: GameResult) -> Event {
     Event::Result(result)
 }
 
-/// A visitor recording every event, answering each with `control`.
+/// A move, as the standard writes it, and the bytes it was read from.
+fn san(written: &str, token: &str) -> Event {
+    Event::San(written.to_owned(), Text(token.as_bytes().to_vec()))
+}
+
+/// A visitor recording every event, the moves only when `moves` is set, answering each with `control`.
 struct Recorder {
     events: Vec<Event>,
     control: fn(&Event) -> Control,
+    moves: bool,
 }
 
 impl Recorder {
@@ -80,6 +88,14 @@ impl<'input> Visitor<'input> for Recorder {
         self.record(Event::Comment(Text(comment.to_vec())))
     }
 
+    fn san(&mut self, san: San, token: &'input [u8]) -> Control {
+        if self.moves {
+            self.record(Event::San(san.to_string(), Text(token.to_vec())))
+        } else {
+            Control::Continue
+        }
+    }
+
     fn nag(&mut self, nag: Nag) -> Control {
         self.record(Event::Nag(nag.value()))
     }
@@ -106,12 +122,13 @@ impl<'input> Visitor<'input> for Recorder {
     }
 }
 
-/// Every game of `input`, each visitor method answered by `control`.
-fn games_with(input: &[u8], control: fn(&Event) -> Control) -> Vec<Vec<Event>> {
+/// Every game of `input`, each visitor method answered by `control`, the moves recorded when `moves` is set.
+fn record(input: &[u8], control: fn(&Event) -> Control, moves: bool) -> Vec<Vec<Event>> {
     let mut reader = Reader::new(input);
     let mut recorder = Recorder {
         events: Vec::new(),
         control,
+        moves,
     };
     let mut games = Vec::new();
     while let Some(game) = reader.read_game(&mut recorder) {
@@ -120,8 +137,18 @@ fn games_with(input: &[u8], control: fn(&Event) -> Control) -> Vec<Vec<Event>> {
     games
 }
 
+/// Every game of `input`, each visitor method answered by `control`, the moves left out.
+fn games_with(input: &[u8], control: fn(&Event) -> Control) -> Vec<Vec<Event>> {
+    record(input, control, false)
+}
+
 fn games(input: &[u8]) -> Vec<Vec<Event>> {
     games_with(input, |_| Control::Continue)
+}
+
+/// Every game of `input`, its moves included.
+fn games_with_moves(input: &[u8]) -> Vec<Vec<Event>> {
+    record(input, |_| Control::Continue, true)
 }
 
 /// Section 8.1: the tag pairs of the standard's example game, an escaped quote and backslash left as written (section 7), an empty value, and spaces inside the brackets or none between the name and the value.
@@ -286,13 +313,14 @@ fn empty_input_holds_no_game() {
     assert_eq!(games(&[0xEF, 0xBB, 0xBF]), Vec::<Vec<Event>>::new());
 }
 
-/// Bytes that are not UTF-8 are handed out as they are.
+/// Bytes that are not UTF-8 are handed out as they are in a tag value; in the movetext, a word of them is no SAN, with no square where its destination goes.
 #[test]
 fn tag_values_are_bytes_never_checked_as_utf8() {
     let expected = vec![
         BeginTags,
         Event::Tag(Text(b"Event".to_vec()), Text(vec![0xFF, 0xFE])),
         BeginMovetext,
+        error(PgnErrorKind::InvalidSan(SanSyntaxError::Destination), 20),
         result(GameResult::Unknown),
         EndGame,
     ];
@@ -410,14 +438,20 @@ fn a_line_comment_leaves_out_its_line_end() {
     );
 }
 
-/// Escaped lines alone hold no game, even after a byte-order mark; a `%` elsewhere than the first column escapes nothing.
+/// Escaped lines alone hold no game, even after a byte-order mark; a `%` elsewhere than the first column escapes nothing: it is a word of the movetext, and no SAN.
 #[test]
 fn escaped_lines_alone_hold_no_game() {
     assert_eq!(games(b"% only\n% lines\n"), Vec::<Vec<Event>>::new());
     assert_eq!(games(b"\xEF\xBB\xBF% escaped\n"), Vec::<Vec<Event>>::new());
     assert_eq!(
-        games(b" % not escaped {seen}"),
-        vec![vec![BeginTags, BeginMovetext, comment("seen"), EndGame]]
+        games(b" % e4 {seen}"),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            error(PgnErrorKind::InvalidSan(SanSyntaxError::Destination), 1),
+            comment("seen"),
+            EndGame
+        ]]
     );
 }
 
@@ -934,6 +968,82 @@ fn a_nag_above_255_or_without_digits_is_an_error() {
             error(PgnErrorKind::InvalidNag, 5),
             error(PgnErrorKind::InvalidNag, 7),
             Event::Nag(7),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// Sections 8.2.2 and 8.2.3: move numbers, with periods or without, glued to their move or alone, are skipped; each move is read as SAN, leniently (decision 0008), and given in the standard's form with the bytes it was read from, in variations too; `0-0` is castling, `0-1` the result.
+#[test]
+fn moves_are_read_as_san_past_their_numbers() {
+    assert_eq!(
+        games_with_moves(include_bytes!("fixtures/moves.pgn")),
+        vec![vec![
+            BeginTags,
+            tag("Event", "Moves"),
+            BeginMovetext,
+            san("e4", "e4"),
+            san("e5", "e5"),
+            san("Nf3", "Nf3"),
+            san("Nc6", "Nc6"),
+            san("Bb5", "Bb5"),
+            san("O-O", "0-0"),
+            san("O-O-O", "O-O-O"),
+            san("O-O-O", "0-0-0"),
+            san("e8=Q", "e8Q"),
+            san("exd5", "ed5"),
+            san("Qxe1+", "Qxe1+"),
+            san("Rd8#", "Rd8#"),
+            BeginVariation,
+            san("d4", "d4"),
+            BeginVariation,
+            san("c3", "c3"),
+            EndVariation,
+            EndVariation,
+            result(GameResult::BlackWins),
+            EndGame,
+        ]]
+    );
+}
+
+/// A word that is no SAN, the null move `--` included, is an error at its first byte past the move number, and the moves after it are read.
+#[test]
+fn a_word_that_is_no_san_is_an_error() {
+    let invalid = |error, offset| Event::Error(PgnErrorKind::InvalidSan(error), offset);
+    assert_eq!(
+        games_with_moves(include_bytes!("fixtures/errors/invalid-san.pgn")),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            invalid(SanSyntaxError::NullMove, 3),
+            invalid(SanSyntaxError::Role, 6),
+            invalid(SanSyntaxError::Role, 11),
+            san("e4", "e4"),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A variation skipped is not read: a word inside it that is no SAN gives no error.
+#[test]
+fn no_move_is_read_in_a_skipped_variation() {
+    let skip_variations = |event: &Event| {
+        if *event == BeginVariation {
+            Control::Skip
+        } else {
+            Control::Continue
+        }
+    };
+    assert_eq!(
+        record(b"1. e4 (1. Zz9 --) e5 *", skip_variations, true),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            san("e4", "e4"),
+            BeginVariation,
+            san("e5", "e5"),
             result(GameResult::Unknown),
             EndGame,
         ]]

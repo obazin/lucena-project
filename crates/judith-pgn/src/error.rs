@@ -3,6 +3,8 @@
 use core::error::Error;
 use core::fmt::{self, Display, Formatter};
 
+use judith::SanSyntaxError;
+
 /// A fault in the input, found at a byte offset: reported to [`Visitor::error`](crate::Visitor::error), never by a panic.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct PgnError {
@@ -28,6 +30,8 @@ pub enum PgnErrorKind {
     ResultInVariation,
     /// A NAG above 255, or a `$` with no digit after it, found at its `$` (PGN standard, section 8.2.4).
     InvalidNag,
+    /// A word of the movetext that is neither a move number, a result nor a SAN read leniently (PGN standard, section 8.2.3; decision 0008), found at its first byte past the move number; the null move `--` is one. judith's error says why, and is the error's [`source`](Error::source).
+    InvalidSan(SanSyntaxError),
 }
 
 impl PgnError {
@@ -50,15 +54,18 @@ impl PgnError {
 
 impl Display for PgnErrorKind {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            PgnErrorKind::MalformedTag => "malformed tag",
-            PgnErrorKind::UnterminatedTagValue => "unterminated tag value",
-            PgnErrorKind::UnterminatedComment => "unterminated comment",
-            PgnErrorKind::UnmatchedClosingParenthesis => "closing parenthesis with no variation open",
-            PgnErrorKind::UnclosedVariation => "variation left open at the end of the game",
-            PgnErrorKind::ResultInVariation => "result inside a variation",
-            PgnErrorKind::InvalidNag => "NAG above 255 or without digits",
-        })
+        match self {
+            PgnErrorKind::MalformedTag => formatter.write_str("malformed tag"),
+            PgnErrorKind::UnterminatedTagValue => formatter.write_str("unterminated tag value"),
+            PgnErrorKind::UnterminatedComment => formatter.write_str("unterminated comment"),
+            PgnErrorKind::UnmatchedClosingParenthesis => {
+                formatter.write_str("closing parenthesis with no variation open")
+            }
+            PgnErrorKind::UnclosedVariation => formatter.write_str("variation left open at the end of the game"),
+            PgnErrorKind::ResultInVariation => formatter.write_str("result inside a variation"),
+            PgnErrorKind::InvalidNag => formatter.write_str("NAG above 255 or without digits"),
+            PgnErrorKind::InvalidSan(error) => write!(formatter, "invalid SAN ({error})"),
+        }
     }
 }
 
@@ -68,10 +75,22 @@ impl Display for PgnError {
     }
 }
 
-impl Error for PgnError {}
+impl Error for PgnError {
+    /// judith's error for a word that is no SAN.
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self.kind {
+            PgnErrorKind::InvalidSan(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
+    use core::error::Error;
+
+    use judith::SanSyntaxError;
+
     use super::{PgnError, PgnErrorKind};
 
     #[test]
@@ -83,5 +102,20 @@ mod tests {
             PgnError::new(7, PgnErrorKind::UnterminatedTagValue).to_string(),
             "unterminated tag value at byte 7"
         );
+    }
+
+    /// A word that is no SAN carries judith's error, which is its source and part of its text.
+    #[test]
+    fn an_invalid_san_has_judiths_error_as_its_source() {
+        let error = PgnError::new(3, PgnErrorKind::InvalidSan(SanSyntaxError::NullMove));
+        assert_eq!(
+            error.to_string(),
+            format!("invalid SAN ({}) at byte 3", SanSyntaxError::NullMove)
+        );
+        assert_eq!(
+            error.source().map(ToString::to_string),
+            Some(SanSyntaxError::NullMove.to_string())
+        );
+        assert!(PgnError::new(0, PgnErrorKind::InvalidNag).source().is_none());
     }
 }

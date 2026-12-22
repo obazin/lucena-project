@@ -34,6 +34,7 @@
 //! ```
 
 mod error;
+mod movetext;
 mod nag;
 mod reader;
 mod result;
