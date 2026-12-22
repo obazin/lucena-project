@@ -3,6 +3,7 @@
 //! A [`Setup`] holds any six fields; a [`Position`] holds only those the rules can play from, checked once when it is built, so that move generation can rely on them without checking again: one king a side, no pawn on a back rank, piece counts a game can reach, castling rights and an en passant square the board agrees with, the side not to move not in check, at most two checkers. Each refusal names the first check that failed, as a [`PositionError`].
 
 use core::fmt::{self, Display, Formatter};
+use core::hash::{Hash, Hasher};
 use core::num::NonZeroU32;
 
 use crate::attacks::{attackers, between, bishop_rays, knight_attacks, pawn_attacks, rook_rays};
@@ -31,7 +32,7 @@ const COLORS: [Color; 2] = [Color::White, Color::Black];
 /// assert_eq!(Position::from_setup(setup), Err(PositionError::MissingKing(Color::Black)));
 /// # Ok::<(), PositionError>(())
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Position {
     setup: Setup,
     // The pieces giving check to the side to move, and the pieces of the side to move pinned to its king; both follow from the setup, kept so that move generation reads them instead of finding them again.
@@ -39,6 +40,13 @@ pub struct Position {
     pinned: Bitboard,
     // The Zobrist hash of the board, the castling rights and the side to move, without the en passant file, which `zobrist` adds when the capture is legal; computed once when the position is built, then updated by `play_unchecked` from the move.
     zobrist: u64,
+}
+
+impl Hash for Position {
+    /// Feeds the setup alone, every field equality compares, leaving out the checkers, the pinned pieces and the kept Zobrist hash, which follow from it. The hasher's key then covers the whole board: positions built to share a Zobrist hash, whose keys are public, still hash apart. A program wanting a cheaper key uses [`Position::zobrist`].
+    fn hash<State: Hasher>(&self, state: &mut State) {
+        self.setup.hash(state);
+    }
 }
 
 /// Why a setup is not a position: the first check that failed, the checks run in the order of the variants.
@@ -435,6 +443,9 @@ fn en_passant_square_holds(setup: &Setup, square: Square) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::hash::{BuildHasher, RandomState};
+
     use super::{Position, PositionError};
     use crate::Bitboard;
     use crate::random::{Xorshift, random_setup};
@@ -1171,5 +1182,50 @@ mod tests {
             }
         }
         assert!(pins > 200, "{pins} pins met");
+    }
+
+    /// Rust's `Hash` of a position is its setup's: every field equality compares reaches the hasher, under its key.
+    #[test]
+    fn rusts_hash_of_a_position_is_its_setups() {
+        let hasher = RandomState::new();
+        for fen in REFERENCE_FENS {
+            let position = position(fen).unwrap();
+            assert_eq!(
+                hasher.hash_one(position),
+                hasher.hash_one(position.into_setup()),
+                "{fen}"
+            );
+        }
+    }
+
+    /// Positions that differ only in their clocks or in an en passant square no pawn can take on are not equal, though their Zobrist hashes are, and Rust's hasher tells them apart.
+    #[test]
+    fn positions_differing_only_in_their_clocks_or_en_passant_square_hash_apart() {
+        let hasher = RandomState::new();
+        let first = position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap();
+        for other in [
+            "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 2",
+            "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 1 1",
+        ] {
+            assert_ne!(
+                hasher.hash_one(first),
+                hasher.hash_one(position(other).unwrap()),
+                "{other}"
+            );
+        }
+        let without = position("4k3/8/8/3p4/8/8/8/4K3 w - - 0 1").unwrap();
+        let with = position("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1").unwrap();
+        assert_eq!(with.zobrist(), without.zobrist());
+        assert_ne!(hasher.hash_one(with), hasher.hash_one(without));
+    }
+
+    /// Positions differing only in their clocks are not equal: a set keeps them apart, and one copy of each.
+    #[test]
+    fn a_set_of_positions_keeps_those_differing_only_in_their_clocks_apart() {
+        let mut positions = HashSet::new();
+        assert!(positions.insert(position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap()));
+        assert!(positions.insert(position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 12 40").unwrap()));
+        assert!(!positions.insert(position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap()));
+        assert_eq!(positions.len(), 2);
     }
 }
