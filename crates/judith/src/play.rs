@@ -134,15 +134,8 @@ impl Position {
         board.take_piece(origin, piece);
         zobrist ^= piece_key(piece, origin);
         if let Some(side) = chess_move.castling_side() {
-            let (rook_origin, rook_destination) = match side {
-                CastlingSide::King => (File::H, File::F),
-                CastlingSide::Queen => (File::A, File::D),
-            };
+            let (rook_origin, rook_destination) = rook_squares(side, origin.rank());
             let rook = Piece::new(mover, Role::Rook);
-            let (rook_origin, rook_destination) = (
-                Square::new(rook_origin, origin.rank()),
-                Square::new(rook_destination, origin.rank()),
-            );
             board.take_piece(rook_origin, rook);
             board.put_piece(rook_destination, rook);
             zobrist ^= piece_key(rook, rook_origin) ^ piece_key(rook, rook_destination);
@@ -198,6 +191,15 @@ fn rights_after(rights: CastlingRights, origin: Square, destination: Square) -> 
     rights
         .intersection(RIGHTS_KEPT[origin.index() as usize])
         .intersection(RIGHTS_KEPT[destination.index() as usize])
+}
+
+/// The squares a rook leaves and reaches when its king castles to `side` on `rank`.
+const fn rook_squares(side: CastlingSide, rank: Rank) -> (Square, Square) {
+    let (origin, destination) = match side {
+        CastlingSide::King => (File::H, File::F),
+        CastlingSide::Queen => (File::A, File::D),
+    };
+    (Square::new(origin, rank), Square::new(destination, rank))
 }
 
 /// The square a pawn passed over, when `chess_move` advances it two squares.
