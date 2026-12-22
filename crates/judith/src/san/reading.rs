@@ -10,8 +10,46 @@ pub(super) enum Reading {
     Lenient,
 }
 
-/// Reads a SAN from its bytes, from left to right.
+/// Reads a SAN from its bytes: the shapes most moves are written in by [`read_common`], any other from left to right by [`read_any`].
 pub(super) fn read(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
+    match read_common(bytes) {
+        Some(san) => Ok(san),
+        None => read_any(bytes, reading),
+    }
+}
+
+/// Reads the shapes most moves of real games are written in, each with or without a `+` or `#` after it: a pawn's advance (`e4`), a pawn's capture onto a next file (`exd5`), a piece's move and capture with no disambiguation (`Nf3`, `Nxe5`). Strict and lenient reading agree on them, and [`read_any`] reads them to the same SAN; `None` for any other bytes, which `read_any` reads.
+fn read_common(bytes: &[u8]) -> Option<San> {
+    let (body, suffix) = match bytes {
+        [body @ .., b'+'] => (body, Some(Suffix::Check)),
+        [body @ .., b'#'] => (body, Some(Suffix::Checkmate)),
+        body => (body, None),
+    };
+    let (role, origin, capture, file, rank) = match *body {
+        [file, rank] => (Role::Pawn, None, false, file, rank),
+        [letter @ (b'K' | b'Q' | b'R' | b'B' | b'N'), file, rank] => (piece_role(letter), None, false, file, rank),
+        [letter @ (b'K' | b'Q' | b'R' | b'B' | b'N'), b'x', file, rank] => (piece_role(letter), None, true, file, rank),
+        [origin @ b'a'..=b'h', b'x', file, rank] => (Role::Pawn, Some(origin), true, file, rank),
+        _ => return None,
+    };
+    let destination = square_of(file, rank)?;
+    let origin_file = match origin {
+        Some(letter) => Some(capturing_file(letter, destination).ok()??),
+        None => None,
+    };
+    let movement = Movement::Piece {
+        role,
+        origin_file,
+        origin_rank: None,
+        capture,
+        destination,
+        promotion: None,
+    };
+    Some(San { movement, suffix })
+}
+
+/// Reads a SAN of any shape from its bytes, from left to right.
+fn read_any(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
     let Some(&first) = bytes.first() else {
         return Err(SanSyntaxError::Empty);
     };
@@ -215,5 +253,57 @@ const fn promotion_role(letter: u8, reading: Reading) -> Result<Role, SanSyntaxE
         b'B' => Ok(Role::Bishop),
         b'N' => Ok(Role::Knight),
         _ => Err(SanSyntaxError::Promotion),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reading, read_any, read_common};
+
+    /// The bytes a SAN is written with, and some it is not: files and ranks inside and outside the board, the piece letters, castling, promotion, the suffixes.
+    const ALPHABET: &[u8] = b"abdeghix12789KQRBNPO-=+#";
+
+    /// Every word of `length` bytes from [`ALPHABET`], given in turn to `check`.
+    fn each_word(length: usize, check: &mut impl FnMut(&[u8])) {
+        let mut indices = vec![0; length];
+        let mut word = vec![0; length];
+        loop {
+            for (byte, &index) in word.iter_mut().zip(&indices) {
+                *byte = ALPHABET[index];
+            }
+            check(&word);
+            let Some(position) = indices.iter().rposition(|&index| index + 1 < ALPHABET.len()) else {
+                return;
+            };
+            indices[position] += 1;
+            for index in &mut indices[position + 1..] {
+                *index = 0;
+            }
+        }
+    }
+
+    /// The common shapes are read by the short way, and to the SAN the reading of any shape gives them: for every word of up to five bytes of the alphabet, whatever `read_common` reads, `read_any` reads to the same SAN, strictly and leniently.
+    #[test]
+    fn the_common_shapes_read_as_any_shape_reads_them() {
+        let mut common = 0;
+        for length in 0..=5 {
+            each_word(length, &mut |word| {
+                if let Some(san) = read_common(word) {
+                    common += 1;
+                    for reading in [Reading::Strict, Reading::Lenient] {
+                        assert_eq!(read_any(word, reading), Ok(san), "{}", word.escape_ascii());
+                    }
+                }
+            });
+        }
+        for word in [&b"e4"[..], b"exd5", b"Nf3", b"Nxe5+", b"Kxh1#", b"a8", b"hxg1"] {
+            assert!(
+                read_common(word).is_some(),
+                "{} read the short way",
+                word.escape_ascii()
+            );
+        }
+        // The alphabet's 24 squares, files a, b, d, e, g and h by ranks 1, 2, 7 and 8, each with no suffix, `+` or `#`: pawn moves 24 × 3, pawn captures from the 6 next files of the alphabet 6 × 4 × 3, piece moves and captures 5 × 24 × 2 × 3.
+        assert_eq!(common, 72 + 72 + 720);
     }
 }
