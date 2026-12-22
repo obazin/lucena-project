@@ -77,14 +77,24 @@ pub struct Replay<'input, Handler> {
     fen: Option<&'input [u8]>,
     /// Whether a `Variant` tag names a game other than standard chess.
     variant_refused: bool,
-    /// Whether the position the main line starts from is set: once the movetext begins.
-    started: bool,
+    stage: Stage,
     position: Position,
     /// The number of main-line moves read, the one being converted included.
     ply: u32,
-    /// Whether a main-line move could not be played: the moves after it are not converted.
-    main_line_broken: bool,
     result: Option<GameResult>,
+}
+
+/// Where the replayer is in a game.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stage {
+    /// Among the tags: the position the main line starts from is not set yet.
+    Tags,
+    /// Among the tags, the handler having stopped the game: the tags after are read for the start position and handed to no one, and the movetext is not read.
+    StoppedAmongTags,
+    /// In the movetext, each main-line move converted and played.
+    MainLine,
+    /// In the movetext, a move of the main line lost or not played, or the game refused: no move is converted.
+    MainLineBroken,
 }
 
 impl<Handler> Replay<'_, Handler> {
@@ -95,10 +105,9 @@ impl<Handler> Replay<'_, Handler> {
             handler,
             fen: None,
             variant_refused: false,
-            started: false,
+            stage: Stage::Tags,
             position: Position::starting(),
             ply: 0,
-            main_line_broken: false,
             result: None,
         }
     }
@@ -114,6 +123,24 @@ impl<Handler> Replay<'_, Handler> {
     pub fn into_handler(self) -> Handler {
         self.handler
     }
+
+    /// The position the game's main line starts from, its tags read: its `FEN` tag's, else the starting position; a fault when its `Variant` tag names another game or judith refuses its `FEN` tag.
+    fn start(&self) -> Result<Position, ReplayError> {
+        if self.variant_refused {
+            return Err(ReplayError::Variant);
+        }
+        let Some(fen) = self.fen else {
+            return Ok(Position::starting());
+        };
+        let fen = core::str::from_utf8(fen).map_err(|_| ReplayError::FenNotUtf8)?;
+        Position::from_fen_lenient(fen).map_err(ReplayError::Fen)
+    }
+
+    /// What the reader is told after the handler stops the game among its tags, or skips its rest: to read on, the stop held until the movetext begins, so that the `FEN` and `Variant` tags after it still set the position `end_game` gets.
+    fn hold_stop(&mut self) -> Control {
+        self.stage = Stage::StoppedAmongTags;
+        Control::Continue
+    }
 }
 
 impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, Handler> {
@@ -122,10 +149,9 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
     fn begin_tags(&mut self) -> Control {
         self.fen = None;
         self.variant_refused = false;
-        self.started = false;
+        self.stage = Stage::Tags;
         self.position = Position::starting();
         self.ply = 0;
-        self.main_line_broken = false;
         self.result = None;
         Control::Continue
     }
@@ -136,19 +162,28 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
             b"Variant" => self.variant_refused |= !is_standard_chess(value),
             _ => {}
         }
-        self.handler.tag(name, value)
+        if self.stage == Stage::StoppedAmongTags {
+            return Control::Continue;
+        }
+        match self.handler.tag(name, value) {
+            Control::Continue | Control::Skip => Control::Continue,
+            Control::Stop => self.hold_stop(),
+        }
     }
 
     /// Sets the position the main line starts from, every tag read. A variant or a `FEN` tag it cannot play from is a fault: no move is played, and the result is read when the handler continues.
     fn begin_movetext(&mut self) -> Control {
-        self.started = true;
+        if self.stage == Stage::StoppedAmongTags {
+            return Control::Stop;
+        }
         match self.start() {
             Ok(position) => {
+                self.stage = Stage::MainLine;
                 self.position = position;
                 Control::Continue
             }
             Err(error) => {
-                self.main_line_broken = true;
+                self.stage = Stage::MainLineBroken;
                 match self.handler.error(error) {
                     Control::Continue => Control::Continue,
                     Control::Skip | Control::Stop => Control::Stop,
@@ -158,14 +193,14 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
     }
 
     fn san(&mut self, san: San, _token: &'input [u8]) -> Control {
-        if self.main_line_broken {
+        if self.stage != Stage::MainLine {
             return Control::Continue;
         }
         self.ply = self.ply.saturating_add(1);
         let chess_move = match san.to_move_lenient(&self.position) {
             Ok(chess_move) => chess_move,
             Err(error) => {
-                self.main_line_broken = true;
+                self.stage = Stage::MainLineBroken;
                 let ply = self.ply;
                 return match self.handler.error(ReplayError::Move { ply, error }) {
                     Control::Continue => Control::Continue,
@@ -190,34 +225,29 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
 
     /// Passes the reader's fault on. A word refused as SAN loses a move of the main line, since the reader reports nothing in the variations skipped: the moves after it, played for the wrong side, are not converted.
     fn error(&mut self, error: PgnError) -> Control {
-        if matches!(error.kind(), PgnErrorKind::InvalidSan(_)) {
-            self.main_line_broken = true;
+        match self.stage {
+            Stage::StoppedAmongTags => Control::Continue,
+            Stage::Tags => match self.handler.error(ReplayError::Pgn(error)) {
+                Control::Continue => Control::Continue,
+                Control::Skip | Control::Stop => self.hold_stop(),
+            },
+            Stage::MainLine | Stage::MainLineBroken => {
+                if matches!(error.kind(), PgnErrorKind::InvalidSan(_)) {
+                    self.stage = Stage::MainLineBroken;
+                }
+                self.handler.error(ReplayError::Pgn(error))
+            }
         }
-        self.handler.error(ReplayError::Pgn(error))
     }
 
     /// Hands the handler the position reached; a game ended before its movetext, the handler stopping it among its tags, ends on the position it would have started from.
     fn end_game(&mut self) -> Handler::Output {
-        if !self.started
+        if matches!(self.stage, Stage::Tags | Stage::StoppedAmongTags)
             && let Ok(position) = self.start()
         {
             self.position = position;
         }
         self.handler.end_game(&self.position, self.result)
-    }
-}
-
-impl<Handler> Replay<'_, Handler> {
-    /// The position the game's main line starts from, its tags read: its `FEN` tag's, else the starting position; a fault when its `Variant` tag names another game or judith refuses its `FEN` tag.
-    fn start(&self) -> Result<Position, ReplayError> {
-        if self.variant_refused {
-            return Err(ReplayError::Variant);
-        }
-        let Some(fen) = self.fen else {
-            return Ok(Position::starting());
-        };
-        let fen = core::str::from_utf8(fen).map_err(|_| ReplayError::FenNotUtf8)?;
-        Position::from_fen_lenient(fen).map_err(ReplayError::Fen)
     }
 }
 
@@ -237,7 +267,7 @@ pub enum ReplayError {
     Fen(FenError),
     /// A `FEN` tag whose bytes are not UTF-8, which no FEN is. No move is played.
     FenNotUtf8,
-    /// A `Variant` tag naming a game other than standard chess (decision 0001): anything but `Standard`, `Chess`, `Normal` or `From Position`, in any case, or an empty value; one such tag is enough, whatever the others say. No move is played.
+    /// A `Variant` tag naming a game other than standard chess (decision 0001): anything but an empty value or `Standard`, `Chess`, `Normal` or `From Position`, in any case; one such tag is enough, whatever the others say. No move is played.
     Variant,
     /// A move of the main line that converts to no legal move of its position, or to several ([`San::to_move_lenient`]): `ply` counts the main line's moves from 1 at the movetext's first, and judith's error, the error's [`source`](Error::source), says which. The rest of the main line is not played; the result is still read when the handler continues.
     Move {

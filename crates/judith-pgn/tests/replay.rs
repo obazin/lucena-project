@@ -388,6 +388,31 @@ fn a_game_with_no_movetext_ends_on_its_fen_tag() {
     assert_eq!(games[0].last(), Some(&end_game(kings, None)));
 }
 
+/// A handler stopping the game among its tags, or skipping it at a fault there, still gets the position its later tags give, the Seven Tag Roster first and the `FEN` tag last as the standard orders them (section 8.1.1), and no more tags or faults.
+#[test]
+fn a_game_stopped_among_its_tags_ends_on_its_fen_tag() {
+    let kings = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+    let stop_at_white = |event: &Event| match event {
+        Event::Tag(name, _) if name == "White" => Control::Stop,
+        _ => Control::Continue,
+    };
+    let input =
+        b"[Event \"x\"]\n[White \"y\"]\n[Black \"z\"]\n[Bad\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. Kd2 *\n";
+    let games = replay_with(input, stop_at_white);
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0], [tag("Event", "x"), tag("White", "y"), end_game(kings, None)]);
+    let skip_at_fault = |event: &Event| match event {
+        Event::PgnError(..) => Control::Skip,
+        _ => Control::Continue,
+    };
+    let games = replay_with(input, skip_at_fault);
+    assert_eq!(games[0].last(), Some(&end_game(kings, None)));
+    assert_eq!(
+        games[0].iter().filter(|event| matches!(event, Event::Tag(..))).count(),
+        3
+    );
+}
+
 /// The position after 1. e4 e5, traced by hand.
 const AFTER_E4_E5: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
 
