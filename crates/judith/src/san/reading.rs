@@ -27,9 +27,9 @@ fn read_common(bytes: &[u8]) -> Option<San> {
     };
     let (role, origin, capture, file, rank) = match *body {
         [file, rank] => (Role::Pawn, None, false, file, rank),
-        [letter @ (b'K' | b'Q' | b'R' | b'B' | b'N'), file, rank] => (piece_role(letter), None, false, file, rank),
-        [letter @ (b'K' | b'Q' | b'R' | b'B' | b'N'), b'x', file, rank] => (piece_role(letter), None, true, file, rank),
+        [letter, file, rank] => (PIECE_LETTERS[letter as usize]?, None, false, file, rank),
         [origin @ b'a'..=b'h', b'x', file, rank] => (Role::Pawn, Some(origin), true, file, rank),
+        [letter, b'x', file, rank] => (PIECE_LETTERS[letter as usize]?, None, true, file, rank),
         _ => return None,
     };
     let destination = square_of(file, rank)?;
@@ -76,6 +76,17 @@ fn read_any(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
     };
     Ok(San { movement, suffix })
 }
+
+/// The role each byte names as a piece letter, `K`, `Q`, `R`, `B` or `N`, `None` for any other: one load instead of a branch on the letter.
+const PIECE_LETTERS: [Option<Role>; 256] = {
+    let mut roles = [None; 256];
+    roles[b'K' as usize] = Some(Role::King);
+    roles[b'Q' as usize] = Some(Role::Queen);
+    roles[b'R' as usize] = Some(Role::Rook);
+    roles[b'B' as usize] = Some(Role::Bishop);
+    roles[b'N' as usize] = Some(Role::Knight);
+    roles
+};
 
 /// The role a piece letter names, the knight for any byte but `K`, `Q`, `R` and `B`.
 const fn piece_role(letter: u8) -> Role {
