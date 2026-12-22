@@ -7,7 +7,7 @@ use crate::{GameResult, PgnError};
 pub enum Control {
     /// Read on.
     Continue,
-    /// Skip a part of the game, read but reported to no one: from [`Visitor::begin_movetext`], the movetext, its result included; from [`Visitor::error`], the rest of the game. From any other method, the same as `Continue`.
+    /// Skip a part of the game, read but reported to no one: from [`Visitor::begin_movetext`], the movetext, its result included; from [`Visitor::begin_variation`], the variation up to its closing parenthesis; from [`Visitor::error`], the rest of the game. From any other method, the same as `Continue`.
     Skip,
     /// End the game at once: its rest is read without a call to the visitor, then [`Visitor::end_game`] is called.
     Stop,
@@ -41,6 +41,16 @@ pub trait Visitor<'input> {
     /// A comment (PGN standard, section 5): the bytes between the braces of a brace comment, or after the semicolon of a line comment up to the end of its line, without the line feed and a carriage return before it.
     fn comment(&mut self, comment: &'input [u8]) -> Control {
         let _ = comment;
+        Control::Continue
+    }
+
+    /// A variation begins (PGN standard, section 8.2.5): its moves are an alternative to the last move read. `Skip` skips it to its closing parenthesis, which is not reported either.
+    fn begin_variation(&mut self) -> Control {
+        Control::Continue
+    }
+
+    /// The variation last begun ends.
+    fn end_variation(&mut self) -> Control {
         Control::Continue
     }
 

@@ -1,7 +1,7 @@
 //! The reader: the games of a byte slice, one after the other, each part handed to a visitor.
 
 use crate::tokens::Cursor;
-use crate::{Control, GameResult, Visitor};
+use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
 
 /// The byte-order mark of UTF-8, skipped at the start of the input.
 const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
@@ -19,6 +19,8 @@ pub struct Reader<'input> {
 enum Skipping {
     /// Nothing: every event goes to the visitor.
     Nothing,
+    /// The variation open at this depth, up to its closing parenthesis.
+    Variation(usize),
     /// The rest of the game.
     Rest,
 }
@@ -97,12 +99,17 @@ impl<'input> Reader<'input> {
     }
 
     /// Reads one game's tokens, from its first byte to its end, calling `visitor` for each but those skipped.
+    ///
+    /// Variations are counted by `depth`, never by recursion, so no nesting exhausts the stack.
     fn read_events<V: Visitor<'input>>(&mut self, visitor: &mut V) {
         let cursor = &mut self.cursor;
         let mut skipping = Skipping::after(visitor.begin_tags(), Skipping::Nothing);
         let mut in_movetext = false;
+        let mut depth = 0;
+        let mut outermost_variation = 0;
         loop {
             cursor.skip_blanks();
+            let start = cursor.offset();
             let Some(byte) = cursor.peek() else { break };
             if byte == b'[' {
                 if in_movetext {
@@ -132,30 +139,64 @@ impl<'input> Reader<'input> {
                             Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
                         };
                     }
-                    continue;
                 }
                 b';' => {
                     let comment = cursor.line_comment();
                     if skipping == Skipping::Nothing {
                         skipping = Skipping::after(visitor.comment(comment), Skipping::Nothing);
                     }
-                    continue;
+                }
+                b'(' => {
+                    cursor.advance();
+                    if depth == 0 {
+                        outermost_variation = start;
+                    }
+                    depth += 1;
+                    if skipping == Skipping::Nothing {
+                        skipping = Skipping::after(visitor.begin_variation(), Skipping::Variation(depth));
+                    }
+                }
+                b')' => {
+                    cursor.advance();
+                    if depth == 0 {
+                        if skipping == Skipping::Nothing {
+                            let error = PgnError::new(start, PgnErrorKind::UnmatchedClosingParenthesis);
+                            skipping = Skipping::after(visitor.error(error), Skipping::Rest);
+                        }
+                        continue;
+                    }
+                    match skipping {
+                        Skipping::Nothing => skipping = Skipping::after(visitor.end_variation(), Skipping::Nothing),
+                        Skipping::Variation(skipped) if skipped == depth => skipping = Skipping::Nothing,
+                        Skipping::Variation(_) | Skipping::Rest => {}
+                    }
+                    depth -= 1;
                 }
                 b'$' => {
                     cursor.nag();
-                    continue;
                 }
-                _ => {}
-            }
-            if let Some(result) = GameResult::from_token(cursor.word()) {
-                if skipping == Skipping::Nothing {
-                    visitor.result(result);
+                _ => {
+                    let Some(result) = GameResult::from_token(cursor.word()) else {
+                        continue;
+                    };
+                    if depth == 0 {
+                        if skipping == Skipping::Nothing {
+                            visitor.result(result);
+                        }
+                        return;
+                    }
+                    if skipping == Skipping::Nothing {
+                        let error = PgnError::new(start, PgnErrorKind::ResultInVariation);
+                        skipping = Skipping::after(visitor.error(error), Skipping::Rest);
+                    }
                 }
-                return;
             }
         }
         if !in_movetext && skipping == Skipping::Nothing {
             visitor.begin_movetext();
+        }
+        if depth > 0 && skipping != Skipping::Rest {
+            visitor.error(PgnError::new(outermost_variation, PgnErrorKind::UnclosedVariation));
         }
     }
 }

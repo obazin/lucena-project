@@ -21,12 +21,14 @@ enum Event {
     Tag(Text, Text),
     BeginMovetext,
     Comment(Text),
+    BeginVariation,
+    EndVariation,
     Result(GameResult),
     Error(PgnErrorKind, usize),
     EndGame,
 }
 
-use Event::{BeginMovetext, BeginTags, EndGame};
+use Event::{BeginMovetext, BeginTags, BeginVariation, EndGame, EndVariation};
 
 fn tag(name: &str, value: &str) -> Event {
     Event::Tag(Text(name.as_bytes().to_vec()), Text(value.as_bytes().to_vec()))
@@ -75,6 +77,14 @@ impl<'input> Visitor<'input> for Recorder {
 
     fn comment(&mut self, comment: &'input [u8]) -> Control {
         self.record(Event::Comment(Text(comment.to_vec())))
+    }
+
+    fn begin_variation(&mut self) -> Control {
+        self.record(BeginVariation)
+    }
+
+    fn end_variation(&mut self) -> Control {
+        self.record(EndVariation)
     }
 
     fn result(&mut self, result: GameResult) -> Control {
@@ -394,4 +404,178 @@ fn a_comment_of_a_megabyte_is_one_slice() {
     };
     assert!(matches!(&game[2], Event::Comment(Text(text)) if text.len() == 1 << 20));
     assert_eq!(game[3], result(GameResult::Unknown));
+}
+
+/// Section 8.2.5: variations nest, each begun and ended, a comment inside one reported in its place.
+#[test]
+fn nested_variations_are_begun_and_ended() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        BeginMovetext,
+        BeginVariation,
+        BeginVariation,
+        EndVariation,
+        EndVariation,
+        BeginVariation,
+        comment("Sicilian"),
+        EndVariation,
+        result(GameResult::WhiteWins),
+        EndGame,
+    ];
+    assert_eq!(games(include_bytes!("fixtures/variations.pgn")), vec![expected]);
+}
+
+/// A `)` with no variation open: an error at it, the game going on.
+#[test]
+fn a_closing_parenthesis_with_no_variation_open_is_an_error() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        BeginMovetext,
+        error(PgnErrorKind::UnmatchedClosingParenthesis, 19),
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/unmatched-closing-parenthesis.pgn")),
+        vec![expected]
+    );
+}
+
+/// A game ending with a variation open: an error at the outermost `(` left open, then the next game.
+#[test]
+fn a_variation_left_open_is_an_error_at_its_parenthesis() {
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/unclosed-variation.pgn")),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "A"),
+                BeginMovetext,
+                BeginVariation,
+                BeginVariation,
+                EndVariation,
+                error(PgnErrorKind::UnclosedVariation, 19),
+                EndGame,
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A result inside a variation: an error at it, which ends neither the variation nor the game.
+#[test]
+fn a_result_inside_a_variation_is_an_error() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        BeginMovetext,
+        BeginVariation,
+        error(PgnErrorKind::ResultInVariation, 26),
+        EndVariation,
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/result-in-variation.pgn")),
+        vec![expected]
+    );
+}
+
+/// `Skip` from `begin_variation` skips the variation to its closing parenthesis, which is not reported, nor anything inside, a result included.
+#[test]
+fn skip_from_a_variation_skips_it_to_its_end() {
+    let skip_variations: fn(&Event) -> Control = |event| {
+        if *event == BeginVariation {
+            Control::Skip
+        } else {
+            Control::Continue
+        }
+    };
+    assert_eq!(
+        games_with(include_bytes!("fixtures/variations.pgn"), skip_variations),
+        vec![vec![
+            BeginTags,
+            tag("Event", "A"),
+            BeginMovetext,
+            BeginVariation,
+            BeginVariation,
+            result(GameResult::WhiteWins),
+            EndGame,
+        ]]
+    );
+    assert_eq!(
+        games_with(
+            include_bytes!("fixtures/errors/result-in-variation.pgn"),
+            skip_variations
+        ),
+        vec![vec![
+            BeginTags,
+            tag("Event", "A"),
+            BeginMovetext,
+            BeginVariation,
+            result(GameResult::Unknown),
+            EndGame
+        ]]
+    );
+    assert_eq!(
+        games_with(
+            include_bytes!("fixtures/errors/unclosed-variation.pgn"),
+            skip_variations
+        )[0],
+        vec![
+            BeginTags,
+            tag("Event", "A"),
+            BeginMovetext,
+            BeginVariation,
+            error(PgnErrorKind::UnclosedVariation, 19),
+            EndGame,
+        ]
+    );
+}
+
+/// `Skip` from `begin_movetext` skips the movetext, its result included.
+#[test]
+fn skip_from_the_movetext_skips_it_with_its_result() {
+    let skip_movetext = games_with(include_bytes!("fixtures/results.pgn"), |event| {
+        if *event == BeginMovetext {
+            Control::Skip
+        } else {
+            Control::Continue
+        }
+    });
+    let game = |event: &str| vec![BeginTags, tag("Event", event), BeginMovetext, EndGame];
+    assert_eq!(skip_movetext, vec![game("A"), game("B"), game("C"), game("D")]);
+}
+
+/// `Stop` in the movetext ends the game there, its rest read to its end without events, the next game read whole.
+#[test]
+fn stop_in_the_movetext_ends_the_game_there() {
+    let stop_at_variation = games_with(b"1. e4 (1. d4 {inside}) e5 1-0 [Event \"B\"] *", |event| {
+        if *event == BeginVariation {
+            Control::Stop
+        } else {
+            Control::Continue
+        }
+    });
+    assert_eq!(
+        stop_at_variation,
+        vec![
+            vec![BeginTags, BeginMovetext, BeginVariation, EndGame],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
 }

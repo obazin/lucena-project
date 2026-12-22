@@ -20,6 +20,12 @@ pub enum PgnErrorKind {
     UnterminatedTagValue,
     /// A brace comment the input ends in, found at its `{` (PGN standard, section 5).
     UnterminatedComment,
+    /// A `)` with no variation open, found at it (PGN standard, section 8.2.5).
+    UnmatchedClosingParenthesis,
+    /// A game ending with a variation open, found at the outermost `(` left open.
+    UnclosedVariation,
+    /// A result inside a variation, found at it: it ends neither the variation nor the game (PGN standard, section 8.2.6).
+    ResultInVariation,
 }
 
 impl PgnError {
@@ -46,6 +52,9 @@ impl Display for PgnErrorKind {
             PgnErrorKind::MalformedTag => "malformed tag",
             PgnErrorKind::UnterminatedTagValue => "unterminated tag value",
             PgnErrorKind::UnterminatedComment => "unterminated comment",
+            PgnErrorKind::UnmatchedClosingParenthesis => "closing parenthesis with no variation open",
+            PgnErrorKind::UnclosedVariation => "variation left open at the end of the game",
+            PgnErrorKind::ResultInVariation => "result inside a variation",
         })
     }
 }

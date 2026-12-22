@@ -41,6 +41,16 @@ impl<'input> Cursor<'input> {
         }
     }
 
+    /// The offset of the next byte.
+    pub(crate) const fn offset(&self) -> usize {
+        self.offset
+    }
+
+    /// Moves past the next byte, a token of its own such as a parenthesis.
+    pub(crate) fn advance(&mut self) {
+        self.offset = (self.offset + 1).min(self.input.len());
+    }
+
     /// The next byte, if any.
     pub(crate) fn peek(&self) -> Option<u8> {
         self.input.get(self.offset).copied()
@@ -204,7 +214,7 @@ mod tests {
             cursor.tag().map_err(crate::PgnError::kind),
             Err(PgnErrorKind::UnterminatedTagValue)
         );
-        assert_eq!(cursor.offset, 6);
+        assert_eq!(cursor.offset(), 6);
     }
 
     /// A word takes at least one byte, so the reader always advances.
@@ -215,7 +225,7 @@ mod tests {
         assert_eq!(cursor.word(), b"e4");
         let mut cursor = Cursor::new(b"$12e4", 0);
         assert_eq!(cursor.nag(), b"12");
-        assert_eq!(cursor.offset, 3);
+        assert_eq!(cursor.offset(), 3);
     }
 
     /// A comment's bytes, and the cursor after it.
@@ -223,10 +233,10 @@ mod tests {
     fn comments_end_at_their_brace_or_line() {
         let mut cursor = Cursor::new(b"{a}b", 0);
         assert_eq!(cursor.brace_comment(), Ok(&b"a"[..]));
-        assert_eq!(cursor.offset, 3);
+        assert_eq!(cursor.offset(), 3);
         let mut cursor = Cursor::new(b";a\r\nb", 0);
         assert_eq!(cursor.line_comment(), b"a");
-        assert_eq!(cursor.offset, 3);
+        assert_eq!(cursor.offset(), 3);
     }
 
     /// A `%` escapes its line only in the first column, the first line starting past a byte-order mark.
@@ -235,6 +245,6 @@ mod tests {
         let mut cursor = Cursor::new(b"\xEF\xBB\xBF%a\n %b", 3);
         cursor.skip_blanks();
         assert_eq!(cursor.peek(), Some(b'%'));
-        assert_eq!(cursor.offset, 7);
+        assert_eq!(cursor.offset(), 7);
     }
 }
