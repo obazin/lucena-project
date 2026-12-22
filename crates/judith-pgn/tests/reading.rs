@@ -289,6 +289,8 @@ fn stray_text_after_a_tag_is_skipped_when_tags_follow() {
     for (input, offset) in [
         (&b"[Event \"a\"]]\n[Site \"b\"]\n\n1. e4 *"[..], 11),
         (b"[Event \"a\"] junk\n[Site \"b\"]\n\n1. e4 *", 12),
+        (b"[Event \"a\"] 2nd edition\n[Site \"b\"]\n\n1. e4 *", 12),
+        (b"[Event \"a\"] .x\n[Site \"b\"]\n\n1. e4 *", 12),
     ] {
         assert_eq!(
             games(input),
@@ -1140,6 +1142,39 @@ fn a_result_with_a_glyph_ends_its_game() {
                 vec![
                     BeginTags,
                     tag("Event", "Next"),
+                    BeginMovetext,
+                    result(GameResult::Unknown),
+                    EndGame
+                ],
+            ],
+            "{first}"
+        );
+    }
+}
+
+/// A movetext starting on its last tag's line is read, even when the next game's tags follow on the next line: text that can start a movetext, a move number, a move, a result, a variation or a NAG, is not stray.
+#[test]
+fn a_movetext_on_its_last_tags_line_is_read() {
+    for first in ["1. e4 e5", "e4 e5", "(1. d4) e4", "$1 e4"] {
+        let input = format!("[Event \"a\"] {first} 1-0\n[Event \"b\"]\n1. d4 *\n");
+        assert_eq!(
+            games(input.as_bytes()),
+            vec![
+                vec![BeginTags, tag("Event", "a"), BeginMovetext]
+                    .into_iter()
+                    .chain(
+                        first
+                            .starts_with('(')
+                            .then_some([BeginVariation, EndVariation])
+                            .into_iter()
+                            .flatten()
+                    )
+                    .chain(first.starts_with('$').then_some(Event::Nag(1)))
+                    .chain([result(GameResult::WhiteWins), EndGame])
+                    .collect::<Vec<_>>(),
+                vec![
+                    BeginTags,
+                    tag("Event", "b"),
                     BeginMovetext,
                     result(GameResult::Unknown),
                     EndGame

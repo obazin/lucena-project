@@ -227,7 +227,7 @@ enum InTags {
     Comments(usize),
     /// The first of a run of comments followed by a Seven Tag Roster tag the game holds already: the run and the tag start the next game.
     NextGame,
-    /// Stray text after a tag on its line, more tags on the next line: the tag section goes on past it.
+    /// Stray text after a tag on its line, more tags on the next line, which cannot start a movetext: the tag section goes on past it.
     Stray,
     /// The movetext's first token.
     Movetext,
@@ -246,7 +246,7 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
         } else {
             InTags::Comments(offset)
         }
-    } else if !comment && tag_end.is_some_and(|end| cursor.strays_after_tag(end)) {
+    } else if !comment && tag_end.is_some_and(|end| cursor.strays_after_tag(end)) && !starts_movetext(cursor) {
         InTags::Stray
     } else {
         InTags::Movetext
@@ -275,6 +275,21 @@ fn read_word<'input, V: Visitor<'input>>(
         Some(Glyph::Nag(nag)) => report(skipping, visitor, Ok(nag), V::nag),
         Some(Glyph::Unknown(offset)) => fault(skipping, visitor, start + offset, PgnErrorKind::InvalidNag),
         None => skipping,
+    }
+}
+
+/// Whether the token at `cursor` can start a movetext: a variation, a NAG, a result, a move number alone, or a word read as SAN past its move number.
+fn starts_movetext(cursor: &Cursor<'_>) -> bool {
+    if matches!(cursor.peek(), Some(b'(' | b'$')) {
+        return true;
+    }
+    let word = cursor.clone().word();
+    if GameResult::from_token(movetext::unannotated(word)).is_some() {
+        return true;
+    }
+    match movetext::parts(word).san {
+        Some((_, token)) => San::parse_bytes_lenient(token).is_ok(),
+        None => word.first().is_some_and(|&byte| byte == b'.' || byte.is_ascii_digit()),
     }
 }
 
