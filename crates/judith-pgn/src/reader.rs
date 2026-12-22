@@ -36,6 +36,20 @@ impl Skipping {
     }
 }
 
+/// The bit of a tag of the Seven Tag Roster (PGN standard, section 8.1.1), which a game holds once; 0 for any other tag.
+fn roster_bit(name: &[u8]) -> u8 {
+    match name {
+        b"Event" => 1,
+        b"Site" => 1 << 1,
+        b"Date" => 1 << 2,
+        b"Round" => 1 << 3,
+        b"White" => 1 << 4,
+        b"Black" => 1 << 5,
+        b"Result" => 1 << 6,
+        _ => 0,
+    }
+}
+
 impl<'input> Reader<'input> {
     /// A reader at the start of `input`, past its byte-order mark if it has one.
     #[must_use]
@@ -52,7 +66,7 @@ impl<'input> Reader<'input> {
 
     /// Reads the next game, calling `visitor` for each of its parts, and returns what [`Visitor::end_game`] makes of it; `None` when no game is left, only whitespace.
     ///
-    /// A game ends at its result, where a tag section starts after its movetext (its result missing), or at the end of the input.
+    /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, are the tag section's; others begin the movetext.
     ///
     /// ```
     /// use judith_pgn::{Control, GameResult, Reader, Visitor};
@@ -105,46 +119,49 @@ impl<'input> Reader<'input> {
         let cursor = &mut self.cursor;
         let mut skipping = Skipping::after(visitor.begin_tags(), Skipping::Nothing);
         let mut in_movetext = false;
+        let mut roster = 0;
+        let mut tag_comments_end = 0;
         let mut depth = 0;
         let mut outermost_variation = 0;
         loop {
             cursor.skip_blanks();
             let start = cursor.offset();
             let Some(byte) = cursor.peek() else { break };
-            if byte == b'[' {
-                if in_movetext {
-                    break;
-                }
-                let tag = cursor.tag();
-                if skipping == Skipping::Nothing {
-                    skipping = match tag {
-                        Ok((name, value)) => Skipping::after(visitor.tag(name, value), Skipping::Nothing),
-                        Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
-                    };
-                }
-                continue;
-            }
-            if !in_movetext {
-                in_movetext = true;
-                if skipping == Skipping::Nothing {
-                    skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
+            if !in_movetext && byte != b'[' && start >= tag_comments_end {
+                // Comments followed by a tag are the tag section's: one look ahead places the whole run.
+                let comment = matches!(byte, b'{' | b';');
+                if let Some(tag) = comment.then(|| cursor.tag_after_comments()).flatten() {
+                    tag_comments_end = tag;
+                } else {
+                    in_movetext = true;
+                    if skipping == Skipping::Nothing {
+                        skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
+                    }
                 }
             }
             match byte {
+                b'[' if in_movetext => break,
+                b'[' => {
+                    let tag = cursor.tag();
+                    if let Ok((name, _)) = tag {
+                        let bit = roster_bit(name);
+                        if roster & bit != 0 {
+                            cursor.rewind(start);
+                            break;
+                        }
+                        roster |= bit;
+                    }
+                    skipping = report(skipping, visitor, tag, |visitor, (name, value)| {
+                        visitor.tag(name, value)
+                    });
+                }
                 b'{' => {
                     let comment = cursor.brace_comment();
-                    if skipping == Skipping::Nothing {
-                        skipping = match comment {
-                            Ok(comment) => Skipping::after(visitor.comment(comment), Skipping::Nothing),
-                            Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
-                        };
-                    }
+                    skipping = report(skipping, visitor, comment, Visitor::comment);
                 }
                 b';' => {
                     let comment = cursor.line_comment();
-                    if skipping == Skipping::Nothing {
-                        skipping = Skipping::after(visitor.comment(comment), Skipping::Nothing);
-                    }
+                    skipping = report(skipping, visitor, Ok(comment), Visitor::comment);
                 }
                 b'(' => {
                     cursor.advance();
@@ -159,10 +176,7 @@ impl<'input> Reader<'input> {
                 b')' => {
                     cursor.advance();
                     if depth == 0 {
-                        if skipping == Skipping::Nothing {
-                            let error = PgnError::new(start, PgnErrorKind::UnmatchedClosingParenthesis);
-                            skipping = Skipping::after(visitor.error(error), Skipping::Rest);
-                        }
+                        skipping = fault(skipping, visitor, start, PgnErrorKind::UnmatchedClosingParenthesis);
                         continue;
                     }
                     match skipping {
@@ -179,16 +193,14 @@ impl<'input> Reader<'input> {
                     let Some(result) = GameResult::from_token(cursor.word()) else {
                         continue;
                     };
-                    if depth == 0 {
-                        if skipping == Skipping::Nothing {
-                            visitor.result(result);
-                        }
-                        return;
+                    if depth > 0 {
+                        skipping = fault(skipping, visitor, start, PgnErrorKind::ResultInVariation);
+                        continue;
                     }
                     if skipping == Skipping::Nothing {
-                        let error = PgnError::new(start, PgnErrorKind::ResultInVariation);
-                        skipping = Skipping::after(visitor.error(error), Skipping::Rest);
+                        visitor.result(result);
                     }
+                    return;
                 }
             }
         }
@@ -199,4 +211,32 @@ impl<'input> Reader<'input> {
             visitor.error(PgnError::new(outermost_variation, PgnErrorKind::UnclosedVariation));
         }
     }
+}
+
+/// Hands a token read to the visitor through `method`, or its fault to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
+fn report<'input, V: Visitor<'input>, T>(
+    skipping: Skipping,
+    visitor: &mut V,
+    token: Result<T, PgnError>,
+    method: impl FnOnce(&mut V, T) -> Control,
+) -> Skipping {
+    if skipping != Skipping::Nothing {
+        return skipping;
+    }
+    match token {
+        Ok(token) => Skipping::after(method(visitor, token), Skipping::Nothing),
+        Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
+    }
+}
+
+/// Hands a fault found at `offset` to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
+fn fault<'input, V: Visitor<'input>>(
+    skipping: Skipping,
+    visitor: &mut V,
+    offset: usize,
+    kind: PgnErrorKind,
+) -> Skipping {
+    report(skipping, visitor, Err::<(), _>(PgnError::new(offset, kind)), |_, ()| {
+        Control::Continue
+    })
 }

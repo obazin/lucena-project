@@ -15,7 +15,7 @@ pub enum Control {
 
 /// What a program does with the games a [`Reader`](crate::Reader) reads.
 ///
-/// For each game the reader calls, in the order of the input: [`begin_tags`](Visitor::begin_tags), [`tag`](Visitor::tag) for each tag pair, [`begin_movetext`](Visitor::begin_movetext), then [`result`](Visitor::result) when the game ends at its result, and [`end_game`](Visitor::end_game), whose value [`Reader::read_game`](crate::Reader::read_game) returns. [`error`](Visitor::error) comes wherever a fault is found. Every method but `end_game` has a default that does nothing and continues, so a visitor writes only those it needs.
+/// For each game the reader calls, in the order of the input: [`begin_tags`](Visitor::begin_tags), [`tag`](Visitor::tag) for each tag pair and [`comment`](Visitor::comment) for the comments before or among them, [`begin_movetext`](Visitor::begin_movetext), then [`result`](Visitor::result) when the game ends at its result, and [`end_game`](Visitor::end_game), whose value [`Reader::read_game`](crate::Reader::read_game) returns. [`error`](Visitor::error) comes wherever a fault is found. Every method but `end_game` has a default that does nothing and continues, so a visitor writes only those it needs.
 ///
 /// The slices handed out borrow the input for `'input`, so a visitor may keep them: a tag's value is the input's bytes between the quotes, never copied.
 pub trait Visitor<'input> {
@@ -27,7 +27,7 @@ pub trait Visitor<'input> {
         Control::Continue
     }
 
-    /// A tag pair (PGN standard, section 8.1): its name, and its value as the bytes between the quotes, an escaped quote or backslash left as written (`\\"` and `\\\\`).
+    /// A tag pair (PGN standard, section 8.1): its name, and its value as the bytes between the quotes, an escaped quote or backslash left as written (`\"` and `\\`). Read leniently, the value ends at the quote followed by the tag's `]`, so it may hold quotes and line feeds.
     fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
         let _ = (name, value);
         Control::Continue

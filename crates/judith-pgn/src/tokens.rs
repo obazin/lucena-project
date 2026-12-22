@@ -46,6 +46,11 @@ impl<'input> Cursor<'input> {
         self.offset
     }
 
+    /// Moves the cursor back to `offset`, where a token it has read starts, so that the token is read again.
+    pub(crate) const fn rewind(&mut self, offset: usize) {
+        self.offset = offset;
+    }
+
     /// Moves past the next byte, a token of its own such as a parenthesis.
     pub(crate) fn advance(&mut self) {
         self.offset = (self.offset + 1).min(self.input.len());
@@ -95,15 +100,45 @@ impl<'input> Cursor<'input> {
     }
 
     /// Reads a brace comment, the cursor on its `{`, and returns the bytes between the braces (PGN standard, section 5): it ends at the first `}`, comments do not nest.
+    ///
+    /// A comment with no `}` before a line opening a tag is unterminated, the cursor left at that line, so that the games after it are read.
     pub(crate) fn brace_comment(&mut self) -> Result<&'input [u8], PgnError> {
         let open = self.offset;
-        let rest = self.input.get(open + 1..).unwrap_or_default();
-        if let Some(index) = rest.iter().position(|&byte| byte == b'}') {
-            self.offset = open + index + 2;
-            Ok(rest.get(..index).unwrap_or_default())
-        } else {
-            self.offset = self.input.len();
-            Err(PgnError::new(open, PgnErrorKind::UnterminatedComment))
+        let mut cursor = open + 1;
+        loop {
+            let rest = self.input.get(cursor..).unwrap_or_default();
+            let Some(index) = rest.iter().position(|&byte| byte == b'}' || byte == b'\n') else {
+                self.offset = self.input.len();
+                return Err(PgnError::new(open, PgnErrorKind::UnterminatedComment));
+            };
+            let found = cursor + index;
+            if self.input.get(found) == Some(&b'}') {
+                self.offset = found + 1;
+                return Ok(self.slice(open + 1, found));
+            }
+            if self.opens_tag(found + 1) {
+                self.offset = found;
+                return Err(PgnError::new(open, PgnErrorKind::UnterminatedComment));
+            }
+            cursor = found + 1;
+        }
+    }
+
+    /// The offset of the next `[` when nothing but comments and blanks stands before it: those comments are a tag section's, before or among its tags. The cursor does not move.
+    pub(crate) fn tag_after_comments(&self) -> Option<usize> {
+        let mut lookahead = self.clone();
+        loop {
+            lookahead.skip_blanks();
+            match lookahead.peek() {
+                Some(b'{') => {
+                    let _ = lookahead.brace_comment();
+                }
+                Some(b';') => {
+                    lookahead.line_comment();
+                }
+                Some(b'[') => return Some(lookahead.offset),
+                _ => return None,
+            }
         }
     }
 
@@ -116,7 +151,28 @@ impl<'input> Cursor<'input> {
         text.strip_suffix(b"\r").unwrap_or(text)
     }
 
+    /// Whether the line starting at `from` opens a tag pair: `[` then a letter, spaces or tabs allowed before each. A comment's command such as `[%clk 0:01]` opens none.
+    fn opens_tag(&self, from: usize) -> bool {
+        let bracket = self.after_spaces(from);
+        self.input.get(bracket) == Some(&b'[')
+            && self
+                .input
+                .get(self.after_spaces(bracket + 1))
+                .is_some_and(u8::is_ascii_alphabetic)
+    }
+
+    /// Whether the line starting at `from` is blank: spaces, tabs and a carriage return at most before its line feed or the input's end.
+    fn is_blank_line(&self, from: usize) -> bool {
+        let mut cursor = from;
+        while matches!(self.input.get(cursor), Some(b' ' | b'\t' | b'\r')) {
+            cursor += 1;
+        }
+        matches!(self.input.get(cursor), None | Some(b'\n'))
+    }
+
     /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name, a quoted value, `]`, with spaces or tabs between them or none.
+    ///
+    /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines (section 7 allows neither). It is unterminated at the end of the input, a blank line or a line opening a tag; an escaped byte is skipped over, never unescaped.
     pub(crate) fn tag(&mut self) -> Result<Tag<'input>, PgnError> {
         let open = self.offset;
         let name_start = self.after_spaces(open + 1);
@@ -130,34 +186,47 @@ impl<'input> Cursor<'input> {
             return Err(self.malformed_tag(open, cursor));
         }
         let quote = cursor;
+        let mut closed = false;
         cursor += 1;
         loop {
             match self.input.get(cursor) {
-                Some(b'"') => break,
-                None | Some(b'\n' | b'\r') => {
-                    self.offset = cursor;
-                    return Err(PgnError::new(quote, PgnErrorKind::UnterminatedTagValue));
+                Some(b'"') => {
+                    let bracket = self.after_spaces(cursor + 1);
+                    if self.input.get(bracket) == Some(&b']') {
+                        self.offset = bracket + 1;
+                        return Ok((self.slice(name_start, name_end), self.slice(quote + 1, cursor)));
+                    }
+                    closed = true;
+                    cursor += 1;
                 }
-                Some(b'\\') if !matches!(self.input.get(cursor + 1), None | Some(b'\n' | b'\r')) => cursor += 2,
+                Some(b'\\') if self.input.get(cursor + 1).is_some_and(|&byte| byte != b'\n') => cursor += 2,
+                Some(b'\n') if self.opens_tag(cursor + 1) || self.is_blank_line(cursor + 1) => break,
+                None => break,
                 Some(_) => cursor += 1,
             }
         }
-        let value_end = cursor;
-        cursor = self.after_spaces(cursor + 1);
-        if self.input.get(cursor) != Some(&b']') {
-            return Err(self.malformed_tag(open, cursor));
+        self.offset = cursor;
+        if closed {
+            Err(PgnError::new(open, PgnErrorKind::MalformedTag))
+        } else {
+            Err(PgnError::new(quote, PgnErrorKind::UnterminatedTagValue))
         }
-        self.offset = cursor + 1;
-        Ok((self.slice(name_start, name_end), self.slice(quote + 1, value_end)))
     }
 
-    /// The error of a malformed tag opened at `open`, the cursor moved past the next `]` from `fault` on, or to the end of its line.
+    /// The error of a malformed tag opened at `open`, the cursor moved past the tag's `]`, the first from `fault` on outside quotes, or to the end of its line.
     fn malformed_tag(&mut self, open: usize, fault: usize) -> PgnError {
-        let rest = self.input.get(fault..).unwrap_or_default();
-        self.offset = match rest.iter().position(|&byte| byte == b']' || byte == b'\n') {
-            Some(index) if rest.get(index) == Some(&b']') => fault + index + 1,
-            Some(index) => fault + index,
-            None => self.input.len(),
+        let mut cursor = fault;
+        let mut quoted = false;
+        self.offset = loop {
+            match self.input.get(cursor) {
+                None => break self.input.len(),
+                Some(b'\n') => break cursor,
+                Some(b']') if !quoted => break cursor + 1,
+                Some(b'"') => quoted = !quoted,
+                Some(b'\\') if quoted && self.input.get(cursor + 1).is_some_and(|&byte| byte != b'\n') => cursor += 1,
+                Some(_) => {}
+            }
+            cursor += 1;
         };
         PgnError::new(open, PgnErrorKind::MalformedTag)
     }
@@ -204,12 +273,14 @@ mod tests {
         );
     }
 
-    /// A backslash escapes the byte after it, but not a line's end.
+    /// A backslash escapes the byte after it, but not a line feed, which the value then holds; a blank line ends a value left open.
     #[test]
     fn a_backslash_escapes_the_next_byte_of_a_value() {
         let mut cursor = Cursor::new(b"[A \"\\\\\"]", 0);
         assert_eq!(cursor.tag(), Ok((&b"A"[..], &b"\\\\"[..])));
         let mut cursor = Cursor::new(b"[A \"x\\\n\"]", 0);
+        assert_eq!(cursor.tag(), Ok((&b"A"[..], &b"x\\\n"[..])));
+        let mut cursor = Cursor::new(b"[A \"x\\\n\n\"]", 0);
         assert_eq!(
             cursor.tag().map_err(crate::PgnError::kind),
             Err(PgnErrorKind::UnterminatedTagValue)

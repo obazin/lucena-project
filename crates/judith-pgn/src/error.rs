@@ -14,11 +14,11 @@ pub struct PgnError {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
 pub enum PgnErrorKind {
-    /// A tag pair with no name, no quoted value or no closing bracket, found at its `[` (PGN standard, section 8.1). Reading resumes after the next `]` of its line, or at the line's end.
+    /// A tag pair with no name, no quoted value or no closing bracket, found at its `[` (PGN standard, section 8.1). Reading resumes after its `]`, the first outside quotes, or at its line's end.
     MalformedTag,
-    /// A tag value whose line or input ends before its closing quote, found at its opening quote: a string holds no newline (PGN standard, section 7).
+    /// A tag value with no closing quote before the end of the input, a blank line or a line opening a tag, found at its opening quote; reading resumes there.
     UnterminatedTagValue,
-    /// A brace comment the input ends in, found at its `{` (PGN standard, section 5).
+    /// A brace comment with no `}` before the end of the input or a line opening a tag, found at its `{` (PGN standard, section 5); reading resumes at that line, so the games after it are read.
     UnterminatedComment,
     /// A `)` with no variation open, found at it (PGN standard, section 8.2.5).
     UnmatchedClosingParenthesis,

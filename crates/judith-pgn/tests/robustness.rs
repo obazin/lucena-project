@@ -139,3 +139,14 @@ fn a_hundred_thousand_nested_variations_overflow_nothing() {
     read_to_end(&closed);
     read_to_end(&open);
 }
+
+/// 20,000 comments before the tags, each placed in the tag section by looking ahead once for the whole run, not once a comment.
+#[test]
+fn a_run_of_comments_before_the_tags_is_looked_ahead_once() {
+    const COMMENTS: usize = 20_000;
+    let mut input = b"{c} ".repeat(COMMENTS);
+    input.extend(b"[Event \"A\"] *");
+    let mut reader = Reader::new(&input);
+    assert!(reader.read_game(&mut Answering(Control::Continue)).is_some());
+    assert!(reader.read_game(&mut Answering(Control::Continue)).is_none());
+}

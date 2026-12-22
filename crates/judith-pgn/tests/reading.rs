@@ -579,3 +579,123 @@ fn stop_in_the_movetext_ends_the_game_there() {
         ]
     );
 }
+
+/// Comments before the movetext, a file's heading or a note after the last game's result, are the tags' neighbours: they belong to the game whose tags follow and start no movetext.
+#[test]
+fn comments_before_the_tags_belong_to_the_game_after_them() {
+    assert_eq!(
+        games(b"; header\n{note}\n[Event \"A\"]\n\n1. e4 1-0 {after}\n[Event \"B\"] *"),
+        vec![
+            vec![
+                BeginTags,
+                comment(" header"),
+                comment("note"),
+                tag("Event", "A"),
+                BeginMovetext,
+                result(GameResult::WhiteWins),
+                EndGame,
+            ],
+            vec![
+                BeginTags,
+                comment("after"),
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A tag of the Seven Tag Roster (section 8.1.1), which a game holds once, starts a new game when the game has it already: a game of tags alone keeps them.
+#[test]
+fn a_roster_tag_met_again_starts_a_new_game() {
+    assert_eq!(
+        games(b"[Event \"A\"]\n[Result \"*\"]\n\n[Event \"B\"]\n[Annotator \"X\"]\n[Annotator \"Y\"]\n\n1. d4 *"),
+        vec![
+            vec![BeginTags, tag("Event", "A"), tag("Result", "*"), BeginMovetext, EndGame],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                tag("Annotator", "X"),
+                tag("Annotator", "Y"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame,
+            ],
+        ]
+    );
+}
+
+/// Read leniently, a tag value ends at a quote followed by its `]`: quotes inside it need no escape, and it may run over lines.
+#[test]
+fn a_tag_value_ends_at_a_quote_before_its_bracket() {
+    assert_eq!(
+        games(b"[Event \"The \"Big\" Match\"][Site \"S\"]\n[Annotator \"one\ntwo\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            tag("Event", r#"The "Big" Match"#),
+            tag("Site", "S"),
+            tag("Annotator", "one\ntwo"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A tag value with no closing quote ends, unterminated, at a blank line or a line opening a tag; the movetext after the blank line is read.
+#[test]
+fn an_unterminated_tag_value_ends_at_a_blank_line() {
+    assert_eq!(
+        games(b"[Event \"A\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            error(PgnErrorKind::UnterminatedTagValue, 7),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame
+        ]]
+    );
+}
+
+/// The recovery from a malformed tag skips quoted text, a `]` in it included.
+#[test]
+fn a_malformed_tag_is_skipped_past_its_quoted_text() {
+    assert_eq!(
+        games(b"[Event x \"a]b\"]\n[Site \"S\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            error(PgnErrorKind::MalformedTag, 0),
+            tag("Site", "S"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A brace comment left open ends, unterminated, at a line opening a tag, so the games after it are read; a line starting `[%`, a command inside a comment, opens none.
+#[test]
+fn an_unterminated_comment_ends_at_a_line_opening_a_tag() {
+    assert_eq!(
+        games(b"[Event \"A\"]\n\n1. e4 {oops 1-0\n\n[Event \"B\"]\n\n1. d4 {a\n[%clk 0:01]\nb} *"),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "A"),
+                BeginMovetext,
+                error(PgnErrorKind::UnterminatedComment, 19),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                comment("a\n[%clk 0:01]\nb"),
+                result(GameResult::Unknown),
+                EndGame,
+            ],
+        ]
+    );
+}
