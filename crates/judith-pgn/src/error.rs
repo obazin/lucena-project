@@ -26,6 +26,8 @@ pub enum PgnErrorKind {
     UnclosedVariation,
     /// A result inside a variation, found at it: it ends neither the variation nor the game (PGN standard, section 8.2.6).
     ResultInVariation,
+    /// A NAG above 255, or a `$` with no digit after it, found at its `$` (PGN standard, section 8.2.4).
+    InvalidNag,
 }
 
 impl PgnError {
@@ -55,6 +57,7 @@ impl Display for PgnErrorKind {
             PgnErrorKind::UnmatchedClosingParenthesis => "closing parenthesis with no variation open",
             PgnErrorKind::UnclosedVariation => "variation left open at the end of the game",
             PgnErrorKind::ResultInVariation => "result inside a variation",
+            PgnErrorKind::InvalidNag => "NAG above 255 or without digits",
         })
     }
 }

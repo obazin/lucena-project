@@ -3,7 +3,7 @@
 use judith_pgn::{Control, Reader, Visitor};
 
 /// The hand-written fixtures of `tests/fixtures`.
-const FIXTURES: [&[u8]; 14] = [
+const FIXTURES: [&[u8]; 16] = [
     include_bytes!("fixtures/tags.pgn"),
     include_bytes!("fixtures/results.pgn"),
     include_bytes!("fixtures/missing-result.pgn"),
@@ -18,6 +18,8 @@ const FIXTURES: [&[u8]; 14] = [
     include_bytes!("fixtures/errors/unmatched-closing-parenthesis.pgn"),
     include_bytes!("fixtures/errors/unclosed-variation.pgn"),
     include_bytes!("fixtures/errors/result-in-variation.pgn"),
+    include_bytes!("fixtures/nags.pgn"),
+    include_bytes!("fixtures/errors/invalid-nag.pgn"),
 ];
 
 /// A visitor answering every event with the same control, counting the games.
@@ -39,6 +41,10 @@ impl Visitor<'_> for Answering {
     }
 
     fn comment(&mut self, _: &[u8]) -> Control {
+        self.0
+    }
+
+    fn nag(&mut self, _: judith_pgn::Nag) -> Control {
         self.0
     }
 

@@ -1,6 +1,6 @@
 //! The visitor: what a program does with each part of a game, and how it steers the reading.
 
-use crate::{GameResult, PgnError};
+use crate::{GameResult, Nag, PgnError};
 
 /// What the reader does after a visitor's method returns.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -41,6 +41,12 @@ pub trait Visitor<'input> {
     /// A comment (PGN standard, section 5): the bytes between the braces of a brace comment, or after the semicolon of a line comment up to the end of its line, without the line feed and a carriage return before it.
     fn comment(&mut self, comment: &'input [u8]) -> Control {
         let _ = comment;
+        Control::Continue
+    }
+
+    /// A NAG (PGN standard, section 8.2.4), in its place in the movetext.
+    fn nag(&mut self, nag: Nag) -> Control {
+        let _ = nag;
         Control::Continue
     }
 

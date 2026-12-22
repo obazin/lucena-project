@@ -34,12 +34,14 @@
 //! ```
 
 mod error;
+mod nag;
 mod reader;
 mod result;
 mod tokens;
 mod visitor;
 
 pub use error::{PgnError, PgnErrorKind};
+pub use nag::Nag;
 pub use reader::Reader;
 pub use result::GameResult;
 pub use visitor::{Control, Visitor};

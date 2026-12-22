@@ -2,7 +2,7 @@
 
 use core::fmt::{self, Debug, Formatter};
 
-use judith_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
+use judith_pgn::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Visitor};
 
 /// Bytes of the input, shown as escaped ASCII when a test fails.
 #[derive(Clone, PartialEq, Eq)]
@@ -21,6 +21,7 @@ enum Event {
     Tag(Text, Text),
     BeginMovetext,
     Comment(Text),
+    Nag(u8),
     BeginVariation,
     EndVariation,
     Result(GameResult),
@@ -77,6 +78,10 @@ impl<'input> Visitor<'input> for Recorder {
 
     fn comment(&mut self, comment: &'input [u8]) -> Control {
         self.record(Event::Comment(Text(comment.to_vec())))
+    }
+
+    fn nag(&mut self, nag: Nag) -> Control {
+        self.record(Event::Nag(nag.value()))
     }
 
     fn begin_variation(&mut self) -> Control {
@@ -893,5 +898,44 @@ fn comments_at_the_end_of_a_movetext_missing_its_result_stay_with_it() {
                 EndGame
             ],
         ]
+    );
+}
+
+/// Section 8.2.4: a NAG is `$` and a number from 0 to 255, given in its place, in variations too.
+#[test]
+fn nags_are_read_from_their_number() {
+    assert_eq!(
+        games(include_bytes!("fixtures/nags.pgn")),
+        vec![vec![
+            BeginTags,
+            tag("Event", "NAGs"),
+            BeginMovetext,
+            Event::Nag(1),
+            Event::Nag(0),
+            Event::Nag(255),
+            BeginVariation,
+            Event::Nag(14),
+            EndVariation,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A NAG above 255, of however many digits, or a `$` with no digit: an error at its `$`.
+#[test]
+fn a_nag_above_255_or_without_digits_is_an_error() {
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/invalid-nag.pgn")),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            error(PgnErrorKind::InvalidNag, 0),
+            error(PgnErrorKind::InvalidNag, 5),
+            error(PgnErrorKind::InvalidNag, 7),
+            Event::Nag(7),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
     );
 }

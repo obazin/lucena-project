@@ -1,7 +1,7 @@
 //! The reader: the games of a byte slice, one after the other, each part handed to a visitor.
 
 use crate::tokens::{BYTE_ORDER_MARK, Cursor};
-use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
+use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor};
 
 /// Reads PGN from a byte slice, a game at a time (decision 0010).
 ///
@@ -194,7 +194,9 @@ impl<'input> Reader<'input> {
                     depth -= 1;
                 }
                 b'$' => {
-                    cursor.nag();
+                    let nag =
+                        Nag::from_digits(cursor.nag()).ok_or_else(|| PgnError::new(start, PgnErrorKind::InvalidNag));
+                    skipping = report(skipping, visitor, nag, V::nag);
                 }
                 _ => {
                     let Some(result) = GameResult::from_token(cursor.word()) else {
