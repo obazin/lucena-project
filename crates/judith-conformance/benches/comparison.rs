@@ -1,19 +1,21 @@
-//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; and, on judith and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken.
+//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on judith and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on judith-pgn and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, and every game's main line replayed, by judith's `Replay` and by pgn-reader with shakmaty.
 //!
-//! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty is GPL-licensed and used here only (`.claude/rules/clean-room.md`).
+//! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
 #![expect(
     clippy::panic,
     reason = "a bench given a position a library refuses stops before timing, as a test fails"
 )]
 
+use core::ops::ControlFlow;
 use std::fmt::Write as _;
 use std::hint::black_box;
 use std::str::FromStr;
 
 use chess::{Board, ChessMove, MoveGen};
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use judith::{Position, San, Uci};
+use pgn_reader::{Outcome, RawComment, RawTag, Skip};
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
@@ -477,6 +479,335 @@ fn play_and_zobrist(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// The corpus of the conformance tests: 14,280 games of FIDE events (`crates/judith-conformance/tests/fixtures/README.md`).
+const CORPUS: &[u8] = include_bytes!("../tests/fixtures/sample.pgn");
+
+/// The number of games of the corpus, as judith reads it.
+const CORPUS_GAMES: usize = 14_280;
+
+/// The games of the corpus pgn-reader reads as two, by their index in judith's reading: a comment, a blank line, then the result, and no move (`crates/judith-conformance/tests/pgn.rs`).
+const SPLIT_BY_PGN_READER: [usize; 2] = [11_656, 11_661];
+
+fn length(bytes: &[u8]) -> u64 {
+    u64::try_from(bytes.len()).unwrap_or(u64::MAX)
+}
+
+/// What a reading gave its visitor, counted.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Counts {
+    games: usize,
+    tags: u64,
+    tag_bytes: u64,
+    moves: u64,
+    nags: u64,
+    comments: u64,
+    variations: u64,
+    results: u64,
+}
+
+/// judith's visitor touching every event of every game, and counting it.
+#[derive(Default)]
+struct JudithCounting {
+    counts: Counts,
+    faults: u64,
+}
+
+impl<'input> judith_pgn::Visitor<'input> for JudithCounting {
+    type Output = ();
+
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> judith_pgn::Control {
+        self.counts.tags += 1;
+        self.counts.tag_bytes += length(name) + length(value);
+        judith_pgn::Control::Continue
+    }
+
+    fn comment(&mut self, _comment: &'input [u8]) -> judith_pgn::Control {
+        self.counts.comments += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn san(&mut self, san: San, _token: &'input [u8]) -> judith_pgn::Control {
+        black_box(san);
+        self.counts.moves += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn nag(&mut self, nag: judith_pgn::Nag) -> judith_pgn::Control {
+        black_box(nag);
+        self.counts.nags += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn begin_variation(&mut self) -> judith_pgn::Control {
+        self.counts.variations += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn result(&mut self, result: judith_pgn::GameResult) -> judith_pgn::Control {
+        black_box(result);
+        self.counts.results += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn error(&mut self, error: judith_pgn::PgnError) -> judith_pgn::Control {
+        black_box(error);
+        self.faults += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn end_game(&mut self) {
+        self.counts.games += 1;
+    }
+}
+
+/// pgn-reader's visitor touching every event of every game, and counting it.
+#[derive(Default)]
+struct ReferenceCounting {
+    counts: Counts,
+}
+
+impl pgn_reader::Visitor for ReferenceCounting {
+    type Tags = ();
+    type Movetext = ();
+    type Output = ();
+
+    fn begin_tags(&mut self) -> ControlFlow<(), ()> {
+        ControlFlow::Continue(())
+    }
+
+    fn tag(&mut self, _tags: &mut (), name: &[u8], value: RawTag<'_>) -> ControlFlow<()> {
+        self.counts.tags += 1;
+        self.counts.tag_bytes += length(name) + length(value.as_bytes());
+        ControlFlow::Continue(())
+    }
+
+    fn begin_movetext(&mut self, _tags: ()) -> ControlFlow<(), ()> {
+        ControlFlow::Continue(())
+    }
+
+    fn san(&mut self, _movetext: &mut (), san_plus: SanPlus) -> ControlFlow<()> {
+        black_box(san_plus);
+        self.counts.moves += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn nag(&mut self, _movetext: &mut (), nag: pgn_reader::Nag) -> ControlFlow<()> {
+        black_box(nag);
+        self.counts.nags += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn comment(&mut self, _movetext: &mut (), _comment: RawComment<'_>) -> ControlFlow<()> {
+        self.counts.comments += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn begin_variation(&mut self, _movetext: &mut ()) -> ControlFlow<(), Skip> {
+        self.counts.variations += 1;
+        ControlFlow::Continue(Skip(false))
+    }
+
+    fn outcome(&mut self, _movetext: &mut (), outcome: Outcome) -> ControlFlow<()> {
+        black_box(outcome);
+        self.counts.results += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn end_game(&mut self, _movetext: ()) {
+        self.counts.games += 1;
+    }
+}
+
+/// Every event of `input` read by judith, counted, with the faults it reports.
+fn judith_tokenize(input: &[u8]) -> (Counts, u64) {
+    let mut reader = judith_pgn::Reader::new(input);
+    let mut visitor = JudithCounting::default();
+    while reader.read_game(&mut visitor).is_some() {}
+    (visitor.counts, visitor.faults)
+}
+
+/// Every event of `input` read by pgn-reader, counted.
+fn reference_tokenize(input: &[u8]) -> Counts {
+    let mut reader = pgn_reader::Reader::new(input);
+    let mut visitor = ReferenceCounting::default();
+    while reader
+        .read_game(&mut visitor)
+        .unwrap_or_else(|error| panic!("pgn-reader stops: {error}"))
+        .is_some()
+    {}
+    visitor.counts
+}
+
+/// The corpus read with a visitor touching every event, by judith and by pgn-reader; their counts checked equal before timing, but for the two games pgn-reader splits.
+fn pgn_tokenizing(criterion: &mut Criterion) {
+    let (judith, faults) = judith_tokenize(CORPUS);
+    let reference = reference_tokenize(CORPUS);
+    assert_eq!(faults, 0, "judith's faults in the corpus");
+    assert_eq!(judith.games, CORPUS_GAMES, "judith's games");
+    assert_eq!(
+        reference,
+        Counts {
+            games: CORPUS_GAMES + SPLIT_BY_PGN_READER.len(),
+            ..judith
+        },
+        "pgn-reader's counts against judith's"
+    );
+    let mut group = criterion.benchmark_group("pgn_tokenizing/corpus");
+    group.sample_size(20);
+    group.throughput(Throughput::Bytes(length(CORPUS)));
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| judith_tokenize(black_box(CORPUS)));
+    });
+    group.bench_function("pgn-reader", |bencher| {
+        bencher.iter(|| reference_tokenize(black_box(CORPUS)));
+    });
+    group.finish();
+}
+
+/// judith's replay handler, counting the moves played and giving each game's final position.
+#[derive(Default)]
+struct JudithPlaying {
+    moves: u64,
+}
+
+impl judith_pgn::ReplayHandler<'_> for JudithPlaying {
+    type Output = Position;
+
+    fn chess_move(&mut self, _position: &Position, chess_move: judith::Move, _san: San) -> judith_pgn::Control {
+        black_box(chess_move);
+        self.moves += 1;
+        judith_pgn::Control::Continue
+    }
+
+    fn end_game(&mut self, position: &Position, _result: Option<judith_pgn::GameResult>) -> Position {
+        *position
+    }
+}
+
+/// A game being replayed by shakmaty: its position, and whether a move it refuses ended the main line.
+struct ReferenceGame {
+    position: Chess,
+    broken: bool,
+}
+
+/// pgn-reader's visitor playing each game's main line with shakmaty, from the game's `FEN` tag when it has one, variations skipped; it counts the moves played and gives each game's final position.
+#[derive(Default)]
+struct ReferencePlaying {
+    moves: u64,
+}
+
+impl pgn_reader::Visitor for ReferencePlaying {
+    type Tags = Chess;
+    type Movetext = ReferenceGame;
+    type Output = Chess;
+
+    fn begin_tags(&mut self) -> ControlFlow<Chess, Chess> {
+        ControlFlow::Continue(Chess::default())
+    }
+
+    fn tag(&mut self, position: &mut Chess, name: &[u8], value: RawTag<'_>) -> ControlFlow<Chess> {
+        if name == b"FEN" {
+            *position = Fen::from_ascii(value.as_bytes())
+                .ok()
+                .and_then(|fen| fen.into_position(CastlingMode::Standard).ok())
+                .unwrap_or_else(|| panic!("shakmaty refuses the FEN {}", value.as_bytes().escape_ascii()));
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn begin_movetext(&mut self, position: Chess) -> ControlFlow<Chess, ReferenceGame> {
+        ControlFlow::Continue(ReferenceGame {
+            position,
+            broken: false,
+        })
+    }
+
+    fn san(&mut self, game: &mut ReferenceGame, san_plus: SanPlus) -> ControlFlow<Chess> {
+        if !game.broken {
+            match san_plus.san.to_move(&game.position) {
+                Ok(chess_move) => {
+                    game.position.play_unchecked(chess_move);
+                    self.moves += 1;
+                }
+                Err(_) => game.broken = true,
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn begin_variation(&mut self, _game: &mut ReferenceGame) -> ControlFlow<Chess, Skip> {
+        ControlFlow::Continue(Skip(true))
+    }
+
+    fn end_game(&mut self, game: ReferenceGame) -> Chess {
+        game.position
+    }
+}
+
+/// judith's replay of `input`: each game's final position given to `each`, and the moves played.
+fn judith_replay(input: &[u8], mut each: impl FnMut(&Position)) -> u64 {
+    let mut reader = judith_pgn::Reader::new(input);
+    let mut replay = judith_pgn::Replay::new(JudithPlaying::default());
+    while let Some(position) = reader.read_game(&mut replay) {
+        each(&position);
+    }
+    replay.handler().moves
+}
+
+/// pgn-reader's and shakmaty's replay of `input`: each game's final position given to `each`, and the moves played.
+fn reference_replay(input: &[u8], mut each: impl FnMut(&Chess)) -> u64 {
+    let mut reader = pgn_reader::Reader::new(input);
+    let mut visitor = ReferencePlaying::default();
+    while let Some(position) = reader
+        .read_game(&mut visitor)
+        .unwrap_or_else(|error| panic!("pgn-reader stops: {error}"))
+    {
+        each(&position);
+    }
+    visitor.moves
+}
+
+/// Every game's main line of the corpus played, by judith's `Replay` and by pgn-reader with shakmaty; before timing, the moves played are checked equal and every game's final position through its Zobrist hash, each game pgn-reader splits made one again.
+fn pgn_replaying(criterion: &mut Criterion) {
+    let mut judith = Vec::new();
+    let judith_moves = judith_replay(CORPUS, |position| judith.push(position.zobrist().value()));
+    let mut reference = Vec::new();
+    let reference_moves = reference_replay(CORPUS, |position| {
+        reference.push(position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0);
+    });
+    let starting = Position::starting().zobrist().value();
+    for (shift, index) in SPLIT_BY_PGN_READER.iter().enumerate().rev() {
+        let second_part = index + shift + 1;
+        assert_eq!(
+            reference.get(second_part),
+            Some(&starting),
+            "the second part of the game {index} pgn-reader splits"
+        );
+        reference.remove(second_part);
+    }
+    assert_eq!(judith.len(), CORPUS_GAMES, "judith's games");
+    assert!(judith == reference, "final positions differ");
+    assert_eq!(judith_moves, reference_moves, "moves played");
+    let mut group = criterion.benchmark_group("pgn_replaying/corpus");
+    group.sample_size(10);
+    group.throughput(Throughput::Bytes(length(CORPUS)));
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| {
+            judith_replay(black_box(CORPUS), |position| {
+                black_box(position);
+            })
+        });
+    });
+    group.bench_function("pgn-reader", |bencher| {
+        bencher.iter(|| {
+            reference_replay(black_box(CORPUS), |position| {
+                black_box(position);
+            })
+        });
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     perfts,
@@ -486,6 +817,8 @@ criterion_group!(
     san_to_move,
     uci_to_move,
     zobrist,
-    play_and_zobrist
+    play_and_zobrist,
+    pgn_tokenizing,
+    pgn_replaying
 );
 criterion_main!(benches);
