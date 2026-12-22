@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Zobrist`, a 64-bit hash of a position on the PolyGlot key table (decision 0009): `value` and `From<Zobrist> for u64` give its number, `to_be_bytes` its 8 bytes in big-endian order, `From<u64>` and `from_be_bytes` build it back from either, and `{:x}` writes it as 16 hexadecimal digits.
 - `San::to_move`, `San::to_move_lenient` and `SanError`: a SAN converted to the one legal move it names, or `Illegal` when none matches and `Ambiguous` when several do; the strict conversion checks the `x`, the lenient one does not, and neither checks the suffix (decision 0008).
 - `San::from_move`: a legal move written as SAN in the PGN standard's export form, its origin written as far as needed to tell it from the other pieces of its role that may legally go to the same square, with `+` or `#` when it checks or mates.
 - `San::parse_lenient` and `San::parse_bytes_lenient`, which also read castling with zeros, a promotion without `=` or in lowercase, and a pawn's capture without `x`, written back in the standard's form.

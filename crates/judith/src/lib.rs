@@ -25,6 +25,7 @@ mod san;
 mod setup;
 mod square;
 mod uci;
+mod zobrist;
 
 pub use bitboard::{Bitboard, Squares};
 pub use board::Board;
@@ -43,3 +44,4 @@ pub use san::{San, SanError, SanSyntaxError, Suffix};
 pub use setup::Setup;
 pub use square::{File, ParseSquareError, Rank, Square};
 pub use uci::{IllegalUciError, Uci, UciSyntaxError};
+pub use zobrist::Zobrist;
