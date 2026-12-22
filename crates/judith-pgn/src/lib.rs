@@ -1,6 +1,6 @@
-//! Streaming PGN reader: it splits a byte slice into games and calls a visitor for each tag, move, NAG, comment, variation and result of each.
+//! Streaming PGN reader: it splits a byte slice into games and calls a visitor for each tag, move, NAG, comment, variation and result of each, and a replayer that plays each game's main line through judith.
 //!
-//! A [`Reader`] reads the whole input in place, game after game: what it finds goes to a [`Visitor`] as slices of the input, never copied, each move as judith's [`San`](judith::San), and nothing is allocated. Each visitor method answers with a [`Control`], which lets the visitor skip what it does not need; faults go to [`Visitor::error`] as a [`PgnError`] and never stop the reading (decision 0010).
+//! A [`Reader`] reads the whole input in place, game after game: what it finds goes to a [`Visitor`] as slices of the input, never copied, each move as judith's [`San`](judith::San), and nothing is allocated. Each visitor method answers with a [`Control`], which lets the visitor skip what it does not need; faults go to [`Visitor::error`] as a [`PgnError`] and never stop the reading (decision 0010). A [`Replay`] is such a visitor: it converts each move of a game's main line to judith's [`Move`](judith::Move) and plays it, from the game's `FEN` tag when it has one, and hands a [`ReplayHandler`] each move with the position before it, then the final position and the result.
 //!
 //! It is MIT-licensed, like judith. Its design is in `docs/design.md`, at the root of the repository.
 //!

@@ -39,6 +39,37 @@ pub trait ReplayHandler<'input> {
 /// A visitor that replays each game's main line for a [`ReplayHandler`]: each SAN converted to its move with [`San::to_move_lenient`] (decision 0008) and played, from the position of the game's `FEN` tag when it has one, read by [`Position::from_fen_lenient`], else from the starting position. The `SetUp` tag is not read: a `FEN` tag is enough.
 ///
 /// It keeps the position of the game it reads, a `Copy` value, and allocates nothing. A move that converts to a legal move only is played, so the positions handed out are those of the rules.
+///
+/// ```
+/// use judith::{Move, Position, San};
+/// use judith_pgn::{Control, GameResult, Reader, Replay, ReplayHandler};
+///
+/// /// How many moves each game's main line holds, the FEN it ends on, and its result.
+/// #[derive(Default)]
+/// struct Ending {
+///     moves: usize,
+/// }
+///
+/// impl ReplayHandler<'_> for Ending {
+///     type Output = (usize, String, Option<GameResult>);
+///
+///     fn chess_move(&mut self, _position: &Position, _chess_move: Move, _san: San) -> Control {
+///         self.moves += 1;
+///         Control::Continue
+///     }
+///
+///     fn end_game(&mut self, position: &Position, result: Option<GameResult>) -> Self::Output {
+///         (core::mem::take(&mut self.moves), position.fen().to_string(), result)
+///     }
+/// }
+///
+/// let pgn = b"[Event \"Casual\"]\n\n1. e4 e5 2. Qh5 Nc6 (2... g6) 3. Bc4 Nf6?? 4. Qxf7# 1-0\n";
+/// let mut reader = Reader::new(pgn);
+/// let mut replay = Replay::new(Ending::default());
+/// let mate = String::from("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
+/// assert_eq!(reader.read_game(&mut replay), Some((7, mate, Some(GameResult::WhiteWins))));
+/// assert_eq!(reader.read_game(&mut replay), None);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Replay<'input, Handler> {
     handler: Handler,
