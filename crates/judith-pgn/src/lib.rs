@@ -1,36 +1,44 @@
-//! Streaming PGN reader: it splits a byte slice into games and calls a visitor for each tag, comment, variation and result of each.
+//! Streaming PGN reader: it splits a byte slice into games and calls a visitor for each tag, move, NAG, comment, variation and result of each.
 //!
-//! A [`Reader`] reads the whole input in place, game after game: what it finds goes to a [`Visitor`] as slices of the input, never copied, and nothing is allocated. Each visitor method answers with a [`Control`], which lets the visitor skip what it does not need; faults go to [`Visitor::error`] as a [`PgnError`] and never stop the reading (decision 0010).
+//! A [`Reader`] reads the whole input in place, game after game: what it finds goes to a [`Visitor`] as slices of the input, never copied, each move as judith's [`San`](judith::San), and nothing is allocated. Each visitor method answers with a [`Control`], which lets the visitor skip what it does not need; faults go to [`Visitor::error`] as a [`PgnError`] and never stop the reading (decision 0010).
 //!
 //! It is MIT-licensed, like judith. Its design is in `docs/design.md`, at the root of the repository.
 //!
 //! ```
+//! use judith::San;
 //! use judith_pgn::{Control, Reader, Visitor};
 //!
-//! /// Counts the tags of each game.
-//! struct Tags(usize);
+//! /// The number of tags of each game, and its moves, each written in the standard's form.
+//! #[derive(Default)]
+//! struct Game {
+//!     tags: usize,
+//!     moves: Vec<String>,
+//! }
 //!
-//! impl Visitor<'_> for Tags {
-//!     type Output = usize;
+//! impl Visitor<'_> for Game {
+//!     type Output = (usize, Vec<String>);
 //!
 //!     fn tag(&mut self, _name: &[u8], _value: &[u8]) -> Control {
-//!         self.0 += 1;
+//!         self.tags += 1;
 //!         Control::Continue
 //!     }
 //!
-//!     fn begin_movetext(&mut self) -> Control {
-//!         Control::Skip
+//!     fn san(&mut self, san: San, _token: &[u8]) -> Control {
+//!         self.moves.push(san.to_string());
+//!         Control::Continue
 //!     }
 //!
-//!     fn end_game(&mut self) -> usize {
-//!         core::mem::take(&mut self.0)
+//!     fn end_game(&mut self) -> (usize, Vec<String>) {
+//!         let game = core::mem::take(self);
+//!         (game.tags, game.moves)
 //!     }
 //! }
 //!
-//! let pgn = b"[Event \"Casual\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n";
+//! let pgn = b"[Event \"Casual\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6?? 4. Qxf7# 1-0\n";
 //! let mut reader = Reader::new(pgn);
-//! assert_eq!(reader.read_game(&mut Tags(0)), Some(2));
-//! assert_eq!(reader.read_game(&mut Tags(0)), None);
+//! let moves = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"];
+//! assert_eq!(reader.read_game(&mut Game::default()), Some((2, moves.map(String::from).to_vec())));
+//! assert_eq!(reader.read_game(&mut Game::default()), None);
 //! ```
 
 mod error;
