@@ -227,7 +227,7 @@ enum InTags {
     Comments(usize),
     /// The first of a run of comments followed by a Seven Tag Roster tag the game holds already: the run and the tag start the next game.
     NextGame,
-    /// Stray text after a tag on its line, more tags on the next line, which cannot start a movetext: the tag section goes on past it.
+    /// Stray text after a tag on its line, more tags on the next line, which starts no movetext: the tag section goes on past it.
     Stray,
     /// The movetext's first token.
     Movetext,
@@ -246,7 +246,10 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
         } else {
             InTags::Comments(offset)
         }
-    } else if !comment && tag_end.is_some_and(|end| cursor.strays_after_tag(end)) && !starts_movetext(cursor) {
+    } else if !comment
+        && tag_end.is_some_and(|end| cursor.strays_after_tag(end))
+        && !movetext_on_tag_line(cursor, roster)
+    {
         InTags::Stray
     } else {
         InTags::Movetext
@@ -276,6 +279,20 @@ fn read_word<'input, V: Visitor<'input>>(
         Some(Glyph::Unknown(offset)) => fault(skipping, visitor, start + offset, PgnErrorKind::InvalidNag),
         None => skipping,
     }
+}
+
+/// Whether the token at `cursor`, after a tag on its line, a tag pair opening the next line, starts the movetext: it can start one, and its line ends in a result, or the next line's tag is a Seven Tag Roster tag of `roster`, the game's, which starts the next game. Otherwise it is stray, and the tags after it stay in the game.
+fn movetext_on_tag_line(cursor: &Cursor<'_>, roster: u8) -> bool {
+    if !starts_movetext(cursor) {
+        return false;
+    }
+    if GameResult::from_token(movetext::unannotated(cursor.last_word_of_line())).is_some() {
+        return true;
+    }
+    let mut next = cursor.clone();
+    next.skip_line();
+    next.skip_blanks();
+    next.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0)
 }
 
 /// Whether the token at `cursor` can start a movetext: a variation, a NAG, a result, a move number alone, or a word read as SAN past its move number.

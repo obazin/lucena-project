@@ -153,6 +153,16 @@ impl<'input> Cursor<'input> {
         !between.contains(&b'\n') && self.opens_tag(self.line_end(self.offset) + 1)
     }
 
+    /// The last word of the cursor's line, up to its line feed: the bytes after the line's last whitespace.
+    pub(crate) fn last_word_of_line(&self) -> &'input [u8] {
+        let line = self.slice(self.offset, self.line_end(self.offset)).trim_ascii_end();
+        let start = line
+            .iter()
+            .rposition(|&byte| is_whitespace(byte))
+            .map_or(0, |space| space + 1);
+        line.get(start..).unwrap_or_default()
+    }
+
     /// Moves the cursor to the end of its line.
     pub(crate) fn skip_line(&mut self) {
         self.offset = self.line_end(self.offset);

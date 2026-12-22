@@ -16,7 +16,7 @@ pub struct PgnError {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
 pub enum PgnErrorKind {
-    /// A tag pair with no name, no quoted value or no closing bracket, found at its `[` (PGN standard, section 8.1). Reading resumes after its `]`, the first outside quotes, or at its line's end. Also stray text after a tag on its line when a tag pair opens the next line, text that cannot start a movetext (a move number, a move, a result, a variation, a NAG), found at the text and skipped to the line's end.
+    /// A tag pair with no name, no quoted value or no closing bracket, found at its `[` (PGN standard, section 8.1). Reading resumes after its `]`, the first outside quotes, or at its line's end. Also stray text after a tag on its line when a tag pair opens the next line, text that starts no movetext (a move number, a move, a result, a variation or a NAG, its line ending in a result or the next line repeating a Seven Tag Roster tag), found at the text and skipped to the line's end.
     MalformedTag,
     /// A tag value with no closing quote followed by `]` before another quote, the end of the input, a blank line or a line starting with `[`, found at its opening quote; reading resumes at the end of its first line.
     UnterminatedTagValue,

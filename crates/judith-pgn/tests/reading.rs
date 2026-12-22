@@ -1185,6 +1185,53 @@ fn a_movetext_on_its_last_tags_line_is_read() {
     }
 }
 
+/// Text after a tag on its line that could start a movetext, but neither ends its line with a result nor comes before a Seven Tag Roster tag the game holds already, is stray: the tags after it stay in the game.
+#[test]
+fn a_move_like_stray_after_a_tag_keeps_the_tags_together() {
+    for stray in ["Nf3", "2024", "...", "("] {
+        let input = format!("[Event \"a\"]\n[Site \"b\"] {stray}\n[Date \"c\"]\n\n1. e4 *");
+        assert_eq!(
+            games(input.as_bytes()),
+            vec![vec![
+                BeginTags,
+                tag("Event", "a"),
+                tag("Site", "b"),
+                error(PgnErrorKind::MalformedTag, 23),
+                tag("Date", "c"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame,
+            ]],
+            "{stray}"
+        );
+    }
+}
+
+/// A movetext on its last tag's line, with no result, before the next game's tags: the repeated Seven Tag Roster tag ends the game.
+#[test]
+fn a_movetext_on_its_tag_line_ends_at_a_repeated_roster_tag() {
+    assert_eq!(
+        games_with_moves(b"[Event \"a\"] 1. e4 e5\n[Event \"b\"]\n*"),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "a"),
+                BeginMovetext,
+                san("e4", "e4"),
+                san("e5", "e5"),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "b"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
 /// Files joined end to end: a byte-order mark between two tokens is skipped, even with no line feed before it, and a `%` right after one that starts a line is in the first column, so it escapes the line.
 #[test]
 fn a_byte_order_mark_between_tokens_is_skipped() {
