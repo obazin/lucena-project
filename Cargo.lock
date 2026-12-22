@@ -300,6 +300,7 @@ dependencies = [
  "chess",
  "criterion",
  "judith",
+ "judith-pgn",
  "pgn-reader",
  "shakmaty",
 ]

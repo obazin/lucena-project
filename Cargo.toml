@@ -11,6 +11,7 @@ repository = "https://github.com/obazin/judith"
 
 [workspace.dependencies]
 judith = { path = "crates/judith", version = "0.0.0" }
+judith-pgn = { path = "crates/judith-pgn", version = "0.0.0" }
 
 # Lints every member opts into with `[lints] workspace = true`. Clippy runs with
 # `-D warnings` in the gates (.claude/rules/quality-gates.md), so a warning here
