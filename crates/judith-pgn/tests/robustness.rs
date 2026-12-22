@@ -6,7 +6,7 @@ use judith_pgn::{
 };
 
 /// The hand-written fixtures of `tests/fixtures`, the replay's among them.
-const FIXTURES: [&[u8]; 26] = [
+const FIXTURES: [&[u8]; 27] = [
     include_bytes!("fixtures/tags.pgn"),
     include_bytes!("fixtures/results.pgn"),
     include_bytes!("fixtures/missing-result.pgn"),
@@ -33,6 +33,7 @@ const FIXTURES: [&[u8]; 26] = [
     include_bytes!("fixtures/replay/bad-fen.pgn"),
     include_bytes!("fixtures/replay/variant.pgn"),
     include_bytes!("fixtures/replay/unplayable-moves.pgn"),
+    include_bytes!("fixtures/replay/rules.pgn"),
 ];
 
 /// A visitor answering every event with the same control, counting the events and failing at the first past its limit.

@@ -1,0 +1,77 @@
+[Event "En passant by White"]
+[SetUp "1"]
+[FEN "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"]
+
+1. exd6 Kd7 *
+
+[Event "En passant by Black"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1"]
+
+1... exd3 2. Kd2 *
+
+[Event "En passant taking the checking pawn"]
+[SetUp "1"]
+[FEN "4k3/3p4/8/4P3/4K3/8/8/8 b - - 0 1"]
+
+1... d5+ 2. exd6 Kd7 *
+
+[Event "Promotions by White, pushing"]
+[SetUp "1"]
+[FEN "4k3/PP6/8/8/8/8/8/4K3 w - - 0 1"]
+
+1. a8=Q+ Kd7 2. b8=N+ Kc7 *
+
+[Event "Promotions by White, capturing"]
+[SetUp "1"]
+[FEN "1r1rk3/P1P5/8/8/8/8/8/4K3 w - - 0 1"]
+
+1. axb8=R Kf7 2. cxd8=B Ke6 *
+
+[Event "Promotions by Black"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/p1p5/1R2K3 b - - 0 1"]
+
+1... axb1=Q+ 2. Kd2 c1=R 3. Ke3 *
+
+[Event "Promotions by Black to a bishop and a knight"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/pp6/2R1K3 b - - 0 1"]
+
+1... bxc1=B 2. Kd1 a1=N *
+
+[Event "Long castling by White"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1"]
+
+1. O-O-O Ke7 *
+
+[Event "Long castling by Black"]
+[SetUp "1"]
+[FEN "r3k3/8/8/8/8/8/8/4K3 b q - 0 1"]
+
+1... O-O-O 2. Ke2 *
+
+[Event "Disambiguation by file"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/1N1NK3 w - - 0 1"]
+
+1. Nbc3 Kd7 *
+
+[Event "Disambiguation by rank"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/R7/8/R7/4K3 w - - 0 1"]
+
+1. R4a3 Kd7 *
+
+[Event "Disambiguation by file and rank"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/Q7/8/Q1Q1K3 w - - 0 1"]
+
+1. Qa1b2 Kd7 *
+
+[Event "A pinned knight needing no disambiguation"]
+[SetUp "1"]
+[FEN "4r2k/8/8/8/8/8/4N3/1N2K3 w - - 0 1"]
+
+1. Nc3 Kg8 *

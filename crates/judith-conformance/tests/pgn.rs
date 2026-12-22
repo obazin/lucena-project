@@ -770,8 +770,12 @@ fn the_corpus_replays_as_shakmaty_plays_it() {
     assert!(counts.en_passant_squares > counts.legal_en_passant_squares);
 }
 
-/// The fixtures with no fault whose games and main-line moves pgn-reader reads as judith does, each replayed: from a `FEN` tag, past variations, comments, and NAGs and glyphs between moves (`annotated.pgn`), and up to a result missing.
-const REPLAYED_FIXTURES: [(&str, &[u8]); 12] = [
+/// The fixtures with no fault whose games and main-line moves pgn-reader reads as judith does, each replayed: from a `FEN` tag, past variations, comments, and NAGs and glyphs between moves (`annotated.pgn`), up to a result missing, and through en passant, the four promotions, long castling and disambiguation (`replay/rules.pgn`).
+const REPLAYED_FIXTURES: [(&str, &[u8]); 13] = [
+    (
+        "replay/rules.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/replay/rules.pgn"),
+    ),
     ("annotated.pgn", include_bytes!("fixtures/annotated.pgn")),
     (
         "replay/standard-example.pgn",
@@ -821,7 +825,16 @@ fn the_fixtures_with_no_fault_replay_as_shakmaty_plays_them() {
         let (judith, _) = judith_replays(input, usize::MAX);
         match reference_replays(input, usize::MAX) {
             Ok(reference) if reference == judith => {}
-            Ok(reference) => failures.push(format!("{name}:\n  judith:   {judith:?}\n  shakmaty: {reference:?}")),
+            Ok(reference) => {
+                let game = judith.iter().zip(&reference).position(|(ours, theirs)| ours != theirs);
+                failures.push(match game {
+                    Some(index) => format!(
+                        "{name}, game {index}:\n  judith:   {:?}\n  shakmaty: {:?}",
+                        judith[index], reference[index]
+                    ),
+                    None => format!("{name}: {} games against {}", judith.len(), reference.len()),
+                });
+            }
             Err(error) => failures.push(format!("{name}: {error}")),
         }
     }
