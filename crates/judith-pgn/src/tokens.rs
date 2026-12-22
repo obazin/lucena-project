@@ -279,11 +279,15 @@ impl<'input> Cursor<'input> {
         PgnError::new(open, PgnErrorKind::MalformedTag)
     }
 
-    /// Reads a word of the movetext: every byte up to whitespace or the start of another token, or a byte such as a stray `}` alone, so that a word is never empty.
+    /// Reads a word of the movetext: every byte up to whitespace or the start of another token, or a byte such as a stray `}` alone, so that a word is never empty. A `*` takes the run of `!` and `?` right after it, a glyph glued to the result.
     pub(crate) fn word(&mut self) -> &'input [u8] {
         let start = self.offset;
         let mut end = start + 1;
-        if !self.peek().is_some_and(ends_word) {
+        if self.peek() == Some(b'*') {
+            while matches!(self.input.get(end), Some(b'!' | b'?')) {
+                end += 1;
+            }
+        } else if !self.peek().is_some_and(ends_word) {
             while self.input.get(end).is_some_and(|&byte| !ends_word(byte)) {
                 end += 1;
             }
@@ -359,6 +363,16 @@ mod tests {
     }
 
     /// A word takes at least one byte, so the reader always advances.
+    /// A `*` ends a word by itself, but takes the glyph glued to it.
+    #[test]
+    fn a_star_takes_its_glyph() {
+        let mut cursor = Cursor::new(b"*?!e4 *", 0);
+        assert_eq!(cursor.word(), b"*?!");
+        assert_eq!(cursor.word(), b"e4");
+        cursor.skip_blanks();
+        assert_eq!(cursor.word(), b"*");
+    }
+
     #[test]
     fn a_word_takes_at_least_one_byte() {
         let mut cursor = Cursor::new(b"}e4{", 0);

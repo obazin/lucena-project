@@ -17,7 +17,7 @@ pub enum Control {
 
 /// What a program does with the games a [`Reader`](crate::Reader) reads.
 ///
-/// For each game the reader calls, in the order of the input: [`begin_tags`](Visitor::begin_tags), [`tag`](Visitor::tag) for each tag pair and [`comment`](Visitor::comment) for the comments before or among them, [`begin_movetext`](Visitor::begin_movetext), then [`result`](Visitor::result) when the game ends at its result, and [`end_game`](Visitor::end_game), whose value [`Reader::read_game`](crate::Reader::read_game) returns. [`error`](Visitor::error) comes wherever a fault is found. Every method but `end_game` has a default that does nothing and continues, so a visitor writes only those it needs.
+/// For each game the reader calls, in the order of the input: [`begin_tags`](Visitor::begin_tags), [`tag`](Visitor::tag) for each tag pair and [`comment`](Visitor::comment) for the comments before or among them, [`begin_movetext`](Visitor::begin_movetext), then for the movetext, in its order, [`san`](Visitor::san) for each move, [`nag`](Visitor::nag) for each NAG or annotation glyph, [`comment`](Visitor::comment), and [`begin_variation`](Visitor::begin_variation) and [`end_variation`](Visitor::end_variation) around each variation, then [`result`](Visitor::result) when the game ends at its result, and [`end_game`](Visitor::end_game), whose value [`Reader::read_game`](crate::Reader::read_game) returns. [`error`](Visitor::error) comes wherever a fault is found. Every method but `end_game` has a default that does nothing and continues, so a visitor writes only those it needs.
 ///
 /// The slices handed out borrow the input for `'input`, so a visitor may keep them: a tag's value is the input's bytes between the quotes, never copied.
 pub trait Visitor<'input> {
@@ -46,13 +46,13 @@ pub trait Visitor<'input> {
         Control::Continue
     }
 
-    /// A move (PGN standard, section 8.2.3), read as lenient SAN (`San::parse_bytes_lenient`, decision 0008): `san` the move, written in the standard's form by its `Display`, and `token` the bytes it was read from, past the move number before it (section 8.2.2). A word of the movetext that is no SAN goes to [`Visitor::error`] as [`PgnErrorKind::InvalidSan`](crate::PgnErrorKind::InvalidSan).
+    /// A move (PGN standard, section 8.2.3), read as lenient SAN (`San::parse_bytes_lenient`, decision 0008): `san` the move, written in the standard's form by its `Display`, and `token` the bytes it was read from: the word without the move number before it (section 8.2.2), the `e.p.` and the annotation glyph after it. A word of the movetext that is no SAN goes to [`Visitor::error`] as [`PgnErrorKind::InvalidSan`](crate::PgnErrorKind::InvalidSan).
     fn san(&mut self, san: San, token: &'input [u8]) -> Control {
         let _ = (san, token);
         Control::Continue
     }
 
-    /// A NAG (PGN standard, section 8.2.4), in its place in the movetext.
+    /// A NAG (PGN standard, section 8.2.4), in its place in the movetext. An annotation glyph glued to a move or standing alone, `!`, `?`, `!!`, `??`, `!?` or `?!`, is given as its NAG, 1 to 6, after the move.
     fn nag(&mut self, nag: Nag) -> Control {
         let _ = nag;
         Control::Continue

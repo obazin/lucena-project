@@ -3,7 +3,7 @@
 use judith_pgn::{Control, Reader, Visitor};
 
 /// The hand-written fixtures of `tests/fixtures`.
-const FIXTURES: [&[u8]; 18] = [
+const FIXTURES: [&[u8]; 19] = [
     include_bytes!("fixtures/tags.pgn"),
     include_bytes!("fixtures/results.pgn"),
     include_bytes!("fixtures/missing-result.pgn"),
@@ -22,6 +22,7 @@ const FIXTURES: [&[u8]; 18] = [
     include_bytes!("fixtures/errors/invalid-nag.pgn"),
     include_bytes!("fixtures/moves.pgn"),
     include_bytes!("fixtures/errors/invalid-san.pgn"),
+    include_bytes!("fixtures/glyphs.pgn"),
 ];
 
 /// A visitor answering every event with the same control, counting the games.

@@ -28,7 +28,7 @@ pub enum PgnErrorKind {
     UnclosedVariation,
     /// A result inside a variation, found at it: it ends neither the variation nor the game (PGN standard, section 8.2.6).
     ResultInVariation,
-    /// A NAG above 255, or a `$` with no digit after it, found at its `$` (PGN standard, section 8.2.4).
+    /// A NAG above 255, or a `$` with no digit after it, found at its `$` (PGN standard, section 8.2.4); or a run of `!` and `?` ending a word that is none of the six annotation glyphs, found at its first byte, the move before it read.
     InvalidNag,
     /// A word of the movetext that is neither a move number, a result nor a SAN read leniently (PGN standard, section 8.2.3; decision 0008), found at its first byte past the move number; the null move `--` is one. judith's error says why, and is the error's [`source`](Error::source).
     InvalidSan(SanSyntaxError),

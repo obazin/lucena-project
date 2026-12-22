@@ -1049,3 +1049,103 @@ fn no_move_is_read_in_a_skipped_variation() {
         ]]
     );
 }
+
+/// Section 8.2.4: the six annotation glyphs, glued to their move or standing alone, are NAGs 1 to 6 given after the move; a check sign comes before them. Any other run of `!` and `?` after a move is a fault at its first byte, the move kept. `e.p.` after an en passant capture, glued or alone, is no part of the move (decision 0008).
+#[test]
+fn annotation_glyphs_are_nags_after_their_move() {
+    assert_eq!(
+        games_with_moves(include_bytes!("fixtures/glyphs.pgn")),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            san("e4", "e4"),
+            Event::Nag(1),
+            san("e5", "e5"),
+            Event::Nag(2),
+            san("Nf3", "Nf3"),
+            Event::Nag(3),
+            san("Nc6", "Nc6"),
+            Event::Nag(4),
+            san("Bb5", "Bb5"),
+            Event::Nag(5),
+            san("a6", "a6"),
+            Event::Nag(6),
+            san("Ba4", "Ba4"),
+            Event::Nag(1),
+            san("Nf6", "Nf6"),
+            Event::Nag(4),
+            san("O-O+", "O-O+"),
+            Event::Nag(5),
+            san("Nf3", "Nf3"),
+            error(PgnErrorKind::InvalidNag, 69),
+            san("exd6", "exd6"),
+            san("exd6", "exd6"),
+            san("exd6", "exd6"),
+            Event::Nag(1),
+            san("exd6", "exd6"),
+            Event::Nag(1),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A move the visitor answers with `Stop` ends the game before the NAG of its glyph.
+#[test]
+fn a_glyph_follows_its_move_into_a_stop() {
+    let stop_at_moves = |event: &Event| {
+        if matches!(event, Event::San(..)) {
+            Control::Stop
+        } else {
+            Control::Continue
+        }
+    };
+    assert_eq!(
+        record(b"1. e4! e5 *", stop_at_moves, true),
+        vec![vec![BeginTags, BeginMovetext, san("e4", "e4"), EndGame]]
+    );
+}
+
+/// A glyph glued to a word that is no SAN annotates no move: it is dropped with the word, rather than given after the move before.
+#[test]
+fn a_glyph_on_a_refused_move_is_dropped() {
+    assert_eq!(
+        games_with_moves(b"1. e4 Zz9! e5 Xe4!!! *"),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            san("e4", "e4"),
+            error(PgnErrorKind::InvalidSan(SanSyntaxError::Role), 6),
+            san("e5", "e5"),
+            error(PgnErrorKind::InvalidSan(SanSyntaxError::Role), 14),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// A result with a glyph glued to it still ends its game (section 8.2.6), `*` too, though it ends a word by itself; the glyph annotates no move and is dropped.
+#[test]
+fn a_result_with_a_glyph_ends_its_game() {
+    for (first, ended) in [
+        ("1-0!", GameResult::WhiteWins),
+        ("*!", GameResult::Unknown),
+        ("*?!", GameResult::Unknown),
+    ] {
+        let input = format!("1. e4 e5 {first}\n[Event \"Next\"]\n*\n");
+        assert_eq!(
+            games(input.as_bytes()),
+            vec![
+                vec![BeginTags, BeginMovetext, result(ended), EndGame],
+                vec![
+                    BeginTags,
+                    tag("Event", "Next"),
+                    BeginMovetext,
+                    result(GameResult::Unknown),
+                    EndGame
+                ],
+            ],
+            "{first}"
+        );
+    }
+}

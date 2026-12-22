@@ -3,7 +3,8 @@
 use crate::tokens::{BYTE_ORDER_MARK, Cursor};
 use judith::San;
 
-use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor, movetext};
+use crate::movetext::{self, Glyph};
+use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor};
 
 /// Reads PGN from a byte slice, a game at a time (decision 0010).
 ///
@@ -196,8 +197,8 @@ impl<'input> Reader<'input> {
                 }
                 _ => {
                     let word = cursor.word();
-                    let Some(result) = GameResult::from_token(word) else {
-                        skipping = read_move(skipping, visitor, word, start);
+                    let Some(result) = GameResult::from_token(movetext::unannotated(word)) else {
+                        skipping = read_word(skipping, visitor, word, start);
                         continue;
                     };
                     if depth > 0 {
@@ -252,8 +253,8 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
     }
 }
 
-/// Hands the move a movetext word at `start` holds, read as lenient SAN past its move number, to [`Visitor::san`], or the fault of a word that is no SAN to [`Visitor::error`], unless it is skipped: nothing is read while skipping.
-fn read_move<'input, V: Visitor<'input>>(
+/// Hands the move a movetext word at `start` holds, read as lenient SAN past its move number, to [`Visitor::san`], then the NAG of its annotation glyph to [`Visitor::nag`], unless they are skipped: nothing is read while skipping. A word that is no SAN is a fault, its glyph dropped with it, since it annotates no move; a run of `!` and `?` that is no glyph is a fault after its move.
+fn read_word<'input, V: Visitor<'input>>(
     skipping: Skipping,
     visitor: &mut V,
     word: &'input [u8],
@@ -262,12 +263,19 @@ fn read_move<'input, V: Visitor<'input>>(
     if skipping != Skipping::Nothing {
         return skipping;
     }
-    let Some((offset, token)) = movetext::move_of(word) else {
-        return skipping;
-    };
-    let san =
-        San::parse_bytes_lenient(token).map_err(|error| PgnError::new(start + offset, PgnErrorKind::InvalidSan(error)));
-    report(skipping, visitor, san, |visitor, san| visitor.san(san, token))
+    let parts = movetext::parts(word);
+    let mut skipping = skipping;
+    if let Some((offset, token)) = parts.san {
+        match San::parse_bytes_lenient(token) {
+            Ok(san) => skipping = Skipping::after(visitor.san(san, token), Skipping::Nothing),
+            Err(error) => return fault(skipping, visitor, start + offset, PgnErrorKind::InvalidSan(error)),
+        }
+    }
+    match parts.glyph {
+        Some(Glyph::Nag(nag)) => report(skipping, visitor, Ok(nag), V::nag),
+        Some(Glyph::Unknown(offset)) => fault(skipping, visitor, start + offset, PgnErrorKind::InvalidNag),
+        None => skipping,
+    }
 }
 
 /// Hands a token read to the visitor through `method`, or its fault to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
