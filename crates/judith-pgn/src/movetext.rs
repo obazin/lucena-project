@@ -27,6 +27,15 @@ pub(crate) fn parts(word: &[u8]) -> Parts<'_> {
             glyph: None,
         };
     }
+    // The other words are mostly a move number alone: digits, then periods to its end.
+    let digits = word.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    if digits > 0
+        && word
+            .get(digits..)
+            .is_some_and(|periods| periods.iter().all(|&byte| byte == b'.'))
+    {
+        return Parts { san: None, glyph: None };
+    }
     parts_of_any(word)
 }
 
@@ -190,7 +199,7 @@ mod tests {
         assert_eq!(parts(b"e.p.!"), Parts { san: None, glyph: good });
     }
 
-    /// A word that is a move alone is split the short way as any word is split: every word of up to four bytes from an alphabet of letters, digits, periods, glyphs and stray bytes.
+    /// A word that is a move alone, or a move number alone, is split the short way as any word is split: every word of up to four bytes from an alphabet of letters, digits, periods, glyphs and stray bytes.
     #[test]
     fn a_move_alone_is_split_as_any_word() {
         const ALPHABET: &[u8] = b"aeNO1.!?p[]<>}-";
