@@ -179,7 +179,7 @@ impl<'input> Cursor<'input> {
 
     /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name, a quoted value, `]`, with spaces or tabs between them or none.
     ///
-    /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines when that quote comes before a blank line or a line opening a tag (section 7 allows neither). Else the value is unterminated, the cursor left at its first line's end, and a tag whose value closes with no `]` after it is malformed, the cursor left at that line's end. An escaped byte is skipped over, never unescaped.
+    /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines when that quote is the first one on them and comes before a blank line or a line starting with `[` (section 7 allows neither). Else the value is unterminated, the cursor left at its first line's end, and a tag whose value closes on its first line with no `]` after it is malformed, the cursor left at that line's end. An escaped byte is skipped over, never unescaped.
     pub(crate) fn tag(&mut self) -> Result<Tag<'input>, PgnError> {
         let open = self.offset;
         let name_start = self.after_spaces(open + 1);
@@ -204,6 +204,10 @@ impl<'input> Cursor<'input> {
                         self.offset = bracket + 1;
                         return Ok((self.slice(name_start, name_end), self.slice(quote + 1, cursor)));
                     }
+                    if first_line_end.is_some() {
+                        // A quote past the first line closes nothing: the value is left open.
+                        break;
+                    }
                     closed = true;
                     cursor += 1;
                 }
@@ -211,7 +215,7 @@ impl<'input> Cursor<'input> {
                 Some(b'\n') if closed => break,
                 Some(b'\n') => {
                     first_line_end.get_or_insert(cursor);
-                    if self.opens_tag(cursor + 1) || self.is_blank_line(cursor + 1) {
+                    if self.input.get(self.after_spaces(cursor + 1)) == Some(&b'[') || self.is_blank_line(cursor + 1) {
                         break;
                     }
                     cursor += 1;

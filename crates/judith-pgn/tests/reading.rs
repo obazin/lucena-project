@@ -799,3 +799,52 @@ fn comments_before_a_repeated_roster_tag_belong_to_the_new_game() {
         ]
     );
 }
+
+/// A tag value left open, a quote on a later line with no `]` after it, is still unterminated at its first line, whose next lines are the movetext.
+#[test]
+fn a_stray_quote_after_an_open_value_leaves_it_unterminated() {
+    assert_eq!(
+        games(b"[Event \"A\n1. e4 {He said \"hi\"} e5 1-0\n\n[Event \"B\"]\n\n1. d4 *"),
+        vec![
+            vec![
+                BeginTags,
+                error(PgnErrorKind::UnterminatedTagValue, 7),
+                BeginMovetext,
+                comment(r#"He said "hi""#),
+                result(GameResult::WhiteWins),
+                EndGame,
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// In a movetext, a comment stays with it: after a game missing its result, the comments before the next game's tags are that game's, read without looking ahead.
+#[test]
+fn comments_at_the_end_of_a_movetext_missing_its_result_stay_with_it() {
+    assert_eq!(
+        games(b"[Event \"A\"]\n\n1. e4 e5\n{Game B notes}\n[Event \"B\"]\n1. d4 *"),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "A"),
+                BeginMovetext,
+                comment("Game B notes"),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
