@@ -1,0 +1,4 @@
+[Event "A"]
+1. e4 1-0
+[Event "B"]
+1. d4 0-1 [Event "C"] *

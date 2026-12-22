@@ -1,0 +1,311 @@
+//! The reader against hand-written fixtures, each game's events in order as the PGN standard defines them: tags (section 8.1), comments (section 5), the escape mechanism (section 6), variations (section 8.2.5) and results (section 8.2.6).
+
+use core::fmt::{self, Debug, Formatter};
+
+use judith_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
+
+/// Bytes of the input, shown as escaped ASCII when a test fails.
+#[derive(Clone, PartialEq, Eq)]
+struct Text(Vec<u8>);
+
+impl Debug for Text {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(formatter, "\"{}\"", self.0.escape_ascii())
+    }
+}
+
+/// One call the reader made to the visitor.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Event {
+    BeginTags,
+    Tag(Text, Text),
+    BeginMovetext,
+    Result(GameResult),
+    Error(PgnErrorKind, usize),
+    EndGame,
+}
+
+use Event::{BeginMovetext, BeginTags, EndGame};
+
+fn tag(name: &str, value: &str) -> Event {
+    Event::Tag(Text(name.as_bytes().to_vec()), Text(value.as_bytes().to_vec()))
+}
+
+fn error(kind: PgnErrorKind, offset: usize) -> Event {
+    Event::Error(kind, offset)
+}
+
+fn result(result: GameResult) -> Event {
+    Event::Result(result)
+}
+
+/// A visitor recording every event, answering each with `control`.
+struct Recorder {
+    events: Vec<Event>,
+    control: fn(&Event) -> Control,
+}
+
+impl Recorder {
+    fn record(&mut self, event: Event) -> Control {
+        let control = (self.control)(&event);
+        self.events.push(event);
+        control
+    }
+}
+
+impl<'input> Visitor<'input> for Recorder {
+    type Output = Vec<Event>;
+
+    fn begin_tags(&mut self) -> Control {
+        self.record(BeginTags)
+    }
+
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
+        self.record(Event::Tag(Text(name.to_vec()), Text(value.to_vec())))
+    }
+
+    fn begin_movetext(&mut self) -> Control {
+        self.record(BeginMovetext)
+    }
+
+    fn result(&mut self, result: GameResult) -> Control {
+        self.record(Event::Result(result))
+    }
+
+    fn error(&mut self, error: PgnError) -> Control {
+        self.record(Event::Error(error.kind(), error.offset()))
+    }
+
+    fn end_game(&mut self) -> Vec<Event> {
+        self.events.push(EndGame);
+        core::mem::take(&mut self.events)
+    }
+}
+
+/// Every game of `input`, each visitor method answered by `control`.
+fn games_with(input: &[u8], control: fn(&Event) -> Control) -> Vec<Vec<Event>> {
+    let mut reader = Reader::new(input);
+    let mut recorder = Recorder {
+        events: Vec::new(),
+        control,
+    };
+    let mut games = Vec::new();
+    while let Some(game) = reader.read_game(&mut recorder) {
+        games.push(game);
+    }
+    games
+}
+
+fn games(input: &[u8]) -> Vec<Vec<Event>> {
+    games_with(input, |_| Control::Continue)
+}
+
+/// Section 8.1: the tag pairs of the standard's example game, an escaped quote and backslash left as written (section 7), an empty value, and spaces inside the brackets or none between the name and the value.
+#[test]
+fn tags_are_read_as_their_name_and_raw_value() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "F/S Return Match"),
+        tag("Site", "Belgrade, Serbia JUG"),
+        tag("Date", "1992.11.04"),
+        tag("Round", "29"),
+        tag("White", "Fischer, Robert J."),
+        tag("Black", "Spassky, Boris V."),
+        tag("Result", "1/2-1/2"),
+        tag("Annotator", r#"A \"quoted\" name, a backslash \\ too"#),
+        tag("Empty", ""),
+        tag("Spaced", "value"),
+        tag("Joined", "value"),
+        BeginMovetext,
+        result(GameResult::Draw),
+        EndGame,
+    ];
+    assert_eq!(games(include_bytes!("fixtures/tags.pgn")), vec![expected]);
+}
+
+/// Section 8.2.6: the four game termination markers, each ending its game.
+#[test]
+fn each_result_ends_its_game() {
+    let game = |event: &str, outcome: GameResult| {
+        vec![BeginTags, tag("Event", event), BeginMovetext, result(outcome), EndGame]
+    };
+    assert_eq!(
+        games(include_bytes!("fixtures/results.pgn")),
+        vec![
+            game("A", GameResult::WhiteWins),
+            game("B", GameResult::BlackWins),
+            game("C", GameResult::Draw),
+            game("D", GameResult::Unknown),
+        ]
+    );
+}
+
+/// A game without its result ends where the next tag section starts, or at the end of the input.
+#[test]
+fn a_game_missing_its_result_ends_at_the_next_tags_or_the_end() {
+    assert_eq!(
+        games(include_bytes!("fixtures/missing-result.pgn")),
+        vec![
+            vec![BeginTags, tag("Event", "A"), BeginMovetext, EndGame],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+            vec![BeginTags, tag("Event", "C"), BeginMovetext, EndGame],
+        ]
+    );
+}
+
+/// Games need no blank line between them, nor a line of their own.
+#[test]
+fn games_with_no_blank_line_between_them_are_told_apart() {
+    assert_eq!(
+        games(include_bytes!("fixtures/adjacent-games.pgn")),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "A"),
+                BeginMovetext,
+                result(GameResult::WhiteWins),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::BlackWins),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "C"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A game with no tag section still begins and ends its tags.
+#[test]
+fn a_game_without_tags_has_an_empty_tag_section() {
+    assert_eq!(
+        games(include_bytes!("fixtures/no-tags.pgn")),
+        vec![vec![BeginTags, BeginMovetext, result(GameResult::Unknown), EndGame]]
+    );
+}
+
+/// A byte-order mark at the start of the input is no part of the first game.
+#[test]
+fn a_byte_order_mark_is_skipped() {
+    assert_eq!(
+        games(include_bytes!("fixtures/byte-order-mark.pgn")),
+        vec![vec![
+            BeginTags,
+            tag("Event", "A"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame
+        ]]
+    );
+}
+
+/// No byte, or nothing but whitespace, holds no game.
+#[test]
+fn empty_input_holds_no_game() {
+    assert_eq!(games(b""), Vec::<Vec<Event>>::new());
+    assert_eq!(games(b" \t\r\n\n"), Vec::<Vec<Event>>::new());
+    assert_eq!(games(&[0xEF, 0xBB, 0xBF]), Vec::<Vec<Event>>::new());
+}
+
+/// Bytes that are not UTF-8 are handed out as they are.
+#[test]
+fn tag_values_are_bytes_never_checked_as_utf8() {
+    let expected = vec![
+        BeginTags,
+        Event::Tag(Text(b"Event".to_vec()), Text(vec![0xFF, 0xFE])),
+        BeginMovetext,
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    assert_eq!(games(b"[Event \"\xFF\xFE\"]\n\n1. e4 \xFF *\n"), vec![expected]);
+}
+
+/// A tag with no name, no value or no closing bracket: an error at its `[`, reading resuming after the next `]` or at the line's end.
+#[test]
+fn a_malformed_tag_is_an_error_at_its_bracket() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        error(PgnErrorKind::MalformedTag, 12),
+        error(PgnErrorKind::MalformedTag, 19),
+        error(PgnErrorKind::MalformedTag, 32),
+        tag("Round", "1"),
+        BeginMovetext,
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/malformed-tag.pgn")),
+        vec![expected]
+    );
+}
+
+/// A tag value whose line or input ends before its closing quote: an error at its opening quote (section 7: a string holds no newline).
+#[test]
+fn an_unterminated_tag_value_is_an_error_at_its_quote() {
+    let expected = vec![
+        BeginTags,
+        error(PgnErrorKind::UnterminatedTagValue, 7),
+        tag("Site", "B"),
+        BeginMovetext,
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/unterminated-tag-value.pgn")),
+        vec![expected]
+    );
+    assert_eq!(
+        games(b"[Event \"A"),
+        vec![vec![
+            BeginTags,
+            error(PgnErrorKind::UnterminatedTagValue, 7),
+            BeginMovetext,
+            EndGame
+        ]]
+    );
+}
+
+/// `Stop` ends the game at once, its rest read without events; `Skip` from `error` skips the rest of the game.
+#[test]
+fn stop_and_skip_after_an_error_end_the_game() {
+    let stop_at_tags = games_with(include_bytes!("fixtures/results.pgn"), |event| {
+        if *event == BeginTags {
+            Control::Stop
+        } else {
+            Control::Continue
+        }
+    });
+    assert_eq!(stop_at_tags, vec![vec![BeginTags, EndGame]; 4]);
+    let skip_after_error = games_with(include_bytes!("fixtures/errors/malformed-tag.pgn"), |event| {
+        if matches!(event, Event::Error(..)) {
+            Control::Skip
+        } else {
+            Control::Continue
+        }
+    });
+    assert_eq!(
+        skip_after_error,
+        vec![vec![
+            BeginTags,
+            tag("Event", "A"),
+            error(PgnErrorKind::MalformedTag, 12),
+            EndGame
+        ]]
+    );
+}
