@@ -325,6 +325,51 @@ fn stray_text_after_a_comment_after_a_tag_is_skipped_when_tags_follow() {
     );
 }
 
+/// Stray text after a tag ends at the next comment or tag pair on its line, which are read as anywhere else: its words, however many, are one fault, and a `[` opening no tag is part of it.
+#[test]
+fn the_rest_of_a_stray_line_is_read() {
+    assert_eq!(
+        games(b"[Event \"a\"] junk [Site \"b\"]\n[Date \"c\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "a"),
+            error(PgnErrorKind::MalformedTag, 12),
+            tag("Site", "b"),
+            tag("Date", "c"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+    assert_eq!(
+        games(b"[Event \"a\"] {c} two words {d} ; e\n[Site \"b\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "a"),
+            comment("c"),
+            error(PgnErrorKind::MalformedTag, 16),
+            comment("d"),
+            comment(" e"),
+            tag("Site", "b"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+    assert_eq!(
+        games(b"[Event \"a\"] junk [%clk 1:00] more\n[Site \"b\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "a"),
+            error(PgnErrorKind::MalformedTag, 12),
+            tag("Site", "b"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
 /// No byte, or nothing but whitespace, holds no game.
 #[test]
 fn empty_input_holds_no_game() {

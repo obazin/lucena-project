@@ -141,7 +141,7 @@ impl<'input> Reader<'input> {
                     InTags::NextGame => break,
                     InTags::Stray => {
                         skipping = fault(skipping, visitor, start, PgnErrorKind::MalformedTag);
-                        cursor.skip_line();
+                        cursor.skip_stray_text();
                         continue;
                     }
                     InTags::Movetext => {

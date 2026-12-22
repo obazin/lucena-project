@@ -168,6 +168,18 @@ impl<'input> Cursor<'input> {
         self.offset = self.line_end(self.offset);
     }
 
+    /// Moves the cursor past stray text in a tag section: to the next comment or tag pair on its line, which are read as anywhere else, or to the line's end. A `[` opening no tag is part of the stray text.
+    pub(crate) fn skip_stray_text(&mut self) {
+        let end = self.line_end(self.offset);
+        while self.offset < end {
+            match self.input.get(self.offset) {
+                Some(b'{' | b';') => break,
+                Some(b'[') if self.opens_tag(self.offset) => break,
+                _ => self.offset += 1,
+            }
+        }
+    }
+
     /// Whether a tag pair opens at the cursor.
     pub(crate) fn at_tag(&self) -> bool {
         self.opens_tag(self.offset)
