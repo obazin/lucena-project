@@ -2,7 +2,7 @@
 
 ## What is measured
 
-The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for judith alone, and a comparison bench in `crates/judith-conformance/` running the same work on judith, shakmaty and chess on the same machine.
+The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for judith alone, and a comparison bench in `crates/judith-conformance/` running the same work on judith, shakmaty and chess on the same machine (judith and shakmaty alone for the hash, chess's hash being another).
 
 ## How
 
@@ -50,6 +50,28 @@ Keeping the hash grows a position from 96 to 104 bytes and adds to `play_uncheck
 | Perft, position 2, depth 4 | 7.48 ms | 7.48 ms | 0.0 % |
 
 Run a few minutes apart, the same build's figures differ by up to 7 %; back to back, by about 1 %. A second round gave the same play figures within a point (position 5 at +8.2 %). Counted with `perf stat` in a loop outside criterion that plays every legal move of each position two million times, iterating the move list as the bench does, the build with the hash runs about 10 % fewer instructions a move and the same cycles within the noise (position 5: 48.5 cycles a move before, 48.8 with the hash). The criterion loop of position 5 runs 4.4 instructions a cycle against 5.0 before, at the same clock, which is where its 7 to 8 % come from; perft is unchanged.
+
+### Zobrist hashing
+
+Criterion medians on an AMD Ryzen 7 7840HS, commit 5caf878, rustc 1.99.0, the bench profile, criterion 0.8.2 and shakmaty 0.30.3, the comparison bench run twice around judith's bench; the two runs of the comparison agree within 1.5 %. Each new position goes to `black_box` with its hash, so that no part of the play is left out. Each library answers its own way, on the PolyGlot table with the en passant file counted when the capture is legal, and its hashes are checked equal to the other's before timing (`crates/judith-conformance/benches/comparison.rs`). judith reads the hash its position keeps with `zobrist()`, after `play_unchecked` in play; shakmaty computes the hash of a position from its board with `zobrist_hash`, and in play updates it from the move with `update_zobrist_hash` and plays the move on a copy, hashing the new position from scratch for the 3 moves of the 178 where the update gives none, double pawn pushes landing beside an enemy pawn.
+
+| Work | judith | shakmaty |
+|---|---|---|
+| The hash of each of the wiki's six positions | 2.26 ns | 62.3 ns |
+| Every legal move of the six positions played and the new position's hash taken | 2.16 µs | 2.39 µs |
+
+judith takes 0.90 times shakmaty's time to play a move and hash the result, the work that compares like with like. For the hash of a position it takes 0.04 times shakmaty's time, which measures a hash kept and read against one computed from the board, not two ways of computing it: judith pays for its hash in play, in the row above. None of the six positions has an en passant square, so judith reads its kept hash without looking for a legal capture.
+
+judith alone (`crates/judith/benches/zobrist.rs`), same build: the hash of each position, every legal move played with `play_unchecked` and its hash taken, and, for reference, `Position::from_setup`, judith's only way to a hash without a position, which computes the hash from scratch together with the validation, the checkers and the pins.
+
+| Position | `zobrist()` | every legal move played and hashed | `from_setup` |
+|---|---|---|---|
+| Initial | 605 ps | 237 ns | 41.0 ns |
+| Position 2 (Kiwipete) | 607 ps | 547 ns | 42.5 ns |
+| Position 3 | 605 ps | 178 ns | 32.7 ns |
+| Position 4 | 604 ps | 79.1 ns | 40.6 ns |
+| Position 5 | 604 ps | 528 ns | 38.4 ns |
+| Position 6 | 604 ps | 531 ns | 39.2 ns |
 
 ### Notation
 
