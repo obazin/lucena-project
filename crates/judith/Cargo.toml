@@ -20,5 +20,9 @@ harness = false
 name = "notation"
 harness = false
 
+[[bench]]
+name = "zobrist"
+harness = false
+
 [lints]
 workspace = true
