@@ -3,7 +3,7 @@
 use core::error::Error;
 use core::fmt::{self, Display, Formatter};
 
-use judith::{Move, Position, San};
+use judith::{FenError, Move, Position, San};
 
 use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
 
@@ -32,27 +32,36 @@ pub trait ReplayHandler<'input> {
         Control::Continue
     }
 
-    /// The game is over: `position` is where its main line ended, `result` the result that ended it, `None` when it ended otherwise. Called for every game begun.
+    /// The game is over: `position` is where its main line ended, the starting position when its `Variant` or `FEN` tag was refused, `result` the result that ended it, `None` when it ended otherwise. Called for every game begun.
     fn end_game(&mut self, position: &Position, result: Option<GameResult>) -> Self::Output;
 }
 
-/// A visitor that replays each game's main line for a [`ReplayHandler`]: each SAN converted to its move with [`San::to_move_lenient`] (decision 0008) and played, from the starting position.
+/// A visitor that replays each game's main line for a [`ReplayHandler`]: each SAN converted to its move with [`San::to_move_lenient`] (decision 0008) and played, from the position of the game's `FEN` tag when it has one, read by [`Position::from_fen_lenient`], else from the starting position. The `SetUp` tag is not read: a `FEN` tag is enough.
 ///
 /// It keeps the position of the game it reads, a `Copy` value, and allocates nothing. A move that converts to a legal move only is played, so the positions handed out are those of the rules.
 #[derive(Clone, Debug)]
-pub struct Replay<Handler> {
+pub struct Replay<'input, Handler> {
     handler: Handler,
+    /// The value of the game's last `FEN` tag, read when its movetext begins.
+    fen: Option<&'input [u8]>,
+    /// Whether a `Variant` tag names a game other than standard chess.
+    variant_refused: bool,
+    /// Whether the position the main line starts from is set: once the movetext begins.
+    started: bool,
     position: Position,
     main_line_broken: bool,
     result: Option<GameResult>,
 }
 
-impl<Handler> Replay<Handler> {
+impl<Handler> Replay<'_, Handler> {
     /// A replayer handing each game to `handler`.
     #[must_use]
-    pub const fn new(handler: Handler) -> Replay<Handler> {
+    pub const fn new(handler: Handler) -> Self {
         Replay {
             handler,
+            fen: None,
+            variant_refused: false,
+            started: false,
             position: Position::starting(),
             main_line_broken: false,
             result: None,
@@ -72,10 +81,13 @@ impl<Handler> Replay<Handler> {
     }
 }
 
-impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<Handler> {
+impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, Handler> {
     type Output = Handler::Output;
 
     fn begin_tags(&mut self) -> Control {
+        self.fen = None;
+        self.variant_refused = false;
+        self.started = false;
         self.position = Position::starting();
         self.main_line_broken = false;
         self.result = None;
@@ -83,7 +95,30 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<Handler>
     }
 
     fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
+        match name {
+            b"FEN" => self.fen = Some(value),
+            b"Variant" => self.variant_refused |= !is_standard_chess(value),
+            _ => {}
+        }
         self.handler.tag(name, value)
+    }
+
+    /// Sets the position the main line starts from, every tag read. A variant or a `FEN` tag it cannot play from is a fault: no move is played, and the result is read when the handler continues.
+    fn begin_movetext(&mut self) -> Control {
+        self.started = true;
+        match self.start() {
+            Ok(position) => {
+                self.position = position;
+                Control::Continue
+            }
+            Err(error) => {
+                self.main_line_broken = true;
+                match self.handler.error(error) {
+                    Control::Continue => Control::Continue,
+                    Control::Skip | Control::Stop => Control::Stop,
+                }
+            }
+        }
     }
 
     fn san(&mut self, san: San, _token: &'input [u8]) -> Control {
@@ -117,9 +152,35 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<Handler>
         self.handler.error(ReplayError::Pgn(error))
     }
 
+    /// Hands the handler the position reached; a game ended before its movetext, the handler stopping it among its tags, ends on the position it would have started from.
     fn end_game(&mut self) -> Handler::Output {
+        if !self.started
+            && let Ok(position) = self.start()
+        {
+            self.position = position;
+        }
         self.handler.end_game(&self.position, self.result)
     }
+}
+
+impl<Handler> Replay<'_, Handler> {
+    /// The position the game's main line starts from, its tags read: its `FEN` tag's, else the starting position; a fault when its `Variant` tag names another game or judith refuses its `FEN` tag.
+    fn start(&self) -> Result<Position, ReplayError> {
+        if self.variant_refused {
+            return Err(ReplayError::Variant);
+        }
+        let Some(fen) = self.fen else {
+            return Ok(Position::starting());
+        };
+        let fen = core::str::from_utf8(fen).map_err(|_| ReplayError::FenNotUtf8)?;
+        Position::from_fen_lenient(fen).map_err(ReplayError::Fen)
+    }
+}
+
+/// Whether the value of a `Variant` tag names standard chess: empty, or one of the names exporting programs give it, in any case. The PGN standard defines no such tag.
+fn is_standard_chess(variant: &[u8]) -> bool {
+    const NAMES: [&[u8]; 4] = [b"Standard", b"Chess", b"Normal", b"From Position"];
+    variant.is_empty() || NAMES.iter().any(|name| variant.eq_ignore_ascii_case(name))
 }
 
 /// A fault met while replaying a game: the reader's, or a game the replayer cannot play through.
@@ -128,21 +189,32 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<Handler>
 pub enum ReplayError {
     /// A fault of the reader, passed on as it is.
     Pgn(PgnError),
+    /// A `FEN` tag judith refuses, as [`Position::from_fen_lenient`] reads it: its error says why, and is the error's [`source`](Error::source). No move is played.
+    Fen(FenError),
+    /// A `FEN` tag whose bytes are not UTF-8, which no FEN is. No move is played.
+    FenNotUtf8,
+    /// A `Variant` tag naming a game other than standard chess (decision 0001): anything but `Standard`, `Chess`, `Normal` or `From Position`, in any case, or an empty value; one such tag is enough, whatever the others say. No move is played.
+    Variant,
 }
 
 impl Display for ReplayError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             ReplayError::Pgn(error) => error.fmt(formatter),
+            ReplayError::Fen(error) => write!(formatter, "FEN tag refused ({error})"),
+            ReplayError::FenNotUtf8 => formatter.write_str("FEN tag not UTF-8"),
+            ReplayError::Variant => formatter.write_str("Variant tag naming a game other than standard chess"),
         }
     }
 }
 
 impl Error for ReplayError {
-    /// The reader's fault.
+    /// The reader's fault, or judith's error for a `FEN` tag it refuses.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             ReplayError::Pgn(error) => Some(error),
+            ReplayError::Fen(error) => Some(error),
+            ReplayError::FenNotUtf8 | ReplayError::Variant => None,
         }
     }
 }
@@ -151,9 +223,11 @@ impl Error for ReplayError {
 mod tests {
     use core::error::Error;
 
+    use judith::{FenError, FenSyntaxError};
+
     use crate::{PgnError, PgnErrorKind};
 
-    use super::ReplayError;
+    use super::{ReplayError, is_standard_chess};
 
     /// A fault of the reader is written as the reader writes it, and is the source.
     #[test]
@@ -162,5 +236,47 @@ mod tests {
         let error = ReplayError::Pgn(fault);
         assert_eq!(error.to_string(), "malformed tag at byte 12");
         assert_eq!(error.source().map(ToString::to_string), Some(fault.to_string()));
+    }
+
+    /// A `FEN` tag judith refuses carries judith's error, its source and part of its text; the other faults have no source.
+    #[test]
+    fn a_refused_fen_tag_has_judiths_error_as_its_source() {
+        let refused = FenError::Syntax(FenSyntaxError::SideToMove);
+        let error = ReplayError::Fen(refused);
+        assert_eq!(error.to_string(), format!("FEN tag refused ({refused})"));
+        assert_eq!(error.source().map(ToString::to_string), Some(refused.to_string()));
+        assert_eq!(ReplayError::FenNotUtf8.to_string(), "FEN tag not UTF-8");
+        assert_eq!(
+            ReplayError::Variant.to_string(),
+            "Variant tag naming a game other than standard chess"
+        );
+        assert!(ReplayError::FenNotUtf8.source().is_none());
+        assert!(ReplayError::Variant.source().is_none());
+    }
+
+    /// The names of standard chess, in any case, and an empty value; nothing else, nor a name with spaces around it.
+    #[test]
+    fn standard_chess_is_named_four_ways() {
+        for name in [
+            &b""[..],
+            b"Standard",
+            b"standard",
+            b"CHESS",
+            b"Normal",
+            b"From Position",
+            b"from position",
+        ] {
+            assert!(is_standard_chess(name), "{}", name.escape_ascii());
+        }
+        for name in [
+            &b"Chess960"[..],
+            b"Crazyhouse",
+            b"Fischerandom",
+            b" Standard",
+            b"Standard ",
+            b"From  Position",
+        ] {
+            assert!(!is_standard_chess(name), "{}", name.escape_ascii());
+        }
     }
 }

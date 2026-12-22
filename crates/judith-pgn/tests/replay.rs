@@ -1,6 +1,6 @@
 //! The replayer against hand-written fixtures: each main-line move with the position before it, written as FEN, and the final position and result, checked against the FENs of the PGN standard (section 16.1.4) and FENs traced by hand from its movetext, each move's origin and destination read from the board.
 
-use judith::{Move, Position, San, Uci};
+use judith::{Color, FenError, FenSyntaxError, Move, Position, PositionError, San, Uci};
 use judith_pgn::{Control, GameResult, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 
 /// One call the replayer made to the handler, positions written as FEN.
@@ -274,4 +274,116 @@ fn a_handler_stops_the_game_at_a_move() {
         ))
     );
     assert_eq!(moves(&games[1]).len(), 1);
+}
+
+/// A game starts from its `FEN` tag, with White or Black to move: the standard's FENs before and after 2. Nf3 (section 16.1.4).
+#[test]
+fn a_game_starts_from_its_fen_tag() {
+    let before_nf3 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2";
+    let after_nf3 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+    let games = replay(include_bytes!("fixtures/replay/fen-start.pgn"));
+    assert_eq!(games.len(), 2);
+    assert_eq!(moves(&games[0]), [(before_nf3, "Nf3", "g1f3")]);
+    assert_eq!(games[0].last(), Some(&end_game(after_nf3, Some(GameResult::Unknown))));
+    let before_c5 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    assert_eq!(
+        moves(&games[1]),
+        [(before_c5, "c5", "c7c5"), (before_nf3, "Nf3", "g1f3")]
+    );
+    assert_eq!(games[1].last(), Some(&end_game(after_nf3, Some(GameResult::Unknown))));
+}
+
+/// A `FEN` tag judith refuses, as text or as a position, or whose bytes are not UTF-8, is a fault, and no move is played, the result still read; the next game starts again from the starting position.
+#[test]
+fn a_fen_tag_judith_refuses_is_a_fault() {
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let games = replay(include_bytes!("fixtures/replay/bad-fen.pgn"));
+    assert_eq!(games.len(), 3);
+    let syntax = ReplayError::Fen(FenError::Syntax(FenSyntaxError::SideToMove));
+    let position = ReplayError::Fen(FenError::Position(PositionError::MissingKing(Color::White)));
+    for (game, error) in games.iter().zip([syntax, position]) {
+        assert_eq!(
+            game[2..],
+            [Event::Error(error), end_game(starting, Some(GameResult::Unknown))]
+        );
+    }
+    assert_eq!(moves(&games[2]).len(), 1);
+    let games = replay(b"[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\xff\"]\n\n1. e4 *\n");
+    assert_eq!(
+        games[0][1..],
+        [
+            Event::Error(ReplayError::FenNotUtf8),
+            end_game(starting, Some(GameResult::Unknown))
+        ]
+    );
+}
+
+/// A `Variant` tag naming anything but standard chess is a fault, reported before its `FEN` tag is read, and no move is played, the result still read; `Standard`, `Chess`, `Normal` and `From Position`, in any case, are standard chess.
+#[test]
+fn a_variant_other_than_standard_chess_is_a_fault() {
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let games = replay(include_bytes!("fixtures/replay/variant.pgn"));
+    assert_eq!(games.len(), 5);
+    for game in [&games[0], &games[4]] {
+        let errors: Vec<_> = game.iter().filter(|event| matches!(event, Event::Error(_))).collect();
+        assert_eq!(errors, [&Event::Error(ReplayError::Variant)]);
+        assert_eq!(moves(game).len(), 0);
+        assert_eq!(game.last(), Some(&end_game(starting, Some(GameResult::Unknown))));
+    }
+    for game in &games[1..4] {
+        assert!(!game.iter().any(|event| matches!(event, Event::Error(_))), "{game:?}");
+        assert_eq!(moves(game).len(), 1);
+    }
+}
+
+/// A `Variant` tag refusing the game is not undone by another naming standard chess.
+#[test]
+fn a_refused_variant_stays_refused() {
+    let games = replay(b"[Variant \"Chess960\"]\n[Variant \"Standard\"]\n\n1. e4 *\n");
+    assert_eq!(games.len(), 1);
+    assert!(games[0].contains(&Event::Error(ReplayError::Variant)), "{:?}", games[0]);
+    assert_eq!(moves(&games[0]).len(), 0);
+}
+
+/// After a refused variant, `Skip` and `Stop` end the game, no result read, and `Continue` reads its result.
+#[test]
+fn skip_or_stop_after_a_refused_game_ends_it() {
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let input = b"[Variant \"Crazyhouse\"]\n\n1. e4 1-0\n";
+    let skip = |event: &Event| match event {
+        Event::Error(_) => Control::Skip,
+        _ => Control::Continue,
+    };
+    let stop = |event: &Event| match event {
+        Event::Error(_) => Control::Stop,
+        _ => Control::Continue,
+    };
+    for answer in [skip, stop] {
+        assert_eq!(replay_with(input, answer)[0].last(), Some(&end_game(starting, None)));
+    }
+    assert_eq!(
+        replay(input)[0].last(),
+        Some(&end_game(starting, Some(GameResult::WhiteWins)))
+    );
+}
+
+/// The game ends on its `FEN` tag's position when it has no movetext, or when the handler stops it before its movetext; the next game starts from the starting position.
+#[test]
+fn a_game_with_no_movetext_ends_on_its_fen_tag() {
+    let kings = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+    let games =
+        replay(b"[Event \"No movetext\"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n[Event \"Next\"]\n\n1. e4 *\n");
+    assert_eq!(games.len(), 2);
+    assert_eq!(games[0].last(), Some(&end_game(kings, None)));
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    assert_eq!(moves(&games[1]), [(starting, "e4", "e2e4")]);
+    let stop_at_event = |event: &Event| match event {
+        Event::Tag(name, _) if name == "Event" => Control::Stop,
+        _ => Control::Continue,
+    };
+    let games = replay_with(
+        b"[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n[Event \"Stopped\"]\n\n1. Kd2 *\n",
+        stop_at_event,
+    );
+    assert_eq!(games[0].last(), Some(&end_game(kings, None)));
 }

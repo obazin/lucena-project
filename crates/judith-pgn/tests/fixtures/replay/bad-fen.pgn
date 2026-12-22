@@ -1,0 +1,13 @@
+[Event "A FEN whose side to move is neither w nor b"]
+[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1"]
+
+1. e4 *
+
+[Event "A FEN with no kings"]
+[FEN "8/8/8/8/8/8/8/8 w - - 0 1"]
+
+1. e4 *
+
+[Event "Back to the starting position"]
+
+1. d4 *
