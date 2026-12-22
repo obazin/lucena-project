@@ -6,6 +6,7 @@ use core::fmt::{self, Display, Formatter};
 use core::num::NonZeroU32;
 
 use crate::attacks::{attackers, between, bishop_rays, knight_attacks, pawn_attacks, rook_rays};
+use crate::zobrist::zobrist_without_en_passant;
 use crate::{Bitboard, Board, CastlingRights, CastlingSide, Color, File, Material, Piece, Rank, Role, Setup, Square};
 
 /// The two colours, in the order the checks look at them.
@@ -36,6 +37,8 @@ pub struct Position {
     // The pieces giving check to the side to move, and the pieces of the side to move pinned to its king; both follow from the setup, kept so that move generation reads them instead of finding them again.
     checkers: Bitboard,
     pinned: Bitboard,
+    // The Zobrist hash of the board, the castling rights and the side to move, without the en passant file, which `zobrist` adds when the capture is legal; computed once when the position is built, then updated by `play_unchecked` from the move.
+    zobrist: u64,
 }
 
 /// Why a setup is not a position: the first check that failed, the checks run in the order of the variants.
@@ -97,10 +100,12 @@ impl Position {
     /// The starting position of standard chess (FIDE Laws, Article 2.3).
     #[must_use]
     pub const fn starting() -> Position {
+        let setup = Setup::starting();
         Position {
-            setup: Setup::starting(),
+            setup,
             checkers: Bitboard::EMPTY,
             pinned: Bitboard::EMPTY,
+            zobrist: zobrist_without_en_passant(setup.board_reference(), setup.castling_rights(), setup.side_to_move()),
         }
     }
 
@@ -116,27 +121,36 @@ impl Position {
         Ok(Position::from_valid_setup(setup))
     }
 
-    /// The position of `setup`, which has passed the checks of [`Position::from_setup`], with its checkers and pinned pieces found.
+    /// The position of `setup`, which has passed the checks of [`Position::from_setup`], with its checkers and pinned pieces found and its hash computed.
     #[must_use]
     pub(crate) fn from_valid_setup(setup: Setup) -> Position {
+        let zobrist =
+            zobrist_without_en_passant(setup.board_reference(), setup.castling_rights(), setup.side_to_move());
+        Position::from_valid_setup_and_zobrist(setup, zobrist)
+    }
+
+    /// The position of `setup`, which has passed the checks of [`Position::from_setup`], with its checkers and pinned pieces found, whose hash without the en passant file is `zobrist`.
+    #[must_use]
+    pub(crate) fn from_valid_setup_and_zobrist(setup: Setup, zobrist: u64) -> Position {
         let king = setup
             .board_reference()
             .by_piece(Piece::new(setup.side_to_move(), Role::King))
             .first();
         if let Some(king) = king {
-            return Position::from_valid_setup_and_king(setup, king);
+            return Position::from_valid_setup_and_king(setup, king, zobrist);
         }
         debug_assert!(validate(&setup).is_ok(), "the setup passes every check");
         Position {
             setup,
             checkers: Bitboard::EMPTY,
             pinned: Bitboard::EMPTY,
+            zobrist,
         }
     }
 
-    /// Builds the position of a setup that passes every check of [`Position::from_setup`], whose side to move has its king on `king`.
+    /// Builds the position of a setup that passes every check of [`Position::from_setup`], whose side to move has its king on `king`, and whose hash without the en passant file is `zobrist`.
     #[must_use]
-    pub(crate) fn from_valid_setup_and_king(setup: Setup, king: Square) -> Position {
+    pub(crate) fn from_valid_setup_and_king(setup: Setup, king: Square, zobrist: u64) -> Position {
         debug_assert!(validate(&setup).is_ok(), "the setup passes every check");
         debug_assert!(
             setup
@@ -145,11 +159,17 @@ impl Position {
                 .contains(king),
             "the king of the side to move stands on {king}"
         );
+        debug_assert_eq!(
+            zobrist,
+            zobrist_without_en_passant(setup.board_reference(), setup.castling_rights(), setup.side_to_move()),
+            "the hash is the setup's"
+        );
         let (checkers, pinned) = checkers_and_pinned(setup.board_reference(), king, setup.side_to_move());
         Position {
             setup,
             checkers,
             pinned,
+            zobrist,
         }
     }
 
@@ -261,6 +281,12 @@ impl Position {
     #[must_use]
     pub(crate) const fn pinned(&self) -> Bitboard {
         self.pinned
+    }
+
+    /// The Zobrist hash of the board, the castling rights and the side to move, kept with the position: [`Position::zobrist`] without the en passant file.
+    #[must_use]
+    pub(crate) const fn kept_zobrist(&self) -> u64 {
+        self.zobrist
     }
 }
 
@@ -417,8 +443,8 @@ mod tests {
     /// A position is copied whole on every move: its size is pinned, so a growth is seen and justified.
     #[test]
     #[cfg(target_pointer_width = "64")]
-    fn a_position_is_96_bytes() {
-        assert_eq!(size_of::<Position>(), 96);
+    fn a_position_is_104_bytes() {
+        assert_eq!(size_of::<Position>(), 104);
     }
 
     const COLORS: [Color; 2] = [Color::White, Color::Black];

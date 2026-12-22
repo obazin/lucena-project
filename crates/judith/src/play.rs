@@ -4,6 +4,7 @@
 
 use core::fmt::{self, Display, Formatter};
 
+use crate::zobrist::{WHITE_TO_MOVE, castling_change_key, piece_key};
 use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Setup, Square};
 
 /// Why [`Position::play`] refused a move: it is not one of the position's legal moves.
@@ -117,32 +118,46 @@ impl Position {
         let origin = chess_move.origin();
         let destination = chess_move.destination();
         let mut board = self.board();
+        // The hash follows each piece taken off or put on, the side to move, and the rights lost.
+        let mut zobrist = self.kept_zobrist() ^ WHITE_TO_MOVE;
         if let Some(victim) = chess_move.capture() {
             let taken = if chess_move.is_en_passant() {
                 Square::new(destination.file(), origin.rank())
             } else {
                 destination
             };
-            board.take_piece(taken, Piece::new(!mover, victim));
+            let victim = Piece::new(!mover, victim);
+            board.take_piece(taken, victim);
+            zobrist ^= piece_key(victim, taken);
         }
-        board.take_piece(origin, Piece::new(mover, chess_move.role()));
+        let piece = Piece::new(mover, chess_move.role());
+        board.take_piece(origin, piece);
+        zobrist ^= piece_key(piece, origin);
         if let Some(side) = chess_move.castling_side() {
             let (rook_origin, rook_destination) = match side {
                 CastlingSide::King => (File::H, File::F),
                 CastlingSide::Queen => (File::A, File::D),
             };
             let rook = Piece::new(mover, Role::Rook);
-            board.take_piece(Square::new(rook_origin, origin.rank()), rook);
-            board.put_piece(Square::new(rook_destination, origin.rank()), rook);
+            let (rook_origin, rook_destination) = (
+                Square::new(rook_origin, origin.rank()),
+                Square::new(rook_destination, origin.rank()),
+            );
+            board.take_piece(rook_origin, rook);
+            board.put_piece(rook_destination, rook);
+            zobrist ^= piece_key(rook, rook_origin) ^ piece_key(rook, rook_destination);
         }
-        let role = chess_move.promotion().unwrap_or(chess_move.role());
-        board.put_piece(destination, Piece::new(mover, role));
+        let arrived = Piece::new(mover, chess_move.promotion().unwrap_or(chess_move.role()));
+        board.put_piece(destination, arrived);
+        zobrist ^= piece_key(arrived, destination);
+        let rights = rights_after(self.castling_rights(), origin, destination);
+        zobrist ^= castling_change_key(self.castling_rights(), rights);
 
         let resets = chess_move.role() == Role::Pawn || chess_move.is_capture();
         let setup = Setup::from_fields(
             board,
             !mover,
-            rights_after(self.castling_rights(), origin, destination),
+            rights,
             passed_square(chess_move),
             if resets {
                 0
@@ -156,22 +171,33 @@ impl Position {
             },
         );
         match next_king {
-            Some(king) => Position::from_valid_setup_and_king(setup, king),
-            None => Position::from_valid_setup(setup),
+            Some(king) => Position::from_valid_setup_and_king(setup, king, zobrist),
+            None => Position::from_valid_setup_and_zobrist(setup, zobrist),
         }
     }
 }
 
-/// The castling rights left after a move from `origin` to `destination`: those whose king or rook stood on either square end.
-fn rights_after(mut rights: CastlingRights, origin: Square, destination: Square) -> CastlingRights {
-    for (square, color, sides) in CASTLING_SQUARES {
-        if square == origin || square == destination {
-            for side in sides {
-                rights.remove(color, *side);
-            }
+/// For each square, the castling rights a move from or to it keeps: all but those whose king or rook starts there.
+const RIGHTS_KEPT: [CastlingRights; 64] = {
+    let mut kept = [CastlingRights::ALL; 64];
+    let mut index = 0;
+    while index < CASTLING_SQUARES.len() {
+        let (square, color, sides) = CASTLING_SQUARES[index];
+        let mut side = 0;
+        while side < sides.len() {
+            kept[square.index() as usize].remove(color, sides[side]);
+            side += 1;
         }
+        index += 1;
     }
+    kept
+};
+
+/// The castling rights left after a move from `origin` to `destination`: those whose king or rook stood on either square end.
+fn rights_after(rights: CastlingRights, origin: Square, destination: Square) -> CastlingRights {
     rights
+        .intersection(RIGHTS_KEPT[origin.index() as usize])
+        .intersection(RIGHTS_KEPT[destination.index() as usize])
 }
 
 /// The square a pawn passed over, when `chess_move` advances it two squares.

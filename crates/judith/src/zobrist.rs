@@ -4,7 +4,7 @@
 
 use core::fmt::{self, Formatter, LowerHex};
 
-use crate::{Board, CastlingRights, CastlingSide, Color, File, Piece, Position, Role, Square};
+use crate::{Board, CastlingRights, Color, File, Piece, Position, Role, Square};
 
 /// The Zobrist hash of a position, on the PolyGlot key table: equal for positions with the same pieces on the same squares, the same side to move, the same castling rights and the same legal en passant capture, and different, almost always, otherwise.
 ///
@@ -280,24 +280,55 @@ const EN_PASSANT_KEYS: usize = 772;
 /// The key of White to move, the last of [`KEYS`].
 pub(crate) const WHITE_TO_MOVE: u64 = KEYS[780];
 
+/// The keys of the pieces in [`KEYS`] rearranged by colour, role and square, so a lookup by those three needs no bound check.
+const PIECE_KEYS: [[[u64; 64]; 6]; 2] = {
+    let mut keys = [[[0; 64]; 6]; 2];
+    let mut role = 0;
+    while role < 6 {
+        let mut square = 0;
+        while square < 64 {
+            keys[Color::White.index()][role][square] = KEYS[64 * (2 * role + 1) + square];
+            keys[Color::Black.index()][role][square] = KEYS[64 * (2 * role) + square];
+            square += 1;
+        }
+        role += 1;
+    }
+    keys
+};
+
 /// The key of `piece` standing on `square`.
 #[must_use]
 pub(crate) const fn piece_key(piece: Piece, square: Square) -> u64 {
-    let white = match piece.color() {
-        Color::White => 1,
-        Color::Black => 0,
-    };
-    KEYS[64 * (2 * piece.role().index() + white) + square.index() as usize]
+    PIECE_KEYS[piece.color().index()][piece.role().index()][square.index() as usize]
 }
 
-/// The key of `color`'s right to castle on `side`.
+/// The exclusive or of the keys of each set of castling rights, indexed by [`CastlingRights::bits`], whose bits are in the order of the keys.
+const CASTLING_RIGHTS_KEYS: [u64; 16] = {
+    let mut keys = [0; 16];
+    let mut rights = 0;
+    while rights < 16 {
+        let mut right = 0;
+        while right < 4 {
+            if rights >> right & 1 == 1 {
+                keys[rights] ^= KEYS[CASTLING_KEYS + right];
+            }
+            right += 1;
+        }
+        rights += 1;
+    }
+    keys
+};
+
+/// The keys of the castling rights held in one of `before` and `after` but not both: what a move changing the rights from `before` to `after` changes in the hash.
 #[must_use]
-pub(crate) const fn castling_key(color: Color, side: CastlingSide) -> u64 {
-    let side = match side {
-        CastlingSide::King => 0,
-        CastlingSide::Queen => 1,
-    };
-    KEYS[CASTLING_KEYS + 2 * color.index() + side]
+pub(crate) const fn castling_change_key(before: CastlingRights, after: CastlingRights) -> u64 {
+    CASTLING_RIGHTS_KEYS[((before.bits() ^ after.bits()) & 0b1111) as usize]
+}
+
+/// The keys of the castling rights held in `castling_rights`, together.
+#[must_use]
+pub(crate) const fn castling_rights_key(castling_rights: CastlingRights) -> u64 {
+    CASTLING_RIGHTS_KEYS[castling_rights.bits() as usize]
 }
 
 /// The key of an en passant capture on `file`.
@@ -306,30 +337,26 @@ pub(crate) const fn en_passant_key(file: File) -> u64 {
     KEYS[EN_PASSANT_KEYS + file.index() as usize]
 }
 
-/// The four castling rights, in the order of their keys.
-const CASTLING: [(Color, CastlingSide); 4] = [
-    (Color::White, CastlingSide::King),
-    (Color::White, CastlingSide::Queen),
-    (Color::Black, CastlingSide::King),
-    (Color::Black, CastlingSide::Queen),
-];
-
-/// The hash of a position but for its en passant square: the keys of the pieces on `board`, of the rights held in `castling_rights`, and of White to move when `side_to_move` is White.
+/// The hash of a position but for its en passant square, computed from scratch: the keys of the pieces on `board`, of the rights held in `castling_rights`, and of White to move when `side_to_move` is White.
+///
+/// A position computes it once when it is built, and `play_unchecked` updates it from the move.
 #[must_use]
-pub(crate) fn zobrist_without_en_passant(board: &Board, castling_rights: CastlingRights, side_to_move: Color) -> u64 {
-    let mut hash = 0;
-    for color in [Color::White, Color::Black] {
-        for role in Role::ALL {
-            let piece = Piece::new(color, role);
-            for square in board.by_piece(piece) {
-                hash ^= piece_key(piece, square);
-            }
+pub(crate) const fn zobrist_without_en_passant(
+    board: &Board,
+    castling_rights: CastlingRights,
+    side_to_move: Color,
+) -> u64 {
+    let mut hash = castling_rights_key(castling_rights);
+    // The twelve kinds of piece in the table's order: for each role from the pawn to the king, black then white.
+    let mut kind = 0;
+    while kind < 12 {
+        let color = if kind % 2 == 1 { Color::White } else { Color::Black };
+        let mut bits = board.by_piece(Piece::new(color, Role::ALL[kind / 2])).bits();
+        while bits != 0 {
+            hash ^= KEYS[64 * kind + bits.trailing_zeros() as usize];
+            bits &= bits - 1;
         }
-    }
-    for (color, side) in CASTLING {
-        if castling_rights.has(color, side) {
-            hash ^= castling_key(color, side);
-        }
+        kind += 1;
     }
     if matches!(side_to_move, Color::White) {
         hash ^= WHITE_TO_MOVE;
@@ -339,6 +366,8 @@ pub(crate) fn zobrist_without_en_passant(board: &Board, castling_rights: Castlin
 
 impl Position {
     /// The Zobrist hash of the position, on the PolyGlot key table: its pieces, its castling rights, the side to move, and the en passant file only when a pawn can capture there legally ([`Position::legal_en_passant_square`]), so that positions the FIDE Laws count as the same (Article 9.2.2) hash equal. The clocks are not hashed.
+    ///
+    /// The position keeps the hash of its pieces, rights and side, updated by [`Position::play_unchecked`] from the move, so this reads it, and adds the en passant file's key after a two-square advance when the capture is legal.
     ///
     /// ```
     /// use judith::Position;
@@ -351,8 +380,10 @@ impl Position {
     /// ```
     #[must_use]
     pub fn zobrist(&self) -> Zobrist {
-        let mut hash = zobrist_without_en_passant(self.board_reference(), self.castling_rights(), self.side_to_move());
-        if let Some(square) = self.legal_en_passant_square() {
+        let mut hash = self.kept_zobrist();
+        if self.en_passant_square().is_some()
+            && let Some(square) = self.legal_en_passant_square()
+        {
             hash ^= en_passant_key(square.file());
         }
         Zobrist(hash)
@@ -362,7 +393,10 @@ impl Position {
 #[cfg(test)]
 mod tests {
     use super::{KEYS, Zobrist};
-    use crate::{Board, CastlingRights, Color, File, Piece, Position, Rank, Role, Setup, Square};
+    use crate::random::Xorshift;
+    use crate::{
+        Board, CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Rank, Role, Setup, Square, Uci,
+    };
 
     /// The hash of the starting position, as the PolyGlot book format publishes it (<http://hgm.nubati.net/book_format.html>, "Test data"), and its bytes written out by hand, the most significant first.
     const STARTING: u64 = 0x463b_9618_1691_fc9c;
@@ -548,5 +582,147 @@ mod tests {
             assert!(with.legal_en_passant_square().is_some(), "{file:?}");
             assert_eq!(with.zobrist().value() ^ without.value(), key, "{file:?}");
         }
+    }
+
+    /// The moves of the PolyGlot page's test data from the starting position, in UCI, and the published hash of the position each sequence reaches (<http://hgm.nubati.net/book_format.html>, "Test data").
+    const POLYGLOT_GAMES: [(&str, u64); 8] = [
+        ("e2e4", 0x823c_9b50_fd11_4196),
+        ("e2e4 d7d5", 0x0756_b944_61c5_0fb0),
+        ("e2e4 d7d5 e4e5", 0x662f_afb9_65db_29d4),
+        ("e2e4 d7d5 e4e5 f7f5", 0x22a4_8b5a_8e47_ff78),
+        ("e2e4 d7d5 e4e5 f7f5 e1e2", 0x652a_607c_a3f2_42c1),
+        ("e2e4 d7d5 e4e5 f7f5 e1e2 e8f7", 0x00fd_d303_c946_bdd9),
+        ("a2a4 b7b5 h2h4 b5b4 c2c4", 0x3c81_23ea_7b06_7637),
+        ("a2a4 b7b5 h2h4 b5b4 c2c4 b4c3 a1a3", 0x5c3f_9b82_9b27_9560),
+    ];
+
+    #[test]
+    fn the_games_of_the_reference_positions_reach_their_published_hashes() {
+        for (moves, expected) in POLYGLOT_GAMES {
+            let mut position = Position::starting();
+            for text in moves.split(' ') {
+                let chess_move = Uci::parse(text).unwrap().to_move(&position).unwrap();
+                position = position.play_unchecked(chess_move);
+            }
+            assert_eq!(position.zobrist(), Zobrist::from(expected), "{moves}");
+        }
+    }
+
+    /// The hash of `position` computed from scratch: that of the same position built again from its setup.
+    fn from_scratch(position: Position) -> Zobrist {
+        Position::from_setup(position.into_setup()).unwrap().zobrist()
+    }
+
+    /// The six positions of the Chess Programming Wiki, "Perft Results" (<https://www.chessprogramming.org/Perft_Results>), position 2 with counters added.
+    const WIKI_POSITIONS: [&str; 6] = [
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+        "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+    ];
+
+    #[test]
+    fn after_every_move_of_the_wiki_positions_the_hash_kept_is_the_hash_from_scratch() {
+        for fen in WIKI_POSITIONS {
+            let position = Position::from_fen(fen).unwrap();
+            for chess_move in &position.legal_moves() {
+                let after = position.play_unchecked(chess_move);
+                assert_eq!(after.zobrist(), from_scratch(after), "{chess_move:?} in {fen}");
+            }
+        }
+    }
+
+    /// What the random games played: the kinds of move whose update of the hash differs.
+    #[derive(Default, Debug)]
+    struct Coverage {
+        captures: usize,
+        en_passant: usize,
+        /// White's kingside, White's queenside, Black's kingside, Black's queenside.
+        castlings: [usize; 4],
+        /// To a knight, a bishop, a rook, a queen.
+        promotions: [usize; 4],
+        rights_lost_by_a_king_move: usize,
+        rights_lost_by_a_rook_move: usize,
+        rights_lost_by_a_capture: usize,
+    }
+
+    impl Coverage {
+        fn count(&mut self, before: &Position, chess_move: Move, after: &Position) {
+            self.captures += usize::from(chess_move.is_capture());
+            self.en_passant += usize::from(chess_move.is_en_passant());
+            if let Some(side) = chess_move.castling_side() {
+                let index =
+                    2 * usize::from(before.side_to_move() == Color::Black) + usize::from(side == CastlingSide::Queen);
+                self.castlings[index] += 1;
+            }
+            if let Some(role) = chess_move.promotion() {
+                let index = [Role::Knight, Role::Bishop, Role::Rook, Role::Queen]
+                    .iter()
+                    .position(|promoted| *promoted == role)
+                    .unwrap();
+                self.promotions[index] += 1;
+            }
+            if before.castling_rights() != after.castling_rights() && !chess_move.is_castling() {
+                match chess_move.role() {
+                    Role::King => self.rights_lost_by_a_king_move += 1,
+                    Role::Rook if !chess_move.is_capture() => self.rights_lost_by_a_rook_move += 1,
+                    _ => {}
+                }
+                let opponent = !before.side_to_move();
+                let opponent_lost = [CastlingSide::King, CastlingSide::Queen].into_iter().any(|side| {
+                    before.castling_rights().has(opponent, side) && !after.castling_rights().has(opponent, side)
+                });
+                self.rights_lost_by_a_capture += usize::from(chess_move.capture() == Some(Role::Rook) && opponent_lost);
+            }
+        }
+    }
+
+    /// Along random games from a fixed seed, from the wiki's positions and from positions with promotions, castlings and en passant at hand, the hash kept is the hash from scratch after every move, and every kind of update is met.
+    #[test]
+    fn along_random_games_the_hash_kept_is_the_hash_from_scratch() {
+        let starts: Vec<Position> = WIKI_POSITIONS
+            .into_iter()
+            .chain([
+                "r3k2r/1P4P1/8/2pP4/8/8/1p4p1/R3K2R w KQkq c6 98 120",
+                "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+                "4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1",
+            ])
+            .map(|fen| Position::from_fen(fen).unwrap())
+            .collect();
+        let mut generator = Xorshift::new(0x2B0B_0157_0000_0035);
+        let mut coverage = Coverage::default();
+        let mut plies = 0;
+        for _ in 0..600 {
+            let mut current = starts[generator.below(starts.len())];
+            for _ in 0..150 {
+                let moves = current.legal_moves();
+                if moves.is_empty() {
+                    break;
+                }
+                let chess_move = moves.get(generator.below(moves.len())).unwrap();
+                let next = current.play_unchecked(chess_move);
+                assert_eq!(
+                    next.zobrist(),
+                    from_scratch(next),
+                    "{chess_move:?} in {}",
+                    current.fen()
+                );
+                coverage.count(&current, chess_move, &next);
+                plies += 1;
+                current = next;
+            }
+        }
+        assert!(plies > 40_000, "{plies} plies");
+        assert!(coverage.captures > 1_000 && coverage.en_passant > 10, "{coverage:?}");
+        assert!(coverage.castlings.iter().all(|count| *count > 10), "{coverage:?}");
+        assert!(coverage.promotions.iter().all(|count| *count > 10), "{coverage:?}");
+        assert!(
+            coverage.rights_lost_by_a_king_move > 10
+                && coverage.rights_lost_by_a_rook_move > 10
+                && coverage.rights_lost_by_a_capture > 10,
+            "{coverage:?}"
+        );
     }
 }

@@ -42,6 +42,18 @@ impl CastlingRights {
         1 << (color.index() * 2 + side)
     }
 
+    /// The four rights as bits, White's kingside the lowest, then White's queenside, Black's kingside and Black's queenside: the order of their Zobrist keys.
+    #[must_use]
+    pub(crate) const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// The rights held both in `self` and in `other`.
+    #[must_use]
+    pub(crate) const fn intersection(self, other: CastlingRights) -> CastlingRights {
+        CastlingRights(self.0 & other.0)
+    }
+
     /// Whether `color` may still castle on `side`.
     #[must_use]
     pub const fn has(self, color: Color, side: CastlingSide) -> bool {
