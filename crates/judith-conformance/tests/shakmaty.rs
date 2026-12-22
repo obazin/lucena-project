@@ -14,6 +14,7 @@ use judith::{Epd, Position, Role, San, Suffix, Uci};
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
+use shakmaty::zobrist::Zobrist64;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _};
 
 /// The number of games: every start played in turn.
@@ -120,6 +121,7 @@ struct Answers {
     stalemate: bool,
     insufficient_material: bool,
     legal_en_passant_square: Option<u8>,
+    zobrist: u64,
 }
 
 fn judith_answers(position: &Position) -> Answers {
@@ -137,6 +139,7 @@ fn judith_answers(position: &Position) -> Answers {
         stalemate: position.is_stalemate(),
         insufficient_material: position.is_insufficient_material(),
         legal_en_passant_square: position.legal_en_passant_square().map(judith::Square::index),
+        zobrist: position.zobrist().value(),
     }
 }
 
@@ -168,7 +171,13 @@ fn shakmaty_answers(position: &Chess) -> Answers {
         stalemate: position.is_stalemate(),
         insufficient_material: position.is_insufficient_material(),
         legal_en_passant_square: position.ep_square(EnPassantMode::Legal).map(|square| square as u8),
+        zobrist: shakmaty_zobrist(position),
     }
+}
+
+/// shakmaty's 64-bit Zobrist hash on the PolyGlot table, the en passant file counted only when the capture is legal, as judith counts it (decision 0009).
+fn shakmaty_zobrist(position: &Chess) -> u64 {
+    position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0
 }
 
 /// What the games went through, so that a generator drifting into dull games fails.
@@ -186,6 +195,8 @@ struct Coverage {
     square_disambiguations: usize,
     mate_suffixes: usize,
     en_passant_sans: usize,
+    en_passant_squares_without_capture: usize,
+    legal_en_passant_squares: usize,
 }
 
 #[test]
@@ -223,6 +234,13 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
                 &format!("\nreached from {} by {}", start.fen(), played.join(" ")),
             );
             coverage.positions += 1;
+            if position.en_passant_square().is_some() {
+                if judith.legal_en_passant_square.is_some() {
+                    coverage.legal_en_passant_squares += 1;
+                } else {
+                    coverage.en_passant_squares_without_capture += 1;
+                }
+            }
             coverage.checkmates += usize::from(judith.checkmate);
             coverage.stalemates += usize::from(judith.stalemate);
             coverage.insufficient_material += usize::from(judith.insufficient_material);
@@ -256,8 +274,47 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
                 && coverage.rank_disambiguations >= 1
                 && coverage.square_disambiguations >= 1
                 && coverage.mate_suffixes >= 1
-                && coverage.en_passant_sans >= 1,
+                && coverage.en_passant_sans >= 1
+                && coverage.en_passant_squares_without_capture >= 1
+                && coverage.legal_en_passant_squares >= 1,
             "{coverage:?}"
         );
+    }
+}
+
+/// Positions where an en passant square and a legal capture part ways, each hashed by judith and by shakmaty, and by judith without its en passant square: a capture pinned along the rank or on a diagonal, one that takes the checking pawn, and a square with no pawn beside.
+#[test]
+fn the_hash_of_hand_built_en_passant_positions_agrees_with_shakmaty() {
+    for (fen, without, legal) in [
+        (
+            "8/8/8/KPp4r/8/8/8/4k3 w - c6 0 2",
+            "8/8/8/KPp4r/8/8/8/4k3 w - - 0 2",
+            false,
+        ),
+        (
+            "4k3/5b2/8/2pP4/8/8/K7/8 w - c6 0 2",
+            "4k3/5b2/8/2pP4/8/8/K7/8 w - - 0 2",
+            false,
+        ),
+        (
+            "8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1",
+            "8/8/8/2k5/3Pp3/8/8/4K3 b - - 0 1",
+            true,
+        ),
+        (
+            "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1",
+            "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1",
+            false,
+        ),
+    ] {
+        let position = Position::from_fen(fen).unwrap();
+        assert_eq!(position.legal_en_passant_square().is_some(), legal, "{fen}");
+        assert_eq!(
+            position.zobrist().value(),
+            shakmaty_zobrist(&shakmaty_position(fen)),
+            "{fen}"
+        );
+        let hash_without = Position::from_fen(without).unwrap().zobrist();
+        assert_eq!(position.zobrist() == hash_without, !legal, "{fen}");
     }
 }
