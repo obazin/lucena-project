@@ -294,7 +294,7 @@ impl<'input> Cursor<'input> {
         }
     }
 
-    /// The error of a malformed tag opened at `open`, the cursor moved past the tag's `]`, the first from `fault` on outside quotes, or to the end of its line.
+    /// The error of a malformed tag opened at `open`, the cursor moved past the tag's `]`, the first from `fault` on outside quotes, or to a tag pair opening before it on the line, or to the end of its line.
     fn malformed_tag(&mut self, open: usize, fault: usize) -> PgnError {
         let mut cursor = fault;
         let mut quoted = false;
@@ -303,6 +303,7 @@ impl<'input> Cursor<'input> {
                 None => break self.input.len(),
                 Some(b'\n') => break cursor,
                 Some(b']') if !quoted => break cursor + 1,
+                Some(b'[') if !quoted && self.opens_tag(cursor) => break cursor,
                 Some(b'"') => quoted = !quoted,
                 Some(b'\\') if quoted && self.input.get(cursor + 1).is_some_and(|&byte| byte != b'\n') => cursor += 1,
                 Some(_) => {}

@@ -392,7 +392,7 @@ fn tag_values_are_bytes_never_checked_as_utf8() {
     assert_eq!(games(b"[Event \"\xFF\xFE\"]\n\n1. e4 \xFF *\n"), vec![expected]);
 }
 
-/// A tag with no name, no value or no closing bracket: an error at its `[`, reading resuming after the next `]` or at the line's end.
+/// A tag with no name, no value or no closing bracket: an error at its `[`, reading resuming after the next `]`, at a tag pair opening before it on the line, or at the line's end.
 #[test]
 fn a_malformed_tag_is_an_error_at_its_bracket() {
     let expected = vec![
@@ -410,6 +410,30 @@ fn a_malformed_tag_is_an_error_at_its_bracket() {
         games(include_bytes!("fixtures/errors/malformed-tag.pgn")),
         vec![expected]
     );
+}
+
+/// A malformed tag ends at a tag pair opening on its line, which is read: a tag with no quoted value or no name loses no tag after it.
+#[test]
+fn a_malformed_tag_ends_at_a_tag_pair_on_its_line() {
+    for (input, site) in [
+        (&b"[Event junk [Site \"b\"]\n\n1. e4 *"[..], 12),
+        (b"[ [Site \"b\"]\n\n1. e4 *", 2),
+        (b"[Event] [Site \"b\"]\n\n1. e4 *", 8),
+    ] {
+        assert_eq!(
+            games(input),
+            vec![vec![
+                BeginTags,
+                error(PgnErrorKind::MalformedTag, 0),
+                tag("Site", "b"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame,
+            ]],
+            "{} (Site at {site})",
+            input.escape_ascii()
+        );
+    }
 }
 
 /// A tag value whose line or input ends before its closing quote: an error at its opening quote (section 7: a string holds no newline).
