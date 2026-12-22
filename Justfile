@@ -7,13 +7,15 @@ default:
 # Every gate of .claude/rules/quality-gates.md.
 check: fmt-check clippy test doc-check deny
 
-# Format every member.
+# Format every member, and the fuzz targets.
 fmt:
     cargo fmt --all
+    cargo fmt --manifest-path fuzz/Cargo.toml
 
 # Check the formatting without changing a file.
 fmt-check:
     cargo fmt --all --check
+    cargo fmt --manifest-path fuzz/Cargo.toml --check
 
 # Clippy over every target, warnings as errors.
 clippy:
@@ -32,9 +34,10 @@ perft:
 doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# The licence, ban and source policy of deny.toml.
+# The licence, ban and source policy of deny.toml, for the workspace and for fuzz/.
 deny:
     cargo deny check licenses bans sources
+    cargo deny --manifest-path fuzz/Cargo.toml check licenses bans sources
 
 # The benchmarks (docs/performance.md).
 bench *arguments:
@@ -43,6 +46,11 @@ bench *arguments:
 # The magic numbers of the slider attack tables: writes crates/judith/src/attacks/magic_numbers.rs.
 magics:
     cargo run --quiet --package xtask -- magics
+
+# Fuzzes a target of fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in fuzz/artifacts/<target>.
+fuzz target seconds="600":
+    mkdir -p fuzz/corpus/{{target}}
+    nix develop .#fuzz --command cargo fuzz run --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} crates/judith-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:

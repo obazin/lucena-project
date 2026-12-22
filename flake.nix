@@ -29,31 +29,68 @@
           sha256 = lib.toolchainSha256;
         };
         llvmBin = "${llvmTools}/lib/rustlib/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/bin";
-      in
-      lib.mkRustProject {
-        name = "judith";
-        src = ./.;
-        pname = "judith";
-        version = "0.0.0";
 
-        # The audit's measuring tools (`just audit`, docs/audit.md):
-        # cargo-llvm-cov for coverage, reading profiles with `llvmTools`;
-        # just for the recipes; ast-grep for structural search
-        # (.claude/rules/code-search.md). cargo-deny and cargo-audit come
-        # with rust-projects' cargo tools.
-        extra = [
-          pkgs.cargo-llvm-cov
-          pkgs.just
-          pkgs.ast-grep
-        ];
-        env = {
-          LLVM_COV = "${llvmBin}/llvm-cov";
-          LLVM_PROFDATA = "${llvmBin}/llvm-profdata";
+        # A nightly for cargo-fuzz, which needs the sanitizers and
+        # coverage instrumentation of unstable rustc: pinned by date and by
+        # the hash of its manifest, as the stable pin is, and used only by
+        # the fuzz shell (`just fuzz`, fuzz/).
+        nightly = lib.mkToolchain {
+          file = builtins.toFile "rust-toolchain.toml" ''
+            [toolchain]
+            channel = "nightly-2026-12-20"
+            components = ["rust-src"]
+            profile = "minimal"
+          '';
+          sha256 = "sha256-5i4Gp6EhwyTr1kuisWlc7CIFOco9AANZZuGoO7f0SPw=";
         };
-        # The commit-time gates of .githooks/pre-commit.
-        hook = ''
-          git config core.hooksPath .githooks
-        '';
+
+        project = lib.mkRustProject {
+          name = "judith";
+          src = ./.;
+          pname = "judith";
+          version = "0.0.0";
+
+          # The audit's measuring tools (`just audit`, docs/audit.md):
+          # cargo-llvm-cov for coverage, reading profiles with `llvmTools`;
+          # just for the recipes; ast-grep for structural search
+          # (.claude/rules/code-search.md). cargo-deny and cargo-audit come
+          # with rust-projects' cargo tools.
+          extra = [
+            pkgs.cargo-llvm-cov
+            pkgs.just
+            pkgs.ast-grep
+          ];
+          env = {
+            LLVM_COV = "${llvmBin}/llvm-cov";
+            LLVM_PROFDATA = "${llvmBin}/llvm-profdata";
+          };
+          # The commit-time gates of .githooks/pre-commit.
+          hook = ''
+            git config core.hooksPath .githooks
+          '';
+        };
+      in
+      project
+      // {
+        # The fuzz shell (`nix develop .#fuzz`): the nightly and cargo-fuzz,
+        # for the targets of fuzz/; the stable pin stays the project's.
+        devShells = project.devShells // {
+          fuzz = lib.mkRustShell {
+            name = "judith-fuzz";
+            toolchain = nightly;
+            extra = [
+              pkgs.cargo-fuzz
+              pkgs.just
+            ];
+            materializeToolchain = false;
+            # The system linker, as rust-projects links its packages: rust-lld
+            # bypasses the cc wrapper that gives libFuzzer's libstdc++ its
+            # rpath, and the targets would not start.
+            env = pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+              RUSTFLAGS = "-C linker-features=-lld";
+            };
+          };
+        };
       }
     );
 }

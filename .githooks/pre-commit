@@ -20,16 +20,16 @@ if ! cargo run --quiet --package xtask -- audit --rules-only --files $staged; th
 fi
 
 if printf '%s\n' "$staged" | grep -qE '\.rs$'; then
-    echo "→ cargo fmt --all --check"
-    if ! cargo fmt --all --check; then
+    echo "→ cargo fmt --check, the workspace and fuzz/"
+    if ! cargo fmt --all --check || ! cargo fmt --manifest-path fuzz/Cargo.toml --check; then
         echo "✗ Rust files are not formatted: run \`just fmt\` and stage them again."
         exit 1
     fi
 fi
 
 if printf '%s\n' "$staged" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$'; then
-    echo "→ cargo deny check licenses bans sources"
-    if ! cargo deny check licenses bans sources; then
+    echo "→ cargo deny check licenses bans sources, the workspace and fuzz/"
+    if ! cargo deny check licenses bans sources || ! cargo deny --manifest-path fuzz/Cargo.toml check licenses bans sources; then
         echo "✗ a dependency breaks deny.toml's policy: see .claude/rules/clean-room.md."
         exit 1
     fi

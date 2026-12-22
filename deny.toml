@@ -20,6 +20,10 @@ allow = [
 ]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"
+# libfuzzer-sys bundles LLVM's libFuzzer, under the permissive NCSA licence; it
+# is a dependency of fuzz/ alone, which is neither published nor a member of
+# the workspace (`just fuzz`).
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 
 [bans]
 multiple-versions = "warn"
