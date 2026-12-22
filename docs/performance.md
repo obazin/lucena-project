@@ -75,38 +75,40 @@ judith alone (`crates/judith/benches/zobrist.rs`), same build: the hash of each 
 
 ### Notation
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit ff1eb19, rustc 1.99.0, the same bench profile and library versions. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. judith uses `San::from_move`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal` (`crates/judith-conformance/benches/comparison.rs`).
+Criterion medians on an AMD Ryzen 7 7840HS, commit 3784dfc, rustc 1.99.0, the same bench profile and library versions; the comparison bench was run twice around judith's notation bench, back to back, and its two runs agree within 2.4 %. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. judith uses `San::from_move`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal` (`crates/judith-conformance/benches/comparison.rs`).
 
 | Work | judith | shakmaty | chess |
 |---|---|---|---|
-| Every legal move of the six positions written as SAN | 5.91 µs | 8.07 µs | no SAN writer |
-| The SAN of every legal move converted to the move | 3.36 µs | 5.04 µs | 27.90 µs |
-| The UCI of every legal move converted to the move | 3.78 µs | 3.87 µs | 17.73 µs |
+| Every legal move of the six positions written as SAN | 5.88 µs | 7.28 µs | no SAN writer |
+| The SAN of every legal move converted to the move | 3.03 µs | 5.00 µs | 28.31 µs |
+| The UCI of every legal move converted to the move | 2.58 µs | 3.84 µs | 17.48 µs |
 
-judith takes 0.73 times shakmaty's time to write SAN, 0.67 times to convert SAN, and 0.98 times to convert UCI. chess refuses the four promotions with capture `dxc8=Q`, `dxc8=R`, `dxc8=B` and `dxc8=N` of position 5, and returns an error for them inside its timing.
+judith takes 0.81 times shakmaty's time to write SAN, 0.61 times to convert SAN, and 0.67 times to convert UCI. chess refuses the four promotions with capture `dxc8=Q`, `dxc8=R`, `dxc8=B` and `dxc8=N` of position 5, and returns an error for them inside its timing.
 
 judith alone (`crates/judith/benches/notation.rs`), same machine and build:
 
 | Position | every legal move written as SAN | its SAN converted to the move | its UCI converted to the move |
 |---|---|---|---|
-| Initial | 526 ns | 556 ns | 308 ns |
-| Position 2 (Kiwipete) | 1.57 µs | 1.16 µs | 779 ns |
-| Position 3 | 469 ns | 314 ns | 222 ns |
-| Position 4 | 198 ns | 137 ns | 91.5 ns |
-| Position 5 | 1.39 µs | 1.05 µs | 719 ns |
-| Position 6 | 1.55 µs | 996 ns | 671 ns |
+| Initial | 492 ns | 345 ns | 267 ns |
+| Position 2 (Kiwipete) | 1.58 µs | 861 ns | 971 ns |
+| Position 3 | 450 ns | 235 ns | 265 ns |
+| Position 4 | 186 ns | 99.9 ns | 106 ns |
+| Position 5 | 1.37 µs | 816 ns | 837 ns |
+| Position 6 | 1.54 µs | 722 ns | 880 ns |
+
+The UCI medians of this bench move with the layout of its binary: on the same conversion code, a build that adds a function elsewhere in judith gave them up to 13 % slower, with intervals ten times wider. Counted with `perf stat` in a loop outside criterion that converts every legal move of the six positions, the SAN already parsed or the UCI prepared, the conversion takes 61 cycles from SAN and 66 from UCI.
 
 ### PGN reading
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 5c4342c, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around judith-pgn's bench, back to back, and the two runs agree within 1.8 %. The input is the corpus of the conformance tests, `crates/judith-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `crates/judith-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by judith's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`crates/judith-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 3784dfc, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around judith-pgn's bench, back to back, and the two runs agree within 3 %. The input is the corpus of the conformance tests, `crates/judith-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `crates/judith-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by judith's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`crates/judith-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
 
 | Work | judith | pgn-reader | judith's time over pgn-reader's |
 |---|---|---|---|
-| Tokenizing the corpus | 36.25 ms, 281.1 MiB/s, 393,885 games/s | 16.87 ms, 604.0 MiB/s, 846,234 games/s | 2.15 |
-| Replaying its main lines | 82.56 ms, 123.4 MiB/s, 172,967 games/s | 60.40 ms, 168.7 MiB/s, 236,414 games/s | 1.37 |
+| Tokenizing the corpus | 22.89 ms, 445.3 MiB/s, 623,858 games/s | 16.69 ms, 610.7 MiB/s, 855,647 games/s | 1.37 |
+| Replaying its main lines | 67.77 ms, 150.4 MiB/s, 210,713 games/s | 60.44 ms, 168.6 MiB/s, 236,272 games/s | 1.12 |
 
-judith takes 2.15 times pgn-reader's time to read the corpus and 1.37 times to replay it. Replaying costs judith 46.30 ms more than tokenizing, and pgn-reader with shakmaty 43.53 ms: the gap lies mostly in the reading.
+judith takes 1.37 times pgn-reader's time to read the corpus and 1.12 times to replay it. Replaying costs judith 44.88 ms more than tokenizing, and pgn-reader with shakmaty 43.75 ms.
 
-judith alone (`crates/judith-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 36.74 ms (277.4 MiB/s), replaying it 75.28 ms (135.4 MiB/s). The replay runs faster there than in the comparison bench, the same code in another binary.
+judith alone (`crates/judith-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 23.36 ms (436.3 MiB/s), replaying it 55.15 ms (184.8 MiB/s). The replay runs faster there than in the comparison bench, the same code in another binary.
 
 `just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 14.9 s of tests on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0.
