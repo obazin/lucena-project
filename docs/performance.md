@@ -2,7 +2,7 @@
 
 ## What is measured
 
-The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for judith alone, and a comparison bench in `crates/judith-conformance/` running the same work on judith, shakmaty and chess on the same machine (judith and shakmaty alone for the hash, chess's hash being another).
+The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for judith alone, and a comparison bench in `crates/judith-conformance/` running the same work on judith, shakmaty and chess on the same machine (judith and shakmaty alone for the hash, chess's hash being another), and on judith-pgn and pgn-reader for PGN reading.
 
 ## How
 
@@ -95,5 +95,18 @@ judith alone (`crates/judith/benches/notation.rs`), same machine and build:
 | Position 4 | 198 ns | 137 ns | 91.5 ns |
 | Position 5 | 1.39 µs | 1.05 µs | 719 ns |
 | Position 6 | 1.55 µs | 996 ns | 671 ns |
+
+### PGN reading
+
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 5c4342c, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around judith-pgn's bench, back to back, and the two runs agree within 1.8 %. The input is the corpus of the conformance tests, `crates/judith-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `crates/judith-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by judith's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`crates/judith-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
+
+| Work | judith | pgn-reader | judith's time over pgn-reader's |
+|---|---|---|---|
+| Tokenizing the corpus | 36.25 ms, 281.1 MiB/s, 393,885 games/s | 16.87 ms, 604.0 MiB/s, 846,234 games/s | 2.15 |
+| Replaying its main lines | 82.56 ms, 123.4 MiB/s, 172,967 games/s | 60.40 ms, 168.7 MiB/s, 236,414 games/s | 1.37 |
+
+judith takes 2.15 times pgn-reader's time to read the corpus and 1.37 times to replay it. Replaying costs judith 46.30 ms more than tokenizing, and pgn-reader with shakmaty 43.53 ms: the gap lies mostly in the reading.
+
+judith alone (`crates/judith-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 36.74 ms (277.4 MiB/s), replaying it 75.28 ms (135.4 MiB/s). The replay runs faster there than in the comparison bench, the same code in another binary.
 
 `just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 14.9 s of tests on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0.
