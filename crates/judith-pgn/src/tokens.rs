@@ -8,6 +8,8 @@ use crate::{PgnError, PgnErrorKind};
 #[derive(Clone, Debug)]
 pub(crate) struct Cursor<'input> {
     input: &'input [u8],
+    /// Where the input's first line starts, past a byte-order mark.
+    start: usize,
     offset: usize,
 }
 
@@ -30,8 +32,13 @@ const fn ends_word(byte: u8) -> bool {
 }
 
 impl<'input> Cursor<'input> {
-    pub(crate) const fn new(input: &'input [u8], offset: usize) -> Cursor<'input> {
-        Cursor { input, offset }
+    /// A cursor on the first line of `input`, starting at `start`.
+    pub(crate) const fn new(input: &'input [u8], start: usize) -> Cursor<'input> {
+        Cursor {
+            input,
+            start,
+            offset: start,
+        }
     }
 
     /// The next byte, if any.
@@ -52,11 +59,51 @@ impl<'input> Cursor<'input> {
         from
     }
 
-    /// Skips whitespace.
+    /// The offset of the first line feed from `from` on, or the input's end.
+    fn line_end(&self, from: usize) -> usize {
+        let rest = self.input.get(from..).unwrap_or_default();
+        rest.iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(self.input.len(), |index| from + index)
+    }
+
+    /// Whether the cursor is in the first column of a line.
+    fn at_line_start(&self) -> bool {
+        self.offset == self.start
+            || self.offset.checked_sub(1).and_then(|previous| self.input.get(previous)) == Some(&b'\n')
+    }
+
+    /// Skips whitespace, and the lines escaped by a `%` in their first column (PGN standard, section 6).
     pub(crate) fn skip_blanks(&mut self) {
-        while self.peek().is_some_and(is_whitespace) {
-            self.offset += 1;
+        loop {
+            match self.peek() {
+                Some(byte) if is_whitespace(byte) => self.offset += 1,
+                Some(b'%') if self.at_line_start() => self.offset = self.line_end(self.offset),
+                _ => break,
+            }
         }
+    }
+
+    /// Reads a brace comment, the cursor on its `{`, and returns the bytes between the braces (PGN standard, section 5): it ends at the first `}`, comments do not nest.
+    pub(crate) fn brace_comment(&mut self) -> Result<&'input [u8], PgnError> {
+        let open = self.offset;
+        let rest = self.input.get(open + 1..).unwrap_or_default();
+        if let Some(index) = rest.iter().position(|&byte| byte == b'}') {
+            self.offset = open + index + 2;
+            Ok(rest.get(..index).unwrap_or_default())
+        } else {
+            self.offset = self.input.len();
+            Err(PgnError::new(open, PgnErrorKind::UnterminatedComment))
+        }
+    }
+
+    /// Reads a line comment, the cursor on its `;`, and returns the bytes after it up to its line's end, without the line feed and a carriage return before it (PGN standard, section 5).
+    pub(crate) fn line_comment(&mut self) -> &'input [u8] {
+        let start = self.offset + 1;
+        let end = self.line_end(start);
+        self.offset = end;
+        let text = self.slice(start, end);
+        text.strip_suffix(b"\r").unwrap_or(text)
     }
 
     /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name, a quoted value, `]`, with spaces or tabs between them or none.
@@ -169,5 +216,25 @@ mod tests {
         let mut cursor = Cursor::new(b"$12e4", 0);
         assert_eq!(cursor.nag(), b"12");
         assert_eq!(cursor.offset, 3);
+    }
+
+    /// A comment's bytes, and the cursor after it.
+    #[test]
+    fn comments_end_at_their_brace_or_line() {
+        let mut cursor = Cursor::new(b"{a}b", 0);
+        assert_eq!(cursor.brace_comment(), Ok(&b"a"[..]));
+        assert_eq!(cursor.offset, 3);
+        let mut cursor = Cursor::new(b";a\r\nb", 0);
+        assert_eq!(cursor.line_comment(), b"a");
+        assert_eq!(cursor.offset, 3);
+    }
+
+    /// A `%` escapes its line only in the first column, the first line starting past a byte-order mark.
+    #[test]
+    fn a_percent_sign_escapes_a_line_from_its_first_column() {
+        let mut cursor = Cursor::new(b"\xEF\xBB\xBF%a\n %b", 3);
+        cursor.skip_blanks();
+        assert_eq!(cursor.peek(), Some(b'%'));
+        assert_eq!(cursor.offset, 7);
     }
 }

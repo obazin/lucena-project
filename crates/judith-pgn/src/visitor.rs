@@ -38,6 +38,12 @@ pub trait Visitor<'input> {
         Control::Continue
     }
 
+    /// A comment (PGN standard, section 5): the bytes between the braces of a brace comment, or after the semicolon of a line comment up to the end of its line, without the line feed and a carriage return before it.
+    fn comment(&mut self, comment: &'input [u8]) -> Control {
+        let _ = comment;
+        Control::Continue
+    }
+
     /// The game's result (PGN standard, section 8.2.6), which ends the game. It is never checked against the `Result` tag.
     fn result(&mut self, result: GameResult) -> Control {
         let _ = result;

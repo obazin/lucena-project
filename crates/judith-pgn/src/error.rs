@@ -18,6 +18,8 @@ pub enum PgnErrorKind {
     MalformedTag,
     /// A tag value whose line or input ends before its closing quote, found at its opening quote: a string holds no newline (PGN standard, section 7).
     UnterminatedTagValue,
+    /// A brace comment the input ends in, found at its `{` (PGN standard, section 5).
+    UnterminatedComment,
 }
 
 impl PgnError {
@@ -43,6 +45,7 @@ impl Display for PgnErrorKind {
         formatter.write_str(match self {
             PgnErrorKind::MalformedTag => "malformed tag",
             PgnErrorKind::UnterminatedTagValue => "unterminated tag value",
+            PgnErrorKind::UnterminatedComment => "unterminated comment",
         })
     }
 }

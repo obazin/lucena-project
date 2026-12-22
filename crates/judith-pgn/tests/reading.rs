@@ -20,6 +20,7 @@ enum Event {
     BeginTags,
     Tag(Text, Text),
     BeginMovetext,
+    Comment(Text),
     Result(GameResult),
     Error(PgnErrorKind, usize),
     EndGame,
@@ -33,6 +34,10 @@ fn tag(name: &str, value: &str) -> Event {
 
 fn error(kind: PgnErrorKind, offset: usize) -> Event {
     Event::Error(kind, offset)
+}
+
+fn comment(text: &str) -> Event {
+    Event::Comment(Text(text.as_bytes().to_vec()))
 }
 
 fn result(result: GameResult) -> Event {
@@ -66,6 +71,10 @@ impl<'input> Visitor<'input> for Recorder {
 
     fn begin_movetext(&mut self) -> Control {
         self.record(BeginMovetext)
+    }
+
+    fn comment(&mut self, comment: &'input [u8]) -> Control {
+        self.record(Event::Comment(Text(comment.to_vec())))
     }
 
     fn result(&mut self, result: GameResult) -> Control {
@@ -308,4 +317,81 @@ fn stop_and_skip_after_an_error_end_the_game() {
             EndGame
         ]]
     );
+}
+
+/// Section 5: brace comments, which may span lines and hold a semicolon, and line comments, which may hold braces; section 6: a `%` in the first column escapes its line, wherever it is.
+#[test]
+fn comments_are_raw_and_escaped_lines_are_skipped() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        tag("Site", "B"),
+        BeginMovetext,
+        comment("A comment before the first move"),
+        comment("After e4"),
+        comment(" to the end of the line"),
+        comment("A comment\nover two lines"),
+        comment("{ braces in a line comment }"),
+        comment(";not a line comment"),
+        comment(""),
+        result(GameResult::WhiteWins),
+        EndGame,
+    ];
+    assert_eq!(games(include_bytes!("fixtures/comments.pgn")), vec![expected]);
+}
+
+/// A line comment ends before the line feed and a carriage return before it, or at the end of the input.
+#[test]
+fn a_line_comment_leaves_out_its_line_end() {
+    assert_eq!(
+        games(b"1. e4 ; crlf\r\n; last"),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            comment(" crlf"),
+            comment(" last"),
+            EndGame
+        ]]
+    );
+}
+
+/// Escaped lines alone hold no game, even after a byte-order mark; a `%` elsewhere than the first column escapes nothing.
+#[test]
+fn escaped_lines_alone_hold_no_game() {
+    assert_eq!(games(b"% only\n% lines\n"), Vec::<Vec<Event>>::new());
+    assert_eq!(games(b"\xEF\xBB\xBF% escaped\n"), Vec::<Vec<Event>>::new());
+    assert_eq!(
+        games(b" % not escaped {seen}"),
+        vec![vec![BeginTags, BeginMovetext, comment("seen"), EndGame]]
+    );
+}
+
+/// A brace comment the input ends in: an error at its `{`, which ends the game with the input.
+#[test]
+fn an_unterminated_comment_is_an_error_at_its_brace() {
+    let expected = vec![
+        BeginTags,
+        tag("Event", "A"),
+        BeginMovetext,
+        error(PgnErrorKind::UnterminatedComment, 19),
+        EndGame,
+    ];
+    assert_eq!(
+        games(include_bytes!("fixtures/errors/unterminated-comment.pgn")),
+        vec![expected]
+    );
+}
+
+/// A comment of a megabyte is handed out whole, as one slice of the input.
+#[test]
+fn a_comment_of_a_megabyte_is_one_slice() {
+    let mut input = b"{".to_vec();
+    input.extend(core::iter::repeat_n(b'x', 1 << 20));
+    input.extend(b"} *");
+    let games = games(&input);
+    let [game] = games.as_slice() else {
+        panic!("one game expected")
+    };
+    assert!(matches!(&game[2], Event::Comment(Text(text)) if text.len() == 1 << 20));
+    assert_eq!(game[3], result(GameResult::Unknown));
 }

@@ -1,0 +1,10 @@
+% An escaped line before the first game
+[Event "A"]
+% An escaped line among the tags
+[Site "B"]
+
+{A comment before the first move} 1. e4 {After e4} e5 ; to the end of the line
+2. Nf3 {A comment
+over two lines} Nc6 ;{ braces in a line comment }
+% An escaped line in the movetext {not a comment
+3. Bb5 {;not a line comment} a6 {} 1-0

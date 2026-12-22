@@ -3,7 +3,7 @@
 use judith_pgn::{Control, Reader, Visitor};
 
 /// The hand-written fixtures of `tests/fixtures`.
-const FIXTURES: [&[u8]; 8] = [
+const FIXTURES: [&[u8]; 10] = [
     include_bytes!("fixtures/tags.pgn"),
     include_bytes!("fixtures/results.pgn"),
     include_bytes!("fixtures/missing-result.pgn"),
@@ -12,6 +12,8 @@ const FIXTURES: [&[u8]; 8] = [
     include_bytes!("fixtures/byte-order-mark.pgn"),
     include_bytes!("fixtures/errors/malformed-tag.pgn"),
     include_bytes!("fixtures/errors/unterminated-tag-value.pgn"),
+    include_bytes!("fixtures/comments.pgn"),
+    include_bytes!("fixtures/errors/unterminated-comment.pgn"),
 ];
 
 /// A visitor answering every event with the same control, counting the games.
@@ -29,6 +31,10 @@ impl Visitor<'_> for Answering {
     }
 
     fn begin_movetext(&mut self) -> Control {
+        self.0
+    }
+
+    fn comment(&mut self, _: &[u8]) -> Control {
         self.0
     }
 

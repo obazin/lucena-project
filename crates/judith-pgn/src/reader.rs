@@ -123,9 +123,29 @@ impl<'input> Reader<'input> {
                     skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
                 }
             }
-            if byte == b'$' {
-                cursor.nag();
-                continue;
+            match byte {
+                b'{' => {
+                    let comment = cursor.brace_comment();
+                    if skipping == Skipping::Nothing {
+                        skipping = match comment {
+                            Ok(comment) => Skipping::after(visitor.comment(comment), Skipping::Nothing),
+                            Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
+                        };
+                    }
+                    continue;
+                }
+                b';' => {
+                    let comment = cursor.line_comment();
+                    if skipping == Skipping::Nothing {
+                        skipping = Skipping::after(visitor.comment(comment), Skipping::Nothing);
+                    }
+                    continue;
+                }
+                b'$' => {
+                    cursor.nag();
+                    continue;
+                }
+                _ => {}
             }
             if let Some(result) = GameResult::from_token(cursor.word()) {
                 if skipping == Skipping::Nothing {
