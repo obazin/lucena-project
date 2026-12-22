@@ -124,20 +124,23 @@ impl<'input> Cursor<'input> {
         }
     }
 
-    /// The offset of the next `[` when nothing but comments and blanks stands before it: those comments are a tag section's, before or among its tags. The cursor does not move.
-    pub(crate) fn tag_after_comments(&self) -> Option<usize> {
+    /// Whether a tag pair opens at the cursor.
+    pub(crate) fn at_tag(&self) -> bool {
+        self.opens_tag(self.offset)
+    }
+
+    /// A cursor past the comments and blanks from this one on, at the next other token or the input's end, and whether each of those comments is closed. This cursor does not move.
+    pub(crate) fn past_comments(&self) -> (Cursor<'input>, bool) {
         let mut lookahead = self.clone();
+        let mut closed = true;
         loop {
             lookahead.skip_blanks();
             match lookahead.peek() {
-                Some(b'{') => {
-                    let _ = lookahead.brace_comment();
-                }
+                Some(b'{') => closed &= lookahead.brace_comment().is_ok(),
                 Some(b';') => {
                     lookahead.line_comment();
                 }
-                Some(b'[') => return Some(lookahead.offset),
-                _ => return None,
+                _ => return (lookahead, closed),
             }
         }
     }
@@ -151,14 +154,18 @@ impl<'input> Cursor<'input> {
         text.strip_suffix(b"\r").unwrap_or(text)
     }
 
-    /// Whether the line starting at `from` opens a tag pair: `[` then a letter, spaces or tabs allowed before each. A comment's command such as `[%clk 0:01]` opens none.
+    /// Whether a tag pair opens at `from`: `[`, a name starting with a letter, then a quote, spaces or tabs allowed before each. A comment's command such as `[%clk 0:01]` opens none, nor a stray `[` in the movetext.
     fn opens_tag(&self, from: usize) -> bool {
         let bracket = self.after_spaces(from);
-        self.input.get(bracket) == Some(&b'[')
-            && self
-                .input
-                .get(self.after_spaces(bracket + 1))
-                .is_some_and(u8::is_ascii_alphabetic)
+        let name = self.after_spaces(bracket + 1);
+        if self.input.get(bracket) != Some(&b'[') || !self.input.get(name).is_some_and(u8::is_ascii_alphabetic) {
+            return false;
+        }
+        let mut cursor = name;
+        while self.input.get(cursor).copied().is_some_and(is_symbol) {
+            cursor += 1;
+        }
+        self.input.get(self.after_spaces(cursor)) == Some(&b'"')
     }
 
     /// Whether the line starting at `from` is blank: spaces, tabs and a carriage return at most before its line feed or the input's end.
@@ -172,7 +179,7 @@ impl<'input> Cursor<'input> {
 
     /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name, a quoted value, `]`, with spaces or tabs between them or none.
     ///
-    /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines (section 7 allows neither). It is unterminated at the end of the input, a blank line or a line opening a tag; an escaped byte is skipped over, never unescaped.
+    /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines when that quote comes before a blank line or a line opening a tag (section 7 allows neither). Else the value is unterminated, the cursor left at its first line's end, and a tag whose value closes with no `]` after it is malformed, the cursor left at that line's end. An escaped byte is skipped over, never unescaped.
     pub(crate) fn tag(&mut self) -> Result<Tag<'input>, PgnError> {
         let open = self.offset;
         let name_start = self.after_spaces(open + 1);
@@ -187,6 +194,7 @@ impl<'input> Cursor<'input> {
         }
         let quote = cursor;
         let mut closed = false;
+        let mut first_line_end = None;
         cursor += 1;
         loop {
             match self.input.get(cursor) {
@@ -200,15 +208,23 @@ impl<'input> Cursor<'input> {
                     cursor += 1;
                 }
                 Some(b'\\') if self.input.get(cursor + 1).is_some_and(|&byte| byte != b'\n') => cursor += 2,
-                Some(b'\n') if self.opens_tag(cursor + 1) || self.is_blank_line(cursor + 1) => break,
+                Some(b'\n') if closed => break,
+                Some(b'\n') => {
+                    first_line_end.get_or_insert(cursor);
+                    if self.opens_tag(cursor + 1) || self.is_blank_line(cursor + 1) {
+                        break;
+                    }
+                    cursor += 1;
+                }
                 None => break,
                 Some(_) => cursor += 1,
             }
         }
-        self.offset = cursor;
         if closed {
+            self.offset = cursor;
             Err(PgnError::new(open, PgnErrorKind::MalformedTag))
         } else {
+            self.offset = first_line_end.unwrap_or(cursor);
             Err(PgnError::new(quote, PgnErrorKind::UnterminatedTagValue))
         }
     }

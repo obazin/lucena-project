@@ -66,7 +66,7 @@ impl<'input> Reader<'input> {
 
     /// Reads the next game, calling `visitor` for each of its parts, and returns what [`Visitor::end_game`] makes of it; `None` when no game is left, only whitespace.
     ///
-    /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, are the tag section's; others begin the movetext.
+    /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, are the tag section's, and those before a tag that starts the next game are that game's; others begin the movetext. Closed comments with nothing after them belong to no game.
     ///
     /// ```
     /// use judith_pgn::{Control, GameResult, Reader, Visitor};
@@ -107,7 +107,14 @@ impl<'input> Reader<'input> {
     /// ```
     pub fn read_game<V: Visitor<'input>>(&mut self, visitor: &mut V) -> Option<V::Output> {
         self.cursor.skip_blanks();
-        self.cursor.peek()?;
+        if matches!(self.cursor.peek()?, b'{' | b';') {
+            // Closed comments with nothing after them belong to no game.
+            let (past, closed) = self.cursor.past_comments();
+            if past.peek().is_none() && closed {
+                self.cursor = past;
+                return None;
+            }
+        }
         self.read_events(visitor);
         Some(visitor.end_game())
     }
@@ -130,8 +137,15 @@ impl<'input> Reader<'input> {
             if !in_movetext && byte != b'[' && start >= tag_comments_end {
                 // Comments followed by a tag are the tag section's: one look ahead places the whole run.
                 let comment = matches!(byte, b'{' | b';');
-                if let Some(tag) = comment.then(|| cursor.tag_after_comments()).flatten() {
-                    tag_comments_end = tag;
+                let tag = comment
+                    .then(|| cursor.past_comments().0)
+                    .filter(|past| past.peek() == Some(b'['));
+                if let Some(mut tag) = tag {
+                    tag_comments_end = tag.offset();
+                    if tag.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
+                        // The comments go with the tag, which starts the next game.
+                        break;
+                    }
                 } else {
                     in_movetext = true;
                     if skipping == Skipping::Nothing {
@@ -140,8 +154,8 @@ impl<'input> Reader<'input> {
                 }
             }
             match byte {
-                b'[' if in_movetext => break,
-                b'[' => {
+                b'[' if in_movetext && cursor.at_tag() => break,
+                b'[' if !in_movetext => {
                     let tag = cursor.tag();
                     if let Ok((name, _)) = tag {
                         let bit = roster_bit(name);

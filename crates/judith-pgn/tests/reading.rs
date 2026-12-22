@@ -699,3 +699,103 @@ fn an_unterminated_comment_ends_at_a_line_opening_a_tag() {
         ]
     );
 }
+
+/// A tag whose value closes but lacks its `]` ends at its line, so the movetext after it is read, and the next game too.
+#[test]
+fn a_tag_missing_its_bracket_ends_at_its_line() {
+    assert_eq!(
+        games(b"[Event \"A\"\n1. e4 e5 1-0\n\n[Event \"B\"]\n\n1. d4 *"),
+        vec![
+            vec![
+                BeginTags,
+                error(PgnErrorKind::MalformedTag, 0),
+                BeginMovetext,
+                result(GameResult::WhiteWins),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A tag value left open, its movetext on the next line with no blank line between, ends at its own line: a value runs over lines only to a closing quote and `]` before a blank line or a line opening a tag.
+#[test]
+fn an_unterminated_tag_value_ends_at_its_line_when_no_close_follows() {
+    assert_eq!(
+        games(b"[Event \"A]\n1. e4 e5 1-0\n[Event \"B\"]\n1. d4 *"),
+        vec![
+            vec![
+                BeginTags,
+                error(PgnErrorKind::UnterminatedTagValue, 7),
+                BeginMovetext,
+                result(GameResult::WhiteWins),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A `[` in the movetext ends the game only when it opens a tag pair, a name after it; a stray one is a word of the movetext.
+#[test]
+fn a_stray_bracket_in_the_movetext_ends_no_game() {
+    assert_eq!(
+        games(b"1. e4 [ e5 1-0\n"),
+        vec![vec![BeginTags, BeginMovetext, result(GameResult::WhiteWins), EndGame]]
+    );
+}
+
+/// Comments after the last game, with nothing after them, belong to no game; one left open is still reported.
+#[test]
+fn comments_after_the_last_game_start_none() {
+    assert_eq!(
+        games(b"[Event \"A\"] 1. e4 1-0 {annotated by X}\n; and a line\n"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "A"),
+            BeginMovetext,
+            result(GameResult::WhiteWins),
+            EndGame
+        ]]
+    );
+    assert_eq!(
+        games(b"1. e4 1-0 {oops")[1],
+        vec![
+            BeginTags,
+            BeginMovetext,
+            error(PgnErrorKind::UnterminatedComment, 10),
+            EndGame
+        ]
+    );
+}
+
+/// Comments before a tag that starts a new game, a Seven Tag Roster tag met again, belong to that new game.
+#[test]
+fn comments_before_a_repeated_roster_tag_belong_to_the_new_game() {
+    assert_eq!(
+        games(b"[Event \"A\"]\n{Game two}\n[Event \"B\"]\n1. d4 *"),
+        vec![
+            vec![BeginTags, tag("Event", "A"), BeginMovetext, EndGame],
+            vec![
+                BeginTags,
+                comment("Game two"),
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
