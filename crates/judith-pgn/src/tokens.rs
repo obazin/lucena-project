@@ -13,6 +13,9 @@ pub(crate) struct Cursor<'input> {
     offset: usize,
 }
 
+/// The byte-order mark of UTF-8, skipped at the start of the input and of a line.
+pub(crate) const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
+
 /// A tag pair's name and raw value.
 pub(crate) type Tag<'input> = (&'input [u8], &'input [u8]);
 
@@ -92,12 +95,21 @@ impl<'input> Cursor<'input> {
             || self.offset.checked_sub(1).and_then(|previous| self.input.get(previous)) == Some(&b'\n')
     }
 
-    /// Skips whitespace, and the lines escaped by a `%` in their first column (PGN standard, section 6).
+    /// Skips whitespace, the lines escaped by a `%` in their first column (PGN standard, section 6), and a byte-order mark starting a line, as files joined end to end hold.
     pub(crate) fn skip_blanks(&mut self) {
         loop {
             match self.peek() {
                 Some(byte) if is_whitespace(byte) => self.offset += 1,
                 Some(b'%') if self.at_line_start() => self.offset = self.line_end(self.offset),
+                Some(0xEF)
+                    if self.at_line_start()
+                        && self
+                            .input
+                            .get(self.offset..)
+                            .is_some_and(|rest| rest.starts_with(&BYTE_ORDER_MARK)) =>
+                {
+                    self.offset += BYTE_ORDER_MARK.len();
+                }
                 _ => break,
             }
         }

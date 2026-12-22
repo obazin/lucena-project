@@ -233,6 +233,24 @@ fn a_byte_order_mark_is_skipped() {
     );
 }
 
+/// A byte-order mark at the start of a later line, as when files are joined end to end, is skipped like the first.
+#[test]
+fn a_byte_order_mark_starting_a_later_line_is_skipped() {
+    assert_eq!(
+        games(b"1-0\n\n\xEF\xBB\xBF[Event \"b\"]\n1. d4 *"),
+        vec![
+            vec![BeginTags, BeginMovetext, result(GameResult::WhiteWins), EndGame],
+            vec![
+                BeginTags,
+                tag("Event", "b"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
 /// No byte, or nothing but whitespace, holds no game.
 #[test]
 fn empty_input_holds_no_game() {

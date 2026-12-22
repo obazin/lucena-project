@@ -1,10 +1,7 @@
 //! The reader: the games of a byte slice, one after the other, each part handed to a visitor.
 
-use crate::tokens::Cursor;
+use crate::tokens::{BYTE_ORDER_MARK, Cursor};
 use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
-
-/// The byte-order mark of UTF-8, skipped at the start of the input.
-const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
 /// Reads PGN from a byte slice, a game at a time (decision 0010).
 ///
