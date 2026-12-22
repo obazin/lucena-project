@@ -1184,3 +1184,84 @@ fn a_movetext_on_its_last_tags_line_is_read() {
         );
     }
 }
+
+/// Files joined end to end: a byte-order mark between two tokens is skipped, even with no line feed before it, and a `%` right after one that starts a line is in the first column, so it escapes the line.
+#[test]
+fn a_byte_order_mark_between_tokens_is_skipped() {
+    let second = vec![
+        BeginTags,
+        tag("Event", "B"),
+        BeginMovetext,
+        result(GameResult::Unknown),
+        EndGame,
+    ];
+    for input in [
+        &b"1. e4 *\n\xEF\xBB\xBF% header\n[Event \"B\"]\n1. d4 *"[..],
+        b"1. e4 *\xEF\xBB\xBF[Event \"B\"]\n1. d4 *",
+    ] {
+        assert_eq!(
+            games(input),
+            vec![
+                vec![BeginTags, BeginMovetext, result(GameResult::Unknown), EndGame],
+                second.clone()
+            ],
+            "{}",
+            input.escape_ascii()
+        );
+    }
+}
+
+/// A byte-order mark glued to the word before it, a result or a move, ends that word: the joined file's first game keeps its last result or move.
+#[test]
+fn a_byte_order_mark_ends_the_word_before_it() {
+    assert_eq!(
+        games_with_moves(b"1. e4 1-0\xEF\xBB\xBF[Event \"B\"]\n1. d4 e5\xEF\xBB\xBF[Event \"C\"]\n*"),
+        vec![
+            vec![
+                BeginTags,
+                BeginMovetext,
+                san("e4", "e4"),
+                result(GameResult::WhiteWins),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                san("d4", "d4"),
+                san("e5", "e5"),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "C"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}
+
+/// A line opening a tag pair after a byte-order mark still ends a brace comment left open, so the joined file's games are read.
+#[test]
+fn a_tag_line_after_a_byte_order_mark_ends_an_open_comment() {
+    assert_eq!(
+        games(b"1. e4 {open\n\xEF\xBB\xBF[Event \"B\"]\n*"),
+        vec![
+            vec![
+                BeginTags,
+                BeginMovetext,
+                error(PgnErrorKind::UnterminatedComment, 6),
+                EndGame
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame
+            ],
+        ]
+    );
+}

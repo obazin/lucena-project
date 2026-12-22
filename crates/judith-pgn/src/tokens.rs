@@ -89,25 +89,32 @@ impl<'input> Cursor<'input> {
             .map_or(self.input.len(), |index| from + index)
     }
 
-    /// Whether the cursor is in the first column of a line.
-    fn at_line_start(&self) -> bool {
-        self.offset == self.start
-            || self.offset.checked_sub(1).and_then(|previous| self.input.get(previous)) == Some(&b'\n')
+    /// Whether a byte-order mark starts at `at`.
+    fn mark_at(&self, at: usize) -> bool {
+        self.input
+            .get(at..)
+            .is_some_and(|rest| rest.starts_with(&BYTE_ORDER_MARK))
     }
 
-    /// Skips whitespace, the lines escaped by a `%` in their first column (PGN standard, section 6), and a byte-order mark starting a line, as files joined end to end hold.
+    /// Whether the cursor is in the first column of a line, a byte-order mark starting the line before it.
+    fn at_line_start(&self) -> bool {
+        let mark = self.offset.checked_sub(BYTE_ORDER_MARK.len());
+        let column = match mark {
+            Some(mark) if self.input.get(mark..self.offset) == Some(&BYTE_ORDER_MARK[..]) => mark,
+            _ => self.offset,
+        };
+        self.offset == self.start
+            || column == self.start
+            || column.checked_sub(1).and_then(|previous| self.input.get(previous)) == Some(&b'\n')
+    }
+
+    /// Skips whitespace, the lines escaped by a `%` in their first column (PGN standard, section 6), and a byte-order mark between tokens, as files joined end to end hold.
     pub(crate) fn skip_blanks(&mut self) {
         loop {
             match self.peek() {
                 Some(byte) if is_whitespace(byte) => self.offset += 1,
                 Some(b'%') if self.at_line_start() => self.offset = self.line_end(self.offset),
-                Some(0xEF)
-                    if self.at_line_start()
-                        && self
-                            .input
-                            .get(self.offset..)
-                            .is_some_and(|rest| rest.starts_with(&BYTE_ORDER_MARK)) =>
-                {
+                Some(0xEF) if self.mark_at(self.offset) => {
                     self.offset += BYTE_ORDER_MARK.len();
                 }
                 _ => break,
@@ -181,9 +188,13 @@ impl<'input> Cursor<'input> {
         text.strip_suffix(b"\r").unwrap_or(text)
     }
 
-    /// Whether a tag pair opens at `from`: `[`, a name starting with a letter, then a quote, spaces or tabs allowed before each. A comment's command such as `[%clk 0:01]` opens none, nor a stray `[` in the movetext.
+    /// Whether a tag pair opens at `from`: `[`, a name starting with a letter, then a quote, spaces or tabs allowed before each, and a byte-order mark before the `[`, as a file joined to the one before holds. A comment's command such as `[%clk 0:01]` opens none, nor a stray `[` in the movetext.
     fn opens_tag(&self, from: usize) -> bool {
-        let bracket = self.after_spaces(from);
+        let marked = self
+            .input
+            .get(from..)
+            .is_some_and(|rest| rest.starts_with(&BYTE_ORDER_MARK));
+        let bracket = self.after_spaces(if marked { from + BYTE_ORDER_MARK.len() } else { from });
         let name = self.after_spaces(bracket + 1);
         if self.input.get(bracket) != Some(&b'[') || !self.input.get(name).is_some_and(u8::is_ascii_alphabetic) {
             return false;
@@ -279,7 +290,7 @@ impl<'input> Cursor<'input> {
         PgnError::new(open, PgnErrorKind::MalformedTag)
     }
 
-    /// Reads a word of the movetext: every byte up to whitespace or the start of another token, or a byte such as a stray `}` alone, so that a word is never empty. A `*` takes the run of `!` and `?` right after it, a glyph glued to the result.
+    /// Reads a word of the movetext: every byte up to whitespace or the start of another token, or a byte such as a stray `}` alone, so that a word is never empty. A `*` takes the run of `!` and `?` right after it, a glyph glued to the result; a byte-order mark ends a word, as files joined end to end hold.
     pub(crate) fn word(&mut self) -> &'input [u8] {
         let start = self.offset;
         let mut end = start + 1;
@@ -288,7 +299,11 @@ impl<'input> Cursor<'input> {
                 end += 1;
             }
         } else if !self.peek().is_some_and(ends_word) {
-            while self.input.get(end).is_some_and(|&byte| !ends_word(byte)) {
+            while self
+                .input
+                .get(end)
+                .is_some_and(|&byte| !ends_word(byte) && (byte != 0xEF || !self.mark_at(end)))
+            {
                 end += 1;
             }
         }
@@ -371,6 +386,15 @@ mod tests {
         assert_eq!(cursor.word(), b"e4");
         cursor.skip_blanks();
         assert_eq!(cursor.word(), b"*");
+    }
+
+    /// A byte-order mark glued to a word ends it.
+    #[test]
+    fn a_byte_order_mark_ends_a_word() {
+        let mut cursor = Cursor::new(b"1-0\xEF\xBB\xBF[", 0);
+        assert_eq!(cursor.word(), b"1-0");
+        cursor.skip_blanks();
+        assert_eq!(cursor.peek(), Some(b'['));
     }
 
     #[test]
