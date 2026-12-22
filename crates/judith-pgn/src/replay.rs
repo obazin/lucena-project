@@ -3,7 +3,7 @@
 use core::error::Error;
 use core::fmt::{self, Display, Formatter};
 
-use judith::{FenError, Move, Position, San};
+use judith::{FenError, Move, Position, San, SanError};
 
 use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
 
@@ -49,6 +49,9 @@ pub struct Replay<'input, Handler> {
     /// Whether the position the main line starts from is set: once the movetext begins.
     started: bool,
     position: Position,
+    /// The number of main-line moves read, the one being converted included.
+    ply: u32,
+    /// Whether a main-line move could not be played: the moves after it are not converted.
     main_line_broken: bool,
     result: Option<GameResult>,
 }
@@ -63,6 +66,7 @@ impl<Handler> Replay<'_, Handler> {
             variant_refused: false,
             started: false,
             position: Position::starting(),
+            ply: 0,
             main_line_broken: false,
             result: None,
         }
@@ -89,6 +93,7 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
         self.variant_refused = false;
         self.started = false;
         self.position = Position::starting();
+        self.ply = 0;
         self.main_line_broken = false;
         self.result = None;
         Control::Continue
@@ -125,9 +130,17 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
         if self.main_line_broken {
             return Control::Continue;
         }
-        let Ok(chess_move) = san.to_move_lenient(&self.position) else {
-            self.main_line_broken = true;
-            return Control::Continue;
+        self.ply = self.ply.saturating_add(1);
+        let chess_move = match san.to_move_lenient(&self.position) {
+            Ok(chess_move) => chess_move,
+            Err(error) => {
+                self.main_line_broken = true;
+                let ply = self.ply;
+                return match self.handler.error(ReplayError::Move { ply, error }) {
+                    Control::Continue => Control::Continue,
+                    Control::Skip | Control::Stop => Control::Stop,
+                };
+            }
         };
         let control = self.handler.chess_move(&self.position, chess_move, san);
         self.position = self.position.play_unchecked(chess_move);
@@ -195,6 +208,13 @@ pub enum ReplayError {
     FenNotUtf8,
     /// A `Variant` tag naming a game other than standard chess (decision 0001): anything but `Standard`, `Chess`, `Normal` or `From Position`, in any case, or an empty value; one such tag is enough, whatever the others say. No move is played.
     Variant,
+    /// A move of the main line that converts to no legal move of its position, or to several ([`San::to_move_lenient`]): `ply` counts the main line's moves from 1 at the movetext's first, and judith's error, the error's [`source`](Error::source), says which. The rest of the main line is not played; the result is still read when the handler continues.
+    Move {
+        /// The move's place in the main line, 1 for the movetext's first move.
+        ply: u32,
+        /// Whether no legal move matches the SAN, or several do.
+        error: SanError,
+    },
 }
 
 impl Display for ReplayError {
@@ -204,16 +224,18 @@ impl Display for ReplayError {
             ReplayError::Fen(error) => write!(formatter, "FEN tag refused ({error})"),
             ReplayError::FenNotUtf8 => formatter.write_str("FEN tag not UTF-8"),
             ReplayError::Variant => formatter.write_str("Variant tag naming a game other than standard chess"),
+            ReplayError::Move { ply, error } => write!(formatter, "move at ply {ply} not played ({error})"),
         }
     }
 }
 
 impl Error for ReplayError {
-    /// The reader's fault, or judith's error for a `FEN` tag it refuses.
+    /// The reader's fault, or judith's error for a `FEN` tag or a move it refuses.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             ReplayError::Pgn(error) => Some(error),
             ReplayError::Fen(error) => Some(error),
+            ReplayError::Move { error, .. } => Some(error),
             ReplayError::FenNotUtf8 | ReplayError::Variant => None,
         }
     }
@@ -223,7 +245,7 @@ impl Error for ReplayError {
 mod tests {
     use core::error::Error;
 
-    use judith::{FenError, FenSyntaxError};
+    use judith::{FenError, FenSyntaxError, SanError};
 
     use crate::{PgnError, PgnErrorKind};
 
@@ -252,6 +274,23 @@ mod tests {
         );
         assert!(ReplayError::FenNotUtf8.source().is_none());
         assert!(ReplayError::Variant.source().is_none());
+    }
+
+    /// A move not played names its ply and carries judith's error, its source and part of its text.
+    #[test]
+    fn a_move_not_played_has_judiths_error_as_its_source() {
+        let error = ReplayError::Move {
+            ply: 7,
+            error: SanError::Ambiguous,
+        };
+        assert_eq!(
+            error.to_string(),
+            format!("move at ply 7 not played ({})", SanError::Ambiguous)
+        );
+        assert_eq!(
+            error.source().map(ToString::to_string),
+            Some(SanError::Ambiguous.to_string())
+        );
     }
 
     /// The names of standard chess, in any case, and an empty value; nothing else, nor a name with spaces around it.

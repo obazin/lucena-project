@@ -1,6 +1,6 @@
 //! The replayer against hand-written fixtures: each main-line move with the position before it, written as FEN, and the final position and result, checked against the FENs of the PGN standard (section 16.1.4) and FENs traced by hand from its movetext, each move's origin and destination read from the board.
 
-use judith::{Color, FenError, FenSyntaxError, Move, Position, PositionError, San, Uci};
+use judith::{Color, FenError, FenSyntaxError, Move, Position, PositionError, San, SanError, Uci};
 use judith_pgn::{Control, GameResult, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 
 /// One call the replayer made to the handler, positions written as FEN.
@@ -386,4 +386,80 @@ fn a_game_with_no_movetext_ends_on_its_fen_tag() {
         stop_at_event,
     );
     assert_eq!(games[0].last(), Some(&end_game(kings, None)));
+}
+
+/// The position after 1. e4 e5, traced by hand.
+const AFTER_E4_E5: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+
+/// A move that converts to no legal move, or to several, is a fault with its ply, counted from 1 at the movetext's first move, a FEN start or not; the rest of the main line is skipped, the result still given, and the next game replayed.
+#[test]
+fn an_illegal_or_ambiguous_move_is_a_fault_with_its_ply() {
+    let games = replay(include_bytes!("fixtures/replay/unplayable-moves.pgn"));
+    assert_eq!(games.len(), 4);
+    let illegal = |ply| {
+        Event::Error(ReplayError::Move {
+            ply,
+            error: SanError::Illegal,
+        })
+    };
+    assert_eq!(
+        games[0][1..],
+        [
+            Event::Move {
+                before: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_owned(),
+                san: "e4".to_owned(),
+                uci: "e2e4".to_owned()
+            },
+            Event::Move {
+                before: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1".to_owned(),
+                san: "e5".to_owned(),
+                uci: "e7e5".to_owned()
+            },
+            illegal(3),
+            end_game(AFTER_E4_E5, Some(GameResult::WhiteWins)),
+        ]
+    );
+    // Both knights, on b1 and f3, go to d2.
+    let ambiguous = Event::Error(ReplayError::Move {
+        ply: 5,
+        error: SanError::Ambiguous,
+    });
+    assert_eq!(moves(&games[1]).len(), 4);
+    assert_eq!(
+        games[1][games[1].len() - 2..],
+        [
+            ambiguous,
+            end_game(
+                "rnbqkb1r/ppp1pppp/5n2/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 2 3",
+                Some(GameResult::Unknown)
+            )
+        ]
+    );
+    let from_fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    assert_eq!(
+        games[2][2..],
+        [illegal(1), end_game(from_fen, Some(GameResult::Unknown))]
+    );
+    assert_eq!(moves(&games[3]).len(), 1);
+}
+
+/// A handler answering `Skip` or `Stop` to a move it cannot play ends the game there: no result is read.
+#[test]
+fn skip_or_stop_after_an_unplayable_move_ends_the_game() {
+    for control in [Control::Skip, Control::Stop] {
+        let answer: fn(&Event) -> Control = match control {
+            Control::Skip => |event| match event {
+                Event::Error(_) => Control::Skip,
+                _ => Control::Continue,
+            },
+            _ => |event| match event {
+                Event::Error(_) => Control::Stop,
+                _ => Control::Continue,
+            },
+        };
+        let games = replay_with(b"1. e4 e5 2. Ke3 Nc6 1-0\n\n1. d4 *\n", answer);
+        assert_eq!(games.len(), 2);
+        assert_eq!(games[0].last(), Some(&end_game(AFTER_E4_E5, None)), "{control:?}");
+        assert_eq!(moves(&games[1]).len(), 1);
+    }
 }
