@@ -125,6 +125,7 @@ impl<'input> Reader<'input> {
         let mut in_movetext = false;
         let mut roster = 0;
         let mut tag_comments_end = 0;
+        let mut tag_end = None;
         let mut depth = 0;
         let mut outermost_variation = 0;
         loop {
@@ -132,21 +133,19 @@ impl<'input> Reader<'input> {
             let start = cursor.offset();
             let Some(byte) = cursor.peek() else { break };
             if !in_movetext && byte != b'[' && start >= tag_comments_end {
-                // Comments followed by a tag are the tag section's: one look ahead places the whole run.
-                let comment = matches!(byte, b'{' | b';');
-                let tag = comment
-                    .then(|| cursor.past_comments().0)
-                    .filter(|past| past.peek() == Some(b'['));
-                if let Some(mut tag) = tag {
-                    tag_comments_end = tag.offset();
-                    if tag.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
-                        // The comments go with the tag, which starts the next game.
-                        break;
+                match next_in_tags(cursor, roster, tag_end) {
+                    InTags::Comments(tag) => tag_comments_end = tag,
+                    InTags::NextGame => break,
+                    InTags::Stray => {
+                        skipping = fault(skipping, visitor, start, PgnErrorKind::MalformedTag);
+                        cursor.skip_line();
+                        continue;
                     }
-                } else {
-                    in_movetext = true;
-                    if skipping == Skipping::Nothing {
-                        skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
+                    InTags::Movetext => {
+                        in_movetext = true;
+                        if skipping == Skipping::Nothing {
+                            skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
+                        }
                     }
                 }
             }
@@ -162,6 +161,7 @@ impl<'input> Reader<'input> {
                         }
                         roster |= bit;
                     }
+                    tag_end = Some(cursor.offset());
                     skipping = report(skipping, visitor, tag, |visitor, (name, value)| {
                         visitor.tag(name, value)
                     });
@@ -190,11 +190,7 @@ impl<'input> Reader<'input> {
                         skipping = fault(skipping, visitor, start, PgnErrorKind::UnmatchedClosingParenthesis);
                         continue;
                     }
-                    match skipping {
-                        Skipping::Nothing => skipping = Skipping::after(visitor.end_variation(), Skipping::Nothing),
-                        Skipping::Variation(skipped) if skipped == depth => skipping = Skipping::Nothing,
-                        Skipping::Variation(_) | Skipping::Rest => {}
-                    }
+                    skipping = close_variation(skipping, visitor, depth);
                     depth -= 1;
                 }
                 b'$' => {
@@ -224,6 +220,38 @@ impl<'input> Reader<'input> {
     }
 }
 
+/// What a token in the tag section, neither a `[` nor a comment already placed, is.
+enum InTags {
+    /// The first of a run of comments followed by a tag, which ends at this offset: the run is the tag section's.
+    Comments(usize),
+    /// The first of a run of comments followed by a Seven Tag Roster tag the game holds already: the run and the tag start the next game.
+    NextGame,
+    /// Stray text after a tag on its line, more tags on the next line: the tag section goes on past it.
+    Stray,
+    /// The movetext's first token.
+    Movetext,
+}
+
+/// Places the token at `cursor` in a tag section holding the Seven Tag Roster tags of `roster`, its last tag ending at `tag_end`. Comments followed by a tag are the tag section's, found by one look ahead for the whole run.
+fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTags {
+    let comment = matches!(cursor.peek(), Some(b'{' | b';'));
+    let tag = comment
+        .then(|| cursor.past_comments().0)
+        .filter(|past| past.peek() == Some(b'['));
+    if let Some(mut tag) = tag {
+        let offset = tag.offset();
+        if tag.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
+            InTags::NextGame
+        } else {
+            InTags::Comments(offset)
+        }
+    } else if !comment && tag_end.is_some_and(|end| cursor.strays_after_tag(end)) {
+        InTags::Stray
+    } else {
+        InTags::Movetext
+    }
+}
+
 /// Hands a token read to the visitor through `method`, or its fault to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
 fn report<'input, V: Visitor<'input>, T>(
     skipping: Skipping,
@@ -237,6 +265,15 @@ fn report<'input, V: Visitor<'input>, T>(
     match token {
         Ok(token) => Skipping::after(method(visitor, token), Skipping::Nothing),
         Err(error) => Skipping::after(visitor.error(error), Skipping::Rest),
+    }
+}
+
+/// Hands the end of the variation open at `depth` to [`Visitor::end_variation`], unless it is skipped, and gives what is skipped next: nothing once the variation skipped is the one closing.
+fn close_variation<'input, V: Visitor<'input>>(skipping: Skipping, visitor: &mut V, depth: usize) -> Skipping {
+    match skipping {
+        Skipping::Nothing => Skipping::after(visitor.end_variation(), Skipping::Nothing),
+        Skipping::Variation(skipped) if skipped == depth => Skipping::Nothing,
+        Skipping::Variation(_) | Skipping::Rest => skipping,
     }
 }
 

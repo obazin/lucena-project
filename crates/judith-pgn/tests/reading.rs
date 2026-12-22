@@ -251,6 +251,28 @@ fn a_byte_order_mark_starting_a_later_line_is_skipped() {
     );
 }
 
+/// Stray text after a tag on its line, a tag pair opening the next line, is a malformed tag at it, skipped to the line's end: the tag section goes on.
+#[test]
+fn stray_text_after_a_tag_is_skipped_when_tags_follow() {
+    for (input, offset) in [
+        (&b"[Event \"a\"]]\n[Site \"b\"]\n\n1. e4 *"[..], 11),
+        (b"[Event \"a\"] junk\n[Site \"b\"]\n\n1. e4 *", 12),
+    ] {
+        assert_eq!(
+            games(input),
+            vec![vec![
+                BeginTags,
+                tag("Event", "a"),
+                error(PgnErrorKind::MalformedTag, offset),
+                tag("Site", "b"),
+                BeginMovetext,
+                result(GameResult::Unknown),
+                EndGame,
+            ]]
+        );
+    }
+}
+
 /// No byte, or nothing but whitespace, holds no game.
 #[test]
 fn empty_input_holds_no_game() {

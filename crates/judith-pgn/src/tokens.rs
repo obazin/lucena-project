@@ -140,6 +140,17 @@ impl<'input> Cursor<'input> {
         }
     }
 
+    /// Whether the token at the cursor is stray text after a tag that ended at `tag_end` on the same line, a tag pair opening the next line.
+    pub(crate) fn strays_after_tag(&self, tag_end: usize) -> bool {
+        let between = self.input.get(tag_end..self.offset).unwrap_or_default();
+        !between.contains(&b'\n') && self.opens_tag(self.line_end(self.offset) + 1)
+    }
+
+    /// Moves the cursor to the end of its line.
+    pub(crate) fn skip_line(&mut self) {
+        self.offset = self.line_end(self.offset);
+    }
+
     /// Whether a tag pair opens at the cursor.
     pub(crate) fn at_tag(&self) -> bool {
         self.opens_tag(self.offset)
