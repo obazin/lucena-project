@@ -181,7 +181,7 @@ impl<'input> Cursor<'input> {
         matches!(self.input.get(cursor), None | Some(b'\n'))
     }
 
-    /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name, a quoted value, `]`, with spaces or tabs between them or none.
+    /// Reads a tag pair, the cursor on its `[` (PGN standard, section 8.1): `[`, a name starting with a letter, a quoted value, `]`, with spaces or tabs between them or none.
     ///
     /// Read leniently, the value ends at the first quote followed by the tag's `]`, so that quotes inside it need no escape, and it may run over lines when that quote is the first one on them and comes before a blank line or a line starting with `[` (section 7 allows neither). Else the value is unterminated, the cursor left at its first line's end, and a tag whose value closes on its first line with no `]` after it is malformed, the cursor left at that line's end. An escaped byte is skipped over, never unescaped.
     pub(crate) fn tag(&mut self) -> Result<Tag<'input>, PgnError> {
@@ -193,7 +193,8 @@ impl<'input> Cursor<'input> {
         }
         let name_end = cursor;
         cursor = self.after_spaces(cursor);
-        if name_end == name_start || self.input.get(cursor) != Some(&b'"') {
+        let named = self.input.get(name_start).is_some_and(u8::is_ascii_alphabetic);
+        if !named || self.input.get(cursor) != Some(&b'"') {
             return Err(self.malformed_tag(open, cursor));
         }
         let quote = cursor;
@@ -295,6 +296,18 @@ mod tests {
             cursor.tag().map_err(crate::PgnError::kind),
             Err(PgnErrorKind::MalformedTag)
         );
+    }
+
+    /// A tag's name starts with a letter, as in `opens_tag` (PGN standard, section 8.1.1): a digit or symbol byte first makes the tag malformed.
+    #[test]
+    fn a_tag_name_starts_with_a_letter() {
+        for input in [&b"[1abc \"x\"]"[..], b"[- \"x\"]", b"[_A \"x\"]"] {
+            let mut cursor = Cursor::new(input, 0);
+            assert_eq!(
+                cursor.tag().map_err(crate::PgnError::kind),
+                Err(PgnErrorKind::MalformedTag)
+            );
+        }
     }
 
     /// A backslash escapes the byte after it, but not a line feed, which the value then holds; a blank line ends a value left open.

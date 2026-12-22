@@ -151,10 +151,10 @@ fn a_run_of_comments_before_the_tags_is_looked_ahead_once() {
     assert!(reader.read_game(&mut Answering(Control::Continue)).is_none());
 }
 
-/// 20,000 lines of tags left open, their names starting with a digit: each value stops at the next line starting with `[`, so reading stays linear.
+/// 20,000 lines of tags left open: each value stops at the next line starting with `[`, so reading stays linear.
 #[test]
 fn a_run_of_unterminated_tag_values_is_read_in_linear_time() {
     const LINES: usize = 20_000;
-    let input = b"[1 \"x\n".repeat(LINES);
+    let input = b"[A \"x\n".repeat(LINES);
     read_to_end(&input);
 }
