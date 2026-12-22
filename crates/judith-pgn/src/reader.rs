@@ -66,7 +66,7 @@ impl<'input> Reader<'input> {
 
     /// Reads the next game, calling `visitor` for each of its parts, and returns what [`Visitor::end_game`] makes of it; `None` when no game is left, only whitespace.
     ///
-    /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, are the tag section's, and those before a tag that starts the next game are that game's; others begin the movetext. Closed comments with nothing after them belong to no game.
+    /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, or by stray text after a tag on its line, are the tag section's, and those before a tag that starts the next game are that game's; others begin the movetext. Closed comments with nothing after them belong to no game.
     ///
     /// ```
     /// use judith_pgn::{Control, GameResult, Reader, Visitor};
@@ -233,24 +233,27 @@ enum InTags {
     Movetext,
 }
 
-/// Places the token at `cursor` in a tag section holding the Seven Tag Roster tags of `roster`, its last tag ending at `tag_end`. Comments followed by a tag are the tag section's, found by one look ahead for the whole run.
+/// Places the token at `cursor` in a tag section holding the Seven Tag Roster tags of `roster`, its last tag ending at `tag_end`. Comments followed by a tag, or by stray text, are the tag section's, found by one look ahead for the whole run; the stray text is placed at the next call.
 fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTags {
     let comment = matches!(cursor.peek(), Some(b'{' | b';'));
-    let tag = comment
-        .then(|| cursor.past_comments().0)
-        .filter(|past| past.peek() == Some(b'['));
-    if let Some(mut tag) = tag {
-        let offset = tag.offset();
-        if tag.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
+    let mut past = if comment {
+        cursor.past_comments().0
+    } else {
+        cursor.clone()
+    };
+    let offset = past.offset();
+    if comment && past.peek() == Some(b'[') {
+        if past.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
             InTags::NextGame
         } else {
             InTags::Comments(offset)
         }
-    } else if !comment
-        && tag_end.is_some_and(|end| cursor.strays_after_tag(end))
-        && !movetext_on_tag_line(cursor, roster)
-    {
-        InTags::Stray
+    } else if tag_end.is_some_and(|end| past.strays_after_tag(end)) && !movetext_on_tag_line(&past, roster) {
+        if comment {
+            InTags::Comments(offset)
+        } else {
+            InTags::Stray
+        }
     } else {
         InTags::Movetext
     }

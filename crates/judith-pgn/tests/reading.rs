@@ -307,6 +307,24 @@ fn stray_text_after_a_tag_is_skipped_when_tags_follow() {
     }
 }
 
+/// A comment between a tag and the stray text after it on its line changes nothing: the comment is the tag section's, the stray text a fault, and the tags after it stay in the game.
+#[test]
+fn stray_text_after_a_comment_after_a_tag_is_skipped_when_tags_follow() {
+    assert_eq!(
+        games(b"[Event \"a\"] {note} junk\n[Site \"b\"]\n\n1. e4 *"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "a"),
+            comment("note"),
+            error(PgnErrorKind::MalformedTag, 19),
+            tag("Site", "b"),
+            BeginMovetext,
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
 /// No byte, or nothing but whitespace, holds no game.
 #[test]
 fn empty_input_holds_no_game() {
