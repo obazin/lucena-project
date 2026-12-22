@@ -1,4 +1,4 @@
-//! The words of a movetext other than results: move numbers (PGN standard, section 8.2.2), moves (section 8.2.3) and the annotation glyphs after them (section 8.2.4), split apart in place.
+//! The words of a movetext other than results: move numbers (PGN standard, section 8.2.2), moves (section 8.2.3) and the annotation glyphs after them (section 8.2.3.8), split apart in place.
 
 use crate::Nag;
 
@@ -12,7 +12,7 @@ pub(crate) struct Parts<'input> {
 /// The run of `!` and `?` ending a movetext word.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Glyph {
-    /// One of the six glyphs of section 8.2.4, as its NAG.
+    /// One of the six glyphs of section 8.2.3.8, as its NAG.
     Nag(Nag),
     /// Any other run, at its offset in the word.
     Unknown(usize),
@@ -42,7 +42,7 @@ pub(crate) fn unannotated(word: &[u8]) -> &[u8] {
     word.get(..word.len() - run).unwrap_or(word)
 }
 
-/// The NAG of one of the six annotation glyphs of section 8.2.4, `!` 1, `?` 2, `!!` 3, `??` 4, `!?` 5 and `?!` 6.
+/// The NAG of one of the six annotation glyphs of section 8.2.3.8, numbered by the table of section 10, `!` 1, `?` 2, `!!` 3, `??` 4, `!?` 5 and `?!` 6.
 fn glyph_nag(glyph: &[u8]) -> Option<Nag> {
     let value = match glyph {
         b"!" => 1,
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(move_of(b"-"), Some((0, &b"-"[..])));
     }
 
-    /// Section 8.2.4: each glyph is its NAG, after a check sign; another run of `!` and `?` is unknown, at its offset, the move before it kept.
+    /// Section 8.2.3.8: each glyph is its NAG, after a check sign; another run of `!` and `?` is unknown, at its offset, the move before it kept.
     #[test]
     fn a_glyph_is_split_off_as_its_nag() {
         for (glyph, value) in [("!", 1), ("?", 2), ("!!", 3), ("??", 4), ("!?", 5), ("?!", 6)] {

@@ -1139,7 +1139,7 @@ fn no_move_is_read_in_a_skipped_variation() {
     );
 }
 
-/// Section 8.2.4: the six annotation glyphs, glued to their move or standing alone, are NAGs 1 to 6 given after the move; a check sign comes before them. Any other run of `!` and `?` after a move is a fault at its first byte, the move kept. `e.p.` after an en passant capture, glued or alone, is no part of the move (decision 0008).
+/// Sections 8.2.3.8 and 8.2.4: the six annotation glyphs, glued to their move or standing alone, are NAGs 1 to 6 given after the move; a check sign comes before them. Any other run of `!` and `?` after a move is a fault at its first byte, the move kept. `e.p.` after an en passant capture, glued or alone, is no part of the move (decision 0008).
 #[test]
 fn annotation_glyphs_are_nags_after_their_move() {
     assert_eq!(

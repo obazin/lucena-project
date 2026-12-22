@@ -52,7 +52,7 @@ pub trait Visitor<'input> {
         Control::Continue
     }
 
-    /// A NAG (PGN standard, section 8.2.4), in its place in the movetext. An annotation glyph glued to a move or standing alone, `!`, `?`, `!!`, `??`, `!?` or `?!`, is given as its NAG, 1 to 6, after the move.
+    /// A NAG (PGN standard, section 8.2.4), in its place in the movetext. An annotation glyph glued to a move or standing alone, `!`, `?`, `!!`, `??`, `!?` or `?!` (section 8.2.3.8), is given as its NAG, 1 to 6, after the move.
     fn nag(&mut self, nag: Nag) -> Control {
         let _ = nag;
         Control::Continue
