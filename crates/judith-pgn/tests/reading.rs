@@ -1312,3 +1312,18 @@ fn a_tag_line_after_a_byte_order_mark_ends_an_open_comment() {
         ]
     );
 }
+
+/// The end-of-file byte of old DOS archives, Ctrl-Z, after the last game is whitespace: it holds no game.
+#[test]
+fn a_trailing_end_of_file_byte_holds_no_game() {
+    assert_eq!(
+        games(b"[Event \"x\"]\n\n1. e4 e5 1-0\n\x1A"),
+        vec![vec![
+            BeginTags,
+            tag("Event", "x"),
+            BeginMovetext,
+            result(GameResult::WhiteWins),
+            EndGame
+        ]]
+    );
+}

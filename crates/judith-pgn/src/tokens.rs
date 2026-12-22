@@ -19,9 +19,9 @@ pub(crate) const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 /// A tag pair's name and raw value.
 pub(crate) type Tag<'input> = (&'input [u8], &'input [u8]);
 
-/// Whitespace between tokens: space, tab, line feed, carriage return, vertical tab and form feed.
+/// Whitespace between tokens: space, tab, line feed, carriage return, vertical tab, form feed, and Ctrl-Z, which old DOS archives end with.
 const fn is_whitespace(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C)
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C | 0x1A)
 }
 
 /// A byte of a symbol, such as a tag's name: a letter, a digit, `_`, `+`, `#`, `=`, `:` or `-` (PGN standard, section 7).
