@@ -36,7 +36,7 @@ Perft alone: 9.98 ms for the starting position at depth 5, 7.42 ms for position 
 
 ### The Zobrist hash kept in the position
 
-Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `crates/judith/benches/moves.rs`, the build before the hash and the build with it run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
+Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `crates/judith/benches/moves.rs`, the build before the hash (commit 7cc0cfc) and the build with it (commit 6844867) run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
 
 | Work | before | with the hash | change |
 |---|---|---|---|
