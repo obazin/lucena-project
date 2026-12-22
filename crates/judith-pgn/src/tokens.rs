@@ -387,7 +387,6 @@ mod tests {
         }
     }
 
-    /// A word takes at least one byte, so the reader always advances.
     /// A `*` ends a word by itself, but takes the glyph glued to it.
     #[test]
     fn a_star_takes_its_glyph() {
@@ -407,6 +406,7 @@ mod tests {
         assert_eq!(cursor.peek(), Some(b'['));
     }
 
+    /// A word takes at least one byte, so the reader always advances.
     #[test]
     fn a_word_takes_at_least_one_byte() {
         let mut cursor = Cursor::new(b"}e4{", 0);
