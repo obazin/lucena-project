@@ -18,7 +18,7 @@ pub enum PgnErrorKind {
     MalformedTag,
     /// A tag value with no closing quote followed by `]` before another quote, the end of the input, a blank line or a line starting with `[`, found at its opening quote; reading resumes at the end of its first line.
     UnterminatedTagValue,
-    /// A brace comment with no `}` before the end of the input or a line opening a tag, found at its `{` (PGN standard, section 5); reading resumes at that line, so the games after it are read.
+    /// A brace comment with no `}` before the end of the input or a line opening a tag pair, found at its `{` (PGN standard, section 5); reading resumes at that line, so the games after it are read, and such a line ends the comment even when its `}` comes later.
     UnterminatedComment,
     /// A `)` with no variation open, found at it (PGN standard, section 8.2.5).
     UnmatchedClosingParenthesis,

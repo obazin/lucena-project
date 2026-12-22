@@ -117,7 +117,7 @@ impl<'input> Cursor<'input> {
 
     /// Reads a brace comment, the cursor on its `{`, and returns the bytes between the braces (PGN standard, section 5): it ends at the first `}`, comments do not nest.
     ///
-    /// A comment with no `}` before a line opening a tag is unterminated, the cursor left at that line, so that the games after it are read.
+    /// A line opening a tag pair ends the comment as unterminated, even when a `}` comes later, the cursor left at that line, so that the games after a comment left open are read.
     pub(crate) fn brace_comment(&mut self) -> Result<&'input [u8], PgnError> {
         let open = self.offset;
         let mut cursor = open + 1;
