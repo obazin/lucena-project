@@ -112,10 +112,17 @@ impl Uci {
     ///
     /// An [`IllegalUciError`] when no legal move matches: the origin holds no piece of the side to move, the piece cannot reach the destination, a promotion is named for a move that does not promote, or none is named for a pawn reaching the last rank.
     pub fn to_move(&self, position: &Position) -> Result<Move, IllegalUciError> {
-        position
-            .moves_from(self.origin)
-            .find(self.origin, self.destination, self.promotion)
-            .ok_or(IllegalUciError { uci: *self })
+        // A pawn's move is judged alone, but an en passant capture, which stays among the moves of its square.
+        let pawn = position.board_reference().role_at(self.origin) == Some(Role::Pawn)
+            && position.en_passant_square() != Some(self.destination);
+        let found = if pawn {
+            position.pawn_move_to(self.origin, self.destination, self.promotion)
+        } else {
+            position
+                .moves_from(self.origin)
+                .find(self.origin, self.destination, self.promotion)
+        };
+        found.ok_or(IllegalUciError { uci: *self })
     }
 
     /// The square the piece leaves; for castling, the king's.
