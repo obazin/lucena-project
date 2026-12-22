@@ -748,6 +748,13 @@ fn an_unterminated_tag_value_ends_at_its_line_when_no_close_follows() {
     );
 }
 
+/// A `*` written against the move before it is the result, ending its game (section 7: `*` is a token of its own).
+#[test]
+fn a_result_glued_to_a_move_ends_the_game() {
+    let game = vec![BeginTags, BeginMovetext, result(GameResult::Unknown), EndGame];
+    assert_eq!(games(b"1. e4 e5*\n\n1. d4 d5 *"), vec![game.clone(), game]);
+}
+
 /// A `[` in the movetext ends the game only when it opens a tag pair, a name after it; a stray one is a word of the movetext.
 #[test]
 fn a_stray_bracket_in_the_movetext_ends_no_game() {

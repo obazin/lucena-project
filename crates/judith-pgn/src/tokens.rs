@@ -26,9 +26,13 @@ const fn is_symbol(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'#' | b'=' | b':' | b'-')
 }
 
-/// A byte that ends a word of the movetext: whitespace, or a byte starting a token of its own.
+/// A byte that ends a word of the movetext: whitespace, or a byte starting a token of its own, `*`, `]`, `<` and `>` among them (PGN standard, section 7).
 const fn ends_word(byte: u8) -> bool {
-    is_whitespace(byte) || matches!(byte, b'{' | b'}' | b'(' | b')' | b'[' | b';' | b'$')
+    is_whitespace(byte)
+        || matches!(
+            byte,
+            b'{' | b'}' | b'(' | b')' | b'[' | b']' | b'<' | b'>' | b'*' | b';' | b'$'
+        )
 }
 
 impl<'input> Cursor<'input> {
@@ -306,6 +310,16 @@ mod tests {
             Err(PgnErrorKind::UnterminatedTagValue)
         );
         assert_eq!(cursor.offset(), 6);
+    }
+
+    /// `*`, `]`, `<` and `>` are tokens of their own (PGN standard, section 7), ending the word before them.
+    #[test]
+    fn self_terminating_bytes_end_a_word() {
+        let mut cursor = Cursor::new(b"e5*]<>", 0);
+        assert_eq!(cursor.word(), b"e5");
+        for byte in [b"*", b"]", b"<", b">"] {
+            assert_eq!(cursor.word(), byte);
+        }
     }
 
     /// A word takes at least one byte, so the reader always advances.
