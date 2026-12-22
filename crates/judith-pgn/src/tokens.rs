@@ -19,23 +19,69 @@ pub(crate) const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 /// A tag pair's name and raw value.
 pub(crate) type Tag<'input> = (&'input [u8], &'input [u8]);
 
-/// Whitespace between tokens: space, tab, line feed, carriage return, vertical tab, form feed, and Ctrl-Z, which old DOS archives end with.
+/// The class of a byte whitespace between tokens is: space, tab, line feed, carriage return, vertical tab, form feed, and Ctrl-Z, which old DOS archives end with.
+const WHITESPACE: u8 = 1;
+
+/// The class of a byte that ends a word of the movetext: whitespace, or a byte starting a token of its own, `*`, `]`, `<` and `>` among them (PGN standard, section 7).
+const ENDS_WORD: u8 = 1 << 1;
+
+/// The class of a byte a word's scan stops at to look closer: one ending the word, or the first byte of a byte-order mark, which ends it when the mark is whole.
+const STOPS_WORD: u8 = 1 << 2;
+
+/// The class of a byte of a symbol, such as a tag's name: a letter, a digit, `_`, `+`, `#`, `=`, `:` or `-` (PGN standard, section 7).
+const SYMBOL: u8 = 1 << 3;
+
+/// The classes of each byte, one bit each, so that a scan tests a byte with one load from a table of 256 bytes.
+const CLASSES: [u8; 256] = {
+    let mut classes = [0; 256];
+    let mut byte: u8 = 0;
+    loop {
+        let whitespace = matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C | 0x1A);
+        let ends_word = whitespace
+            || matches!(
+                byte,
+                b'{' | b'}' | b'(' | b')' | b'[' | b']' | b'<' | b'>' | b'*' | b';' | b'$'
+            );
+        let symbol = byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'#' | b'=' | b':' | b'-');
+        let mut class = 0;
+        if whitespace {
+            class |= WHITESPACE;
+        }
+        if ends_word {
+            class |= ENDS_WORD | STOPS_WORD;
+        }
+        if byte == BYTE_ORDER_MARK[0] {
+            class |= STOPS_WORD;
+        }
+        if symbol {
+            class |= SYMBOL;
+        }
+        classes[byte as usize] = class;
+        if byte == u8::MAX {
+            break classes;
+        }
+        byte += 1;
+    }
+};
+
+/// Whether `byte` is of `class`, one of the bits of [`CLASSES`].
+const fn is(byte: u8, class: u8) -> bool {
+    CLASSES[byte as usize] & class != 0
+}
+
+/// Whether `byte` is whitespace between tokens.
 const fn is_whitespace(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C | 0x1A)
+    is(byte, WHITESPACE)
 }
 
-/// A byte of a symbol, such as a tag's name: a letter, a digit, `_`, `+`, `#`, `=`, `:` or `-` (PGN standard, section 7).
+/// Whether `byte` is a byte of a symbol.
 const fn is_symbol(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'#' | b'=' | b':' | b'-')
+    is(byte, SYMBOL)
 }
 
-/// A byte that ends a word of the movetext: whitespace, or a byte starting a token of its own, `*`, `]`, `<` and `>` among them (PGN standard, section 7).
+/// Whether `byte` ends a word of the movetext.
 const fn ends_word(byte: u8) -> bool {
-    is_whitespace(byte)
-        || matches!(
-            byte,
-            b'{' | b'}' | b'(' | b')' | b'[' | b']' | b'<' | b'>' | b'*' | b';' | b'$'
-        )
+    is(byte, ENDS_WORD)
 }
 
 impl<'input> Cursor<'input> {
@@ -111,8 +157,10 @@ impl<'input> Cursor<'input> {
     /// Skips whitespace, the lines escaped by a `%` in their first column (PGN standard, section 6), and a byte-order mark between tokens, as files joined end to end hold.
     pub(crate) fn skip_blanks(&mut self) {
         loop {
-            match self.peek() {
-                Some(byte) if is_whitespace(byte) => self.offset += 1,
+            let rest = self.input.get(self.offset..).unwrap_or_default();
+            let blanks = rest.iter().position(|&byte| !is_whitespace(byte)).unwrap_or(rest.len());
+            self.offset += blanks;
+            match rest.get(blanks) {
                 Some(b'%') if self.at_line_start() => self.offset = self.line_end(self.offset),
                 Some(0xEF) if self.mark_at(self.offset) => {
                     self.offset += BYTE_ORDER_MARK.len();
@@ -322,12 +370,14 @@ impl<'input> Cursor<'input> {
                 end += 1;
             }
         } else if !self.peek().is_some_and(ends_word) {
-            while self
-                .input
-                .get(end)
-                .is_some_and(|&byte| !ends_word(byte) && (byte != 0xEF || !self.mark_at(end)))
-            {
-                end += 1;
+            loop {
+                let rest = self.input.get(end..).unwrap_or_default();
+                end += rest.iter().position(|&byte| is(byte, STOPS_WORD)).unwrap_or(rest.len());
+                match self.input.get(end) {
+                    // The first byte of a byte-order mark ends the word only when the mark is whole.
+                    Some(&byte) if !ends_word(byte) && !self.mark_at(end) => end += 1,
+                    _ => break,
+                }
             }
         }
         self.offset = end.min(self.input.len());
