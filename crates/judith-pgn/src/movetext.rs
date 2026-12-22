@@ -20,6 +20,18 @@ pub(crate) enum Glyph {
 
 /// Splits a movetext word into its move and its glyph: the run of `!` and `?` ends the word, `e.p.` comes before it and is dropped (decision 0008), and the move number starts it.
 pub(crate) fn parts(word: &[u8]) -> Parts<'_> {
+    // Most words are a move alone: a letter first, so no move number, and no `!`, `?` or `.` last, so no glyph and no `e.p.`.
+    if word.first().is_some_and(u8::is_ascii_alphabetic) && !matches!(word.last(), Some(b'!' | b'?' | b'.')) {
+        return Parts {
+            san: Some((0, word)),
+            glyph: None,
+        };
+    }
+    parts_of_any(word)
+}
+
+/// Splits a movetext word of any shape, as [`parts`] does.
+fn parts_of_any(word: &[u8]) -> Parts<'_> {
     let rest = unannotated(word);
     let glyph = word
         .get(rest.len()..)
@@ -176,5 +188,29 @@ mod tests {
             }
         );
         assert_eq!(parts(b"e.p.!"), Parts { san: None, glyph: good });
+    }
+
+    /// A word that is a move alone is split the short way as any word is split: every word of up to four bytes from an alphabet of letters, digits, periods, glyphs and stray bytes.
+    #[test]
+    fn a_move_alone_is_split_as_any_word() {
+        const ALPHABET: &[u8] = b"aeNO1.!?p[]<>}-";
+        let mut words = vec![Vec::new()];
+        for _ in 0..4 {
+            let longer: Vec<Vec<u8>> = words
+                .iter()
+                .filter(|word| word.len() == words.last().map_or(0, Vec::len))
+                .flat_map(|word| {
+                    ALPHABET.iter().map(|&byte| {
+                        let mut longer = word.clone();
+                        longer.push(byte);
+                        longer
+                    })
+                })
+                .collect();
+            words.extend(longer);
+        }
+        for word in &words {
+            assert_eq!(super::parts(word), super::parts_of_any(word), "{}", word.escape_ascii());
+        }
     }
 }

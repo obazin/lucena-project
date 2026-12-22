@@ -197,7 +197,12 @@ impl<'input> Reader<'input> {
                 }
                 _ => {
                     let word = cursor.word();
-                    let Some(result) = GameResult::from_token(movetext::unannotated(word)) else {
+                    // A result starts with `0`, `1` or `*`, which no move does.
+                    let result = match word.first() {
+                        Some(b'0' | b'1' | b'*') => GameResult::from_token(movetext::unannotated(word)),
+                        _ => None,
+                    };
+                    let Some(result) = result else {
                         skipping = read_word(skipping, visitor, word, start);
                         continue;
                     };
