@@ -1,15 +1,20 @@
-//! judith's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures (`docs/design.md`, Conformance).
+//! judith's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures, and its replayer against shakmaty on the corpus and on the fixtures with no fault (`docs/design.md`, Conformance).
 //!
 //! Each library reads the same bytes through a visitor recording what it is given, as one list of events per game: tags with their raw values, the start of the movetext, each move written in the standard's form, NAGs, comments, variations, results. On the corpus the lists must be equal, game by game; on the quirk fixtures, the stream of all their games' events, judith's faults counted rather than compared, since pgn-reader reports none. Where the two libraries part ways by design, the difference is resolved from the PGN standard and recorded below with its reason. Release builds (`just perft`) read the whole corpus, debug builds its first games.
 //!
-//! pgn-reader is GPL-licensed: only its published API is used, and only here (`.claude/rules/clean-room.md`).
+//! The replay is compared position by position: every position of each game's main line, from its start to where it ends, as its FEN with every en passant square written (decision 0002) and its Zobrist hash (decision 0009), judith's from its replayer, shakmaty's from the moves pgn-reader reads, played by shakmaty; and the result of each game.
+//!
+//! pgn-reader and shakmaty are GPL-licensed: only their published API is used, and only here (`.claude/rules/clean-room.md`).
 
 use core::fmt::{self, Debug, Formatter};
 use core::ops::ControlFlow;
 
-use judith::San;
-use judith_pgn::{Control, GameResult, Nag, PgnError, Reader, Visitor};
-use pgn_reader::{Outcome, RawComment, RawTag, SanPlus, Skip};
+use judith::{Move, Position, San};
+use judith_pgn::{Control, GameResult, Nag, PgnError, Reader, Replay, ReplayError, ReplayHandler, Visitor};
+use pgn_reader::{KnownOutcome, Outcome, RawComment, RawTag, SanPlus, Skip};
+use shakmaty::fen::Fen;
+use shakmaty::zobrist::Zobrist64;
+use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position as _};
 
 /// The corpus: 14,280 games of FIDE events, tags and moves (`crates/judith-conformance/tests/fixtures/README.md`).
 const CORPUS: &[u8] = include_bytes!("fixtures/sample.pgn");
@@ -120,6 +125,16 @@ enum Event {
     EndGame,
 }
 
+/// The termination marker of `result` (PGN standard, section 8.2.6).
+const fn marker(result: GameResult) -> &'static str {
+    match result {
+        GameResult::WhiteWins => "1-0",
+        GameResult::BlackWins => "0-1",
+        GameResult::Draw => "1/2-1/2",
+        GameResult::Unknown => "*",
+    }
+}
+
 /// judith's events of one game.
 #[derive(Default)]
 struct JudithRecorder {
@@ -170,12 +185,7 @@ impl<'input> Visitor<'input> for JudithRecorder {
     }
 
     fn result(&mut self, result: GameResult) -> Control {
-        self.events.push(Event::Result(match result {
-            GameResult::WhiteWins => "1-0",
-            GameResult::BlackWins => "0-1",
-            GameResult::Draw => "1/2-1/2",
-            GameResult::Unknown => "*",
-        }));
+        self.events.push(Event::Result(marker(result)));
         Control::Continue
     }
 
@@ -540,6 +550,279 @@ fn the_quirk_fixtures_read_as_pgn_reader_reads_them_but_for_the_differences_reco
             failures.push(format!(
                 "{name}:\n  judith, differences applied: {expected:?}\n  pgn-reader:                   {reference:?}"
             ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// One game's main line replayed: each position, from the start to where it ends, as its FEN and its Zobrist hash; the result; the faults found.
+#[derive(PartialEq, Eq, Debug)]
+struct Replayed {
+    positions: Vec<(String, u64)>,
+    result: Option<&'static str>,
+    faults: Vec<String>,
+}
+
+/// judith's replay of one game, through its replayer, and the en passant squares of every game replayed, so that a corpus losing the positions decision 0009 is about fails.
+#[derive(Default)]
+struct JudithReplay {
+    positions: Vec<(String, u64)>,
+    faults: Vec<String>,
+    en_passant_squares: usize,
+    legal_en_passant_squares: usize,
+}
+
+impl JudithReplay {
+    /// Records `position`, its FEN and its Zobrist hash, and counts its en passant square.
+    fn record(&mut self, position: &Position) {
+        let fen = position.fen().to_string();
+        self.en_passant_squares += usize::from(fen.split(' ').nth(3) != Some("-"));
+        self.legal_en_passant_squares += usize::from(position.legal_en_passant_square().is_some());
+        self.positions.push((fen, position.zobrist().value()));
+    }
+}
+
+impl ReplayHandler<'_> for JudithReplay {
+    type Output = Replayed;
+
+    fn chess_move(&mut self, position: &Position, _chess_move: Move, _san: San) -> Control {
+        self.record(position);
+        Control::Continue
+    }
+
+    fn error(&mut self, error: ReplayError) -> Control {
+        self.faults.push(error.to_string());
+        Control::Continue
+    }
+
+    fn end_game(&mut self, position: &Position, result: Option<GameResult>) -> Replayed {
+        self.record(position);
+        Replayed {
+            positions: core::mem::take(&mut self.positions),
+            result: result.map(marker),
+            faults: core::mem::take(&mut self.faults),
+        }
+    }
+}
+
+/// judith's replays of the first `limit` games of `input`, and the handler with its counts.
+fn judith_replays(input: &[u8], limit: usize) -> (Vec<Replayed>, JudithReplay) {
+    let mut reader = Reader::new(input);
+    let mut replay = Replay::new(JudithReplay::default());
+    let mut games = Vec::new();
+    while games.len() < limit
+        && let Some(game) = reader.read_game(&mut replay)
+    {
+        games.push(game);
+    }
+    (games, replay.into_handler())
+}
+
+/// shakmaty's replay of one game, from the moves pgn-reader reads: the main line only, variations skipped as pgn-reader skips them by default, from the position of the game's `FEN` tag when it has one.
+struct ReferenceReplay;
+
+/// A game being replayed by shakmaty: its position, and what the game has recorded so far. A `FEN` tag shakmaty refuses, a `Variant` tag or a move shakmaty refuses is a fault, and the rest of the main line is not played.
+struct ReferenceGame {
+    position: Chess,
+    broken: bool,
+    replayed: Replayed,
+}
+
+/// shakmaty's FEN, every en passant square written, as judith writes it (decision 0002), and its 64-bit Zobrist hash on the PolyGlot table, the en passant file counted only when the capture is legal, as judith counts it (decision 0009).
+fn reference_position(position: &Chess) -> (String, u64) {
+    (
+        Fen::from_position(position, EnPassantMode::Always).to_string(),
+        position.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0,
+    )
+}
+
+/// shakmaty's position from the value of a `FEN` tag, or `None` when it refuses it.
+fn reference_start(fen: &[u8]) -> Option<Chess> {
+    Fen::from_ascii(fen).ok()?.into_position(CastlingMode::Standard).ok()
+}
+
+impl pgn_reader::Visitor for ReferenceReplay {
+    type Tags = ReferenceGame;
+    type Movetext = ReferenceGame;
+    type Output = Replayed;
+
+    fn begin_tags(&mut self) -> ControlFlow<Replayed, ReferenceGame> {
+        ControlFlow::Continue(ReferenceGame {
+            position: Chess::default(),
+            broken: false,
+            replayed: Replayed {
+                positions: Vec::new(),
+                result: None,
+                faults: Vec::new(),
+            },
+        })
+    }
+
+    fn tag(&mut self, game: &mut ReferenceGame, name: &[u8], value: RawTag<'_>) -> ControlFlow<Replayed> {
+        match name {
+            b"FEN" => {
+                if let Some(position) = reference_start(value.as_bytes()) {
+                    game.position = position;
+                } else {
+                    game.broken = true;
+                    game.replayed
+                        .faults
+                        .push(format!("shakmaty refuses the FEN {}", value.as_bytes().escape_ascii()));
+                }
+            }
+            b"Variant" => {
+                game.broken = true;
+                game.replayed
+                    .faults
+                    .push(format!("a Variant tag, {}", value.as_bytes().escape_ascii()));
+            }
+            _ => {}
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn begin_movetext(&mut self, game: ReferenceGame) -> ControlFlow<Replayed, ReferenceGame> {
+        ControlFlow::Continue(game)
+    }
+
+    fn san(&mut self, game: &mut ReferenceGame, san_plus: SanPlus) -> ControlFlow<Replayed> {
+        if game.broken {
+            return ControlFlow::Continue(());
+        }
+        match san_plus.san.to_move(&game.position) {
+            Ok(chess_move) => {
+                game.replayed.positions.push(reference_position(&game.position));
+                game.position.play_unchecked(chess_move);
+            }
+            Err(error) => {
+                game.broken = true;
+                game.replayed
+                    .faults
+                    .push(format!("shakmaty refuses {san_plus}: {error}"));
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn outcome(&mut self, game: &mut ReferenceGame, outcome: Outcome) -> ControlFlow<Replayed> {
+        game.replayed.result = Some(match outcome {
+            Outcome::Known(KnownOutcome::Decisive { winner: Color::White }) => "1-0",
+            Outcome::Known(KnownOutcome::Decisive { winner: Color::Black }) => "0-1",
+            Outcome::Known(KnownOutcome::Draw) => "1/2-1/2",
+            Outcome::Unknown => "*",
+        });
+        ControlFlow::Continue(())
+    }
+
+    fn end_game(&mut self, mut game: ReferenceGame) -> Replayed {
+        game.replayed.positions.push(reference_position(&game.position));
+        game.replayed
+    }
+}
+
+/// shakmaty's replays of the first `limit` games of `input`, or the error with which pgn-reader stops reading.
+fn reference_replays(input: &[u8], limit: usize) -> Result<Vec<Replayed>, String> {
+    let mut reader = pgn_reader::Reader::new(input);
+    let mut games = Vec::new();
+    while games.len() < limit {
+        match reader.read_game(&mut ReferenceReplay) {
+            Ok(Some(game)) => games.push(game),
+            Ok(None) => break,
+            Err(error) => return Err(format!("pgn-reader stops after {} games: {error}", games.len())),
+        }
+    }
+    Ok(games)
+}
+
+/// shakmaty's replays of the first `limit` games of the corpus, each game pgn-reader splits made one again: the second part, the result alone, gives its result to the first, which has none, both parts ending on the starting position with no fault.
+fn corpus_reference_replays(limit: usize) -> Result<Vec<Replayed>, String> {
+    let splits = SPLIT_BY_PGN_READER.iter().filter(|index| **index < limit).count();
+    let mut games = reference_replays(CORPUS, limit + splits)?;
+    for &index in SPLIT_BY_PGN_READER.iter().filter(|index| **index < limit) {
+        let second = games.remove(index + 1);
+        let first = &mut games[index];
+        assert_eq!(
+            second.positions, first.positions,
+            "game {index}: the parts pgn-reader splits it into"
+        );
+        assert!(
+            first.result.is_none() && first.faults.is_empty() && second.faults.is_empty(),
+            "game {index}: the parts pgn-reader splits it into"
+        );
+        first.result = second.result;
+    }
+    Ok(games)
+}
+
+/// Every position judith's replayer reaches on the corpus is shakmaty's, from the moves pgn-reader reads: the main line of each game, its last position and its result, and no fault; the corpus holds en passant squares with a legal capture and without.
+#[test]
+fn the_corpus_replays_as_shakmaty_plays_it() {
+    let (judith, counts) = judith_replays(CORPUS, GAMES);
+    assert_eq!(judith.len(), GAMES);
+    let reference = corpus_reference_replays(GAMES).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(reference.len(), GAMES);
+    for (index, (ours, theirs)) in judith.iter().zip(&reference).enumerate() {
+        assert_eq!(ours, theirs, "game {index}, judith then shakmaty");
+    }
+    let positions: usize = judith.iter().map(|game| game.positions.len()).sum();
+    assert!(positions > 80 * GAMES, "{positions} positions in {GAMES} games");
+    assert!(counts.legal_en_passant_squares > 0);
+    assert!(counts.en_passant_squares > counts.legal_en_passant_squares);
+}
+
+/// The fixtures with no fault whose games and main-line moves pgn-reader reads as judith does, each replayed: from a `FEN` tag, past variations, comments, and NAGs and glyphs between moves (`annotated.pgn`), and up to a result missing.
+const REPLAYED_FIXTURES: [(&str, &[u8]); 12] = [
+    ("annotated.pgn", include_bytes!("fixtures/annotated.pgn")),
+    (
+        "replay/standard-example.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/replay/standard-example.pgn"),
+    ),
+    (
+        "replay/variation.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/replay/variation.pgn"),
+    ),
+    (
+        "replay/fen-start.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/replay/fen-start.pgn"),
+    ),
+    (
+        "variations.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/variations.pgn"),
+    ),
+    (
+        "results.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/results.pgn"),
+    ),
+    (
+        "missing-result.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/missing-result.pgn"),
+    ),
+    (
+        "comments.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/comments.pgn"),
+    ),
+    (
+        "no-tags.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/no-tags.pgn"),
+    ),
+    ("nags.pgn", include_bytes!("../../judith-pgn/tests/fixtures/nags.pgn")),
+    ("tags.pgn", include_bytes!("../../judith-pgn/tests/fixtures/tags.pgn")),
+    (
+        "byte-order-mark.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/byte-order-mark.pgn"),
+    ),
+];
+
+/// Every position judith's replayer reaches on the fixtures with no fault is shakmaty's, and the result of each game.
+#[test]
+fn the_fixtures_with_no_fault_replay_as_shakmaty_plays_them() {
+    let mut failures = Vec::new();
+    for (name, input) in REPLAYED_FIXTURES {
+        let (judith, _) = judith_replays(input, usize::MAX);
+        match reference_replays(input, usize::MAX) {
+            Ok(reference) if reference == judith => {}
+            Ok(reference) => failures.push(format!("{name}:\n  judith:   {judith:?}\n  shakmaty: {reference:?}")),
+            Err(error) => failures.push(format!("{name}: {error}")),
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
