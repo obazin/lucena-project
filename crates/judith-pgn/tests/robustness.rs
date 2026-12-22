@@ -1,6 +1,6 @@
-//! Input that must not panic, overflow the stack or stop the reader from advancing (`.claude/rules/testing.md`): every fixture cut at every byte, deep nesting and long runs, and random and mutated input from a fixed seed, read by the reader under each control and replayed by the replayer, whose moves are checked legal, the moves their SAN names, and read back from the SAN judith writes for them.
+//! Input that must not panic, overflow the stack or stop the reader from advancing (`.claude/rules/testing.md`): every fixture cut at every byte, deep nesting and long runs, and random and mutated input from a fixed seed, read by the reader under each control and replayed by the replayer, whose moves are checked legal, the only legal moves their SAN names, and read back from the SAN judith writes for them.
 
-use judith::{Move, Position, San};
+use judith::{Move, Position, Role, San};
 use judith_pgn::{
     Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler, Visitor,
 };
@@ -246,21 +246,28 @@ impl Generator {
     }
 }
 
-/// Whether `chess_move` is the move `san` names: its castling side, or its role, destination and promotion and the origin's file and rank where the SAN writes them.
+/// Whether `chess_move` is a move `san` names: castling to its side, or a move that is not castling, by the role, to the destination and with the promotion written, from the origin's file and rank where the SAN writes them, a pawn's file being the destination's when none is written.
 fn names(san: San, chess_move: Move) -> bool {
-    match san.castling_side() {
-        Some(side) => chess_move.castling_side() == Some(side),
-        None => {
-            san.role() == Some(chess_move.role())
-                && san.destination() == Some(chess_move.destination())
+    match (san.castling_side(), san.destination()) {
+        (Some(side), _) => chess_move.castling_side() == Some(side),
+        (None, Some(destination)) => {
+            let origin_file = if san.role() == Some(Role::Pawn) {
+                Some(san.origin_file().unwrap_or(destination.file()))
+            } else {
+                san.origin_file()
+            };
+            chess_move.castling_side().is_none()
+                && san.role() == Some(chess_move.role())
+                && destination == chess_move.destination()
                 && san.promotion() == chess_move.promotion()
-                && san.origin_file().is_none_or(|file| file == chess_move.origin().file())
+                && origin_file.is_none_or(|file| file == chess_move.origin().file())
                 && san.origin_rank().is_none_or(|rank| rank == chess_move.origin().rank())
         }
+        (None, None) => false,
     }
 }
 
-/// A replay handler checking each move it is given against the rules: legal in its position, the move its SAN names, and read back to itself from the SAN judith writes for it. It answers tags, moves and faults with the same control, and counts the moves given and the games ended.
+/// A replay handler checking each move it is given against the rules: legal in its position, the only legal move its SAN names, and read back to itself from the SAN judith writes for it. It answers tags, moves and faults with the same control, and counts the moves given and the games ended.
 struct CheckingReplay {
     control: Control,
     moves: usize,
@@ -280,9 +287,14 @@ impl ReplayHandler<'_> for CheckingReplay {
             "{san} given as an illegal move in {}",
             position.fen()
         );
+        let named = position
+            .legal_moves()
+            .iter()
+            .filter(|candidate| names(san, *candidate))
+            .count();
         assert!(
-            names(san, chess_move),
-            "{san} given as a move it does not name, {}, in {}",
+            names(san, chess_move) && named == 1,
+            "{san} given as {}, one of {named} legal moves it names, in {}",
             judith::Uci::from_move(chess_move),
             position.fen()
         );
@@ -398,7 +410,7 @@ fn mutated_fixtures_are_read_and_replayed_to_their_end() {
     assert!(moves > 2 * INPUTS, "{moves} moves replayed");
 }
 
-/// Every fixture replayed to its end under each control, its moves checked legal, the moves their SAN names, and read back from the SAN judith writes for them.
+/// Every fixture replayed to its end under each control, its moves checked legal, the only legal moves their SAN names, and read back from the SAN judith writes for them.
 #[test]
 fn every_fixture_is_replayed_to_its_end() {
     let moves: usize = FIXTURES.iter().map(|fixture| replay_to_end(fixture)).sum();

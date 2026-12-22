@@ -1,22 +1,29 @@
-//! Fuzzes judith-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `crates/judith-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the move its SAN names, and read back to itself from the SAN judith writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes judith-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `crates/judith-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN judith writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 
-use judith::{Move, Position, San};
+use judith::{Move, Position, Role, San};
 use judith_pgn::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler};
 use libfuzzer_sys::fuzz_target;
 
-/// Whether `chess_move` is the move `san` names: its castling side, or its role, destination and promotion and the origin's file and rank where the SAN writes them.
+/// Whether `chess_move` is a move `san` names: castling to its side, or a move that is not castling, by the role, to the destination and with the promotion written, from the origin's file and rank where the SAN writes them, a pawn's file being the destination's when none is written.
 fn names(san: San, chess_move: Move) -> bool {
-    match san.castling_side() {
-        Some(side) => chess_move.castling_side() == Some(side),
-        None => {
-            san.role() == Some(chess_move.role())
-                && san.destination() == Some(chess_move.destination())
+    match (san.castling_side(), san.destination()) {
+        (Some(side), _) => chess_move.castling_side() == Some(side),
+        (None, Some(destination)) => {
+            let origin_file = if san.role() == Some(Role::Pawn) {
+                Some(san.origin_file().unwrap_or(destination.file()))
+            } else {
+                san.origin_file()
+            };
+            chess_move.castling_side().is_none()
+                && san.role() == Some(chess_move.role())
+                && destination == chess_move.destination()
                 && san.promotion() == chess_move.promotion()
-                && san.origin_file().is_none_or(|file| file == chess_move.origin().file())
+                && origin_file.is_none_or(|file| file == chess_move.origin().file())
                 && san.origin_rank().is_none_or(|rank| rank == chess_move.origin().rank())
         }
+        (None, None) => false,
     }
 }
 
@@ -39,9 +46,14 @@ impl ReplayHandler<'_> for CheckingReplay {
             "{san} given as an illegal move in {}",
             position.fen()
         );
+        let named = position
+            .legal_moves()
+            .iter()
+            .filter(|candidate| names(san, *candidate))
+            .count();
         assert!(
-            names(san, chess_move),
-            "{san} given as a move it does not name, {}, in {}",
+            names(san, chess_move) && named == 1,
+            "{san} given as {}, one of {named} legal moves it names, in {}",
             judith::Uci::from_move(chess_move),
             position.fen()
         );
