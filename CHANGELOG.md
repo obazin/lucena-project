@@ -4,7 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
-- `Position::zobrist`: the position's Zobrist hash on the PolyGlot key table, its pieces, castling rights and side to move, and the en passant file only when the capture is legal; the clocks are not hashed (decision 0009). Its definition is frozen from the first release.
+- `Position::zobrist`: the position's Zobrist hash on the PolyGlot key table, its pieces, castling rights and side to move, and the en passant file only when the capture is legal; the clocks are not hashed (decision 0009). Its definition is frozen from the first release. The position keeps the hash, computed when it is built and updated by `play` and `play_unchecked`, so reading it costs a read and, after a two-square advance, a legality check of the en passant capture; a position is 104 bytes.
+- Rust's `Hash` for `Position` feeds its setup alone, leaving out the checkers, the pinned pieces and the kept Zobrist hash, which follow from it; a program wanting a cheaper key uses `Position::zobrist`.
 - `Zobrist`, a 64-bit hash of a position on the PolyGlot key table (decision 0009): `value` and `From<Zobrist> for u64` give its number, `to_be_bytes` its 8 bytes in big-endian order, `From<u64>` and `from_be_bytes` build it back from either, and `{:x}` writes it as 16 hexadecimal digits.
 - `San::to_move`, `San::to_move_lenient` and `SanError`: a SAN converted to the one legal move it names, or `Illegal` when none matches and `Ambiguous` when several do; the strict conversion checks the `x`, the lenient one does not, and neither checks the suffix (decision 0008).
 - `San::from_move`: a legal move written as SAN in the PGN standard's export form, its origin written as far as needed to tell it from the other pieces of its role that may legally go to the same square, with `+` or `#` when it checks or mates.

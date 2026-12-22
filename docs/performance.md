@@ -34,6 +34,23 @@ judith alone (`crates/judith/benches/moves.rs`), same machine and build:
 
 Perft alone: 9.98 ms for the starting position at depth 5, 7.42 ms for position 2 at depth 4.
 
+### The Zobrist hash kept in the position
+
+Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `crates/judith/benches/moves.rs`, the build before the hash and the build with it run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
+
+| Work | before | with the hash | change |
+|---|---|---|---|
+| Every legal move played with `play_unchecked`, initial position | 222.9 ns | 227.6 ns | +2.1 % |
+| The same, position 2 (Kiwipete) | 565.3 ns | 581.1 ns | +2.8 % |
+| The same, position 3 | 164.8 ns | 167.6 ns | +1.7 % |
+| The same, position 4 | 78.2 ns | 81.8 ns | +4.6 % |
+| The same, position 5 | 519.7 ns | 555.1 ns | +6.8 % |
+| The same, position 6 | 542.3 ns | 564.6 ns | +4.1 % |
+| Perft, initial position, depth 5 | 10.09 ms | 10.18 ms | +0.9 % |
+| Perft, position 2, depth 4 | 7.48 ms | 7.48 ms | 0.0 % |
+
+Run a few minutes apart, the same build's figures differ by up to 7 %; back to back, by about 1 %. A second round gave the same play figures within a point (position 5 at +8.2 %). Counted with `perf stat` in a loop outside criterion that plays every legal move of each position two million times, iterating the move list as the bench does, the build with the hash runs about 10 % fewer instructions a move and the same cycles within the noise (position 5: 48.5 cycles a move before, 48.8 with the hash). The criterion loop of position 5 runs 4.4 instructions a cycle against 5.0 before, at the same clock, which is where its 7 to 8 % come from; perft is unchanged.
+
 ### Notation
 
 Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit ff1eb19, rustc 1.99.0, the same bench profile and library versions. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. judith uses `San::from_move`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal` (`crates/judith-conformance/benches/comparison.rs`).
