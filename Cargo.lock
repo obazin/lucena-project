@@ -309,6 +309,7 @@ dependencies = [
 name = "judith-pgn"
 version = "0.0.0"
 dependencies = [
+ "criterion",
  "judith",
 ]
 
