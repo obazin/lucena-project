@@ -18,29 +18,25 @@ pub(crate) enum Glyph {
     Unknown(usize),
 }
 
-/// Splits a movetext word into its move and its glyph: the run of `!` and `?` ends the word, `e.p.` comes before it and is dropped (decision 0008), and the move number starts it.
-pub(crate) fn parts(word: &[u8]) -> Parts<'_> {
-    // Most words are a move alone: a letter first, so no move number, and no `!`, `?` or `.` last, so no glyph and no `e.p.`.
-    if word.first().is_some_and(u8::is_ascii_alphabetic) && !matches!(word.last(), Some(b'!' | b'?' | b'.')) {
-        return Parts {
-            san: Some((0, word)),
-            glyph: None,
-        };
-    }
-    // The other words are mostly a move number alone: digits, then periods to its end.
+/// Whether a movetext word is a move alone, as most are: a letter first, so no move number and no result, and no `!`, `?` or `.` last, so no glyph and no `e.p.`. [`parts`] finds the whole word a move in it, with no glyph, so the reader reads it without splitting it.
+#[inline]
+pub(crate) fn is_move_alone(word: &[u8]) -> bool {
+    word.first().is_some_and(u8::is_ascii_alphabetic) && !matches!(word.last(), Some(b'!' | b'?' | b'.'))
+}
+
+/// Whether a movetext word is a move number alone, as most words but moves are: digits, then periods to its end. [`parts`] finds no move and no glyph in it, so the reader drops it without splitting it.
+#[inline]
+pub(crate) fn is_move_number_alone(word: &[u8]) -> bool {
     let digits = word.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    if digits > 0
+    digits > 0
         && word
             .get(digits..)
             .is_some_and(|periods| periods.iter().all(|&byte| byte == b'.'))
-    {
-        return Parts { san: None, glyph: None };
-    }
-    parts_of_any(word)
 }
 
-/// Splits a movetext word of any shape, as [`parts`] does.
-fn parts_of_any(word: &[u8]) -> Parts<'_> {
+/// Splits a movetext word into its move and its glyph: the run of `!` and `?` ends the word, `e.p.` comes before it and is dropped (decision 0008), and the move number starts it.
+#[inline(never)]
+pub(crate) fn parts(word: &[u8]) -> Parts<'_> {
     let rest = unannotated(word);
     let glyph = word
         .get(rest.len()..)
@@ -94,8 +90,8 @@ fn move_of(word: &[u8]) -> Option<(usize, &[u8])> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Glyph, Parts, move_of, parts, unannotated};
-    use crate::Nag;
+    use super::{Glyph, Parts, is_move_alone, is_move_number_alone, move_of, parts, unannotated};
+    use crate::{GameResult, Nag};
 
     /// Section 8.2.2: a move number with one period for White's move, three for Black's, glued to the move or alone; digits alone and periods alone are move numbers too.
     #[test]
@@ -199,10 +195,10 @@ mod tests {
         assert_eq!(parts(b"e.p.!"), Parts { san: None, glyph: good });
     }
 
-    /// A word that is a move alone, or a move number alone, is split the short way as any word is split: every word of up to four bytes from an alphabet of letters, digits, periods, glyphs and stray bytes.
+    /// A word the reader reads as a move alone, or drops as a move number alone, is split so by [`parts`], and is no result: every word of up to four bytes from an alphabet of letters, digits, periods, glyphs, the bytes of results and stray bytes.
     #[test]
-    fn a_move_alone_is_split_as_any_word() {
-        const ALPHABET: &[u8] = b"aeNO1.!?p[]<>}-";
+    fn a_move_alone_and_a_move_number_alone_are_split_as_any_word() {
+        const ALPHABET: &[u8] = b"aeNO01.!?p[]<>}-*/";
         let mut words = vec![Vec::new()];
         for _ in 0..4 {
             let longer: Vec<Vec<u8>> = words
@@ -218,8 +214,31 @@ mod tests {
                 .collect();
             words.extend(longer);
         }
+        let (mut moves, mut numbers) = (0_usize, 0_usize);
         for word in &words {
-            assert_eq!(super::parts(word), super::parts_of_any(word), "{}", word.escape_ascii());
+            let shown = word.escape_ascii();
+            if is_move_alone(word) {
+                assert_eq!(
+                    parts(word),
+                    Parts {
+                        san: Some((0, word)),
+                        glyph: None
+                    },
+                    "{shown}"
+                );
+                moves += 1;
+            }
+            if is_move_number_alone(word) {
+                assert_eq!(parts(word), Parts { san: None, glyph: None }, "{shown}");
+                numbers += 1;
+            }
+            if is_move_alone(word) || is_move_number_alone(word) {
+                assert_eq!(GameResult::from_token(unannotated(word)), None, "{shown}");
+            }
         }
+        assert!(
+            moves > 10_000 && numbers > 10,
+            "{moves} moves and {numbers} move numbers alone"
+        );
     }
 }

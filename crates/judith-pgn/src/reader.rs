@@ -197,13 +197,7 @@ impl<'input> Reader<'input> {
                 }
                 _ => {
                     let word = cursor.word();
-                    // A result starts with `0`, `1` or `*`, which no move does.
-                    let result = match word.first() {
-                        Some(b'0' | b'1' | b'*') => GameResult::from_token(movetext::unannotated(word)),
-                        _ => None,
-                    };
-                    let Some(result) = result else {
-                        skipping = read_word(skipping, visitor, word, start);
+                    let Some(result) = read_word_or_result(&mut skipping, visitor, word, start) else {
                         continue;
                     };
                     if depth > 0 {
@@ -261,6 +255,49 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
         }
     } else {
         InTags::Movetext
+    }
+}
+
+/// Reads a movetext word at `start`: a result is given back, for the reader to end the game with it; any other word is handed to the visitor, a move alone at once, a move number alone dropped, and any other split by [`read_word`].
+#[inline]
+fn read_word_or_result<'input, V: Visitor<'input>>(
+    skipping: &mut Skipping,
+    visitor: &mut V,
+    word: &'input [u8],
+    start: usize,
+) -> Option<GameResult> {
+    if movetext::is_move_alone(word) {
+        *skipping = read_move(*skipping, visitor, word, start);
+        return None;
+    }
+    if movetext::is_move_number_alone(word) {
+        return None;
+    }
+    // A result starts with `0`, `1` or `*`, which no move does.
+    let result = match word.first() {
+        Some(b'0' | b'1' | b'*') => GameResult::from_token(movetext::unannotated(word)),
+        _ => None,
+    };
+    if result.is_none() {
+        *skipping = read_word(*skipping, visitor, word, start);
+    }
+    result
+}
+
+/// Hands a movetext word at `start` that is a move alone, read as lenient SAN, to [`Visitor::san`], unless it is skipped; a word that is no SAN is a fault.
+#[inline]
+fn read_move<'input, V: Visitor<'input>>(
+    skipping: Skipping,
+    visitor: &mut V,
+    word: &'input [u8],
+    start: usize,
+) -> Skipping {
+    if skipping != Skipping::Nothing {
+        return skipping;
+    }
+    match San::parse_bytes_lenient(word) {
+        Ok(san) => Skipping::after(visitor.san(san, word), Skipping::Nothing),
+        Err(error) => fault(skipping, visitor, start, PgnErrorKind::InvalidSan(error)),
     }
 }
 
