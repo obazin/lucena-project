@@ -155,7 +155,27 @@ impl<'input> Cursor<'input> {
     }
 
     /// Skips whitespace, the lines escaped by a `%` in their first column (PGN standard, section 6), and a byte-order mark between tokens, as files joined end to end hold.
+    ///
+    /// Inline, the scan of whitespace alone: a `%` or the first byte of a byte-order mark after it is left to [`Cursor::skip_any_blanks`].
+    #[inline]
     pub(crate) fn skip_blanks(&mut self) {
+        let mut offset = self.offset;
+        while let Some(&byte) = self.input.get(offset) {
+            if !is_whitespace(byte) {
+                break;
+            }
+            offset += 1;
+        }
+        self.offset = offset;
+        if let Some(b'%' | 0xEF) = self.input.get(offset) {
+            self.skip_any_blanks();
+        }
+    }
+
+    /// Skips blanks as [`Cursor::skip_blanks`] does, the lines a `%` escapes and the byte-order marks included.
+    #[cold]
+    #[inline(never)]
+    fn skip_any_blanks(&mut self) {
         loop {
             let rest = self.input.get(self.offset..).unwrap_or_default();
             let blanks = rest.iter().position(|&byte| !is_whitespace(byte)).unwrap_or(rest.len());
@@ -362,7 +382,35 @@ impl<'input> Cursor<'input> {
     }
 
     /// Reads a word of the movetext: every byte up to whitespace or the start of another token, or a byte such as a stray `}` alone, so that a word is never empty. A `*` takes the run of `!` and `?` right after it, a glyph glued to the result; a byte-order mark ends a word, as files joined end to end hold.
+    ///
+    /// Inline, the scan of a word whose first byte neither is `*` nor ends a word, up to a byte ending it: any other word, and one reaching the first byte of a byte-order mark, is left to [`Cursor::any_word`].
+    #[inline]
     pub(crate) fn word(&mut self) -> &'input [u8] {
+        let start = self.offset;
+        if self
+            .input
+            .get(start)
+            .is_some_and(|&first| !is(first, STOPS_WORD) && first != b'*')
+        {
+            let mut end = start + 1;
+            while let Some(&byte) = self.input.get(end) {
+                if is(byte, STOPS_WORD) {
+                    break;
+                }
+                end += 1;
+            }
+            if self.input.get(end) != Some(&BYTE_ORDER_MARK[0]) {
+                self.offset = end;
+                return self.slice(start, end);
+            }
+        }
+        self.any_word()
+    }
+
+    /// Reads a word of any shape, as [`Cursor::word`] does.
+    #[cold]
+    #[inline(never)]
+    fn any_word(&mut self) -> &'input [u8] {
         let start = self.offset;
         let mut end = start + 1;
         if self.peek() == Some(b'*') {
@@ -400,6 +448,50 @@ impl<'input> Cursor<'input> {
 mod tests {
     use super::Cursor;
     use crate::PgnErrorKind;
+
+    /// Every input of up to 5 bytes over the bytes that end a word, start one, escape a line or make a byte-order mark: from each offset, the inline scans of blanks and words reach what the general ones reach.
+    #[test]
+    fn the_inline_scans_agree_with_the_general_ones() {
+        const ALPHABET: [u8; 12] = [b'a', b'1', b' ', b'\n', b'%', b'*', b'!', b')', b'{', 0xEF, 0xBB, 0xBF];
+        let mut input = Vec::new();
+        let mut compared = 0_usize;
+        for length in 0..=5_u32 {
+            for index in 0..ALPHABET.len().pow(length) {
+                input.clear();
+                let mut rest = index;
+                for _ in 0..length {
+                    input.push(ALPHABET[rest % ALPHABET.len()]);
+                    rest /= ALPHABET.len();
+                }
+                for offset in 0..input.len() {
+                    let mut inline = Cursor::new(&input, 0);
+                    inline.rewind(offset);
+                    let mut general = inline.clone();
+                    inline.skip_blanks();
+                    general.skip_any_blanks();
+                    assert_eq!(
+                        inline.offset(),
+                        general.offset(),
+                        "blanks of {:?} from {offset}",
+                        input.escape_ascii().to_string()
+                    );
+                    if inline.peek().is_none() {
+                        continue;
+                    }
+                    let mut word_general = inline.clone();
+                    assert_eq!(
+                        inline.word(),
+                        word_general.any_word(),
+                        "word of {:?} from {offset}",
+                        input.escape_ascii().to_string()
+                    );
+                    assert_eq!(inline.offset(), word_general.offset());
+                    compared += 1;
+                }
+            }
+        }
+        assert!(compared > 1_000_000, "{compared} words compared");
+    }
 
     /// Section 7's symbol bytes in a tag's name; anything else ends it.
     #[test]
