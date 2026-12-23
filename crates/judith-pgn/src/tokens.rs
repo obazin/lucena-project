@@ -353,9 +353,16 @@ impl<'input> Cursor<'input> {
             return Err(self.malformed_tag(open, cursor));
         }
         let quote = cursor;
+        let end = self.tag_value(open, quote)?;
+        Ok((self.slice(name_start, name_end), self.slice(quote + 1, end)))
+    }
+
+    /// Reads a tag's value from its opening `quote`, the tag opened at `open`, as [`Cursor::tag`] does: the offset of its closing quote, the cursor moved past the tag's `]`, or the tag's fault.
+    #[inline]
+    fn tag_value(&mut self, open: usize, quote: usize) -> Result<usize, PgnError> {
         let mut closed = false;
         let mut first_line_end = None;
-        cursor += 1;
+        let mut cursor = quote + 1;
         loop {
             cursor = value_stop(self.input, cursor);
             match self.input.get(cursor) {
@@ -363,7 +370,7 @@ impl<'input> Cursor<'input> {
                     let bracket = self.after_spaces(cursor + 1);
                     if self.input.get(bracket) == Some(&b']') {
                         self.offset = bracket + 1;
-                        return Ok((self.slice(name_start, name_end), self.slice(quote + 1, cursor)));
+                        return Ok(cursor);
                     }
                     if first_line_end.is_some() {
                         // A quote past the first line closes nothing: the value is left open.
