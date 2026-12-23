@@ -6,7 +6,7 @@ Its licence lets any program depend on it, whatever its own licence. It covers s
 
 ## Status
 
-`judith` holds the core types, the board and its attack tables, FEN and EPD read and written, validated positions (milestone 2), and legal moves, play and the outcome of a game, faster than shakmaty and chess on perft (milestone 3, `docs/performance.md`), and UCI and SAN moves read, written and converted, faster than shakmaty (milestone 4), and the PolyGlot Zobrist hash of a position, kept and updated as moves are played, faster than shakmaty (milestone 5); `judith-pgn` is empty. PGN reading comes next. `docs/roadmap.md` lists the milestones.
+`judith` holds the core types, the board and its attack tables, FEN and EPD read and written, validated positions (milestone 2), and legal moves, play and the outcome of a game, faster than shakmaty and chess on perft (milestone 3, `docs/performance.md`), and UCI and SAN moves read, written and converted, faster than shakmaty (milestone 4), and the PolyGlot Zobrist hash of a position, kept and updated as moves are played, faster than shakmaty (milestone 5). `judith-pgn` reads PGN games one after the other from a byte slice, in place and without allocating, calling a visitor for each tag, move, NAG, comment, variation and result, and replays a game's main line into judith's moves and positions, faster than pgn-reader with shakmaty (milestone 6). The first release comes next. `docs/roadmap.md` lists the milestones.
 
 ## Crates
 
