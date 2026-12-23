@@ -26,7 +26,7 @@ const CORPUS_GAMES: usize = 14_280;
 const GAMES: usize = if cfg!(debug_assertions) { 500 } else { CORPUS_GAMES };
 
 /// The reader's hand-written fixtures, each with its name.
-const QUIRK_FIXTURES: [(&str, &[u8]); 19] = [
+const QUIRK_FIXTURES: [(&str, &[u8]); 20] = [
     (
         "adjacent-games.pgn",
         include_bytes!("../../judith-pgn/tests/fixtures/adjacent-games.pgn"),
@@ -84,6 +84,10 @@ const QUIRK_FIXTURES: [(&str, &[u8]); 19] = [
     (
         "no-tags.pgn",
         include_bytes!("../../judith-pgn/tests/fixtures/no-tags.pgn"),
+    ),
+    (
+        "punctuation.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/punctuation.pgn"),
     ),
     (
         "results.pgn",
@@ -373,7 +377,32 @@ struct Difference {
     reason: &'static str,
 }
 
-/// Every difference between the readers on the quirk fixtures, faults aside (`FAULTS`).
+/// The differences between the readers on the punctuation after moves (decision 0011).
+fn punctuation_differences() -> Vec<Difference> {
+    use Event::{EndVariation, Nag};
+    vec![
+        Difference {
+            fixture: "punctuation.pgn",
+            judith: vec![san("e4"), san("e5")],
+            reference: vec![san("e4")],
+            reason: "judith drops one comma ending a move, as it does a full stop (decision 0011); pgn-reader reads the move before a full stop and drops the one before a comma",
+        },
+        Difference {
+            fixture: "punctuation.pgn",
+            judith: vec![Nag(1), san("exd6")],
+            reference: vec![Nag(1)],
+            reason: "a comma after e.p., both dropped (decisions 0010 and 0011); pgn-reader drops the move",
+        },
+        Difference {
+            fixture: "punctuation.pgn",
+            judith: vec![EndVariation, san("e8=Q")],
+            reference: vec![EndVariation],
+            reason: "a comma after a promotion without = (decisions 0008 and 0011); pgn-reader drops the move",
+        },
+    ]
+}
+
+/// Every other difference between the readers on the quirk fixtures, faults aside (`FAULTS`).
 fn differences() -> Vec<Difference> {
     use Event::{BeginMovetext, BeginTags, EndGame, EndVariation, Nag, Result};
     vec![
@@ -506,7 +535,8 @@ fn replace_run(events: &[Event], run: &[Event], replacement: &[Event]) -> Option
 /// Each quirk fixture gives the same events to both readers, but for the differences recorded, each of which must still be found, and holds the faults recorded; the fixtures pgn-reader refuses are refused still.
 #[test]
 fn the_quirk_fixtures_read_as_pgn_reader_reads_them_but_for_the_differences_recorded() {
-    let differences = differences();
+    let mut differences = differences();
+    differences.extend(punctuation_differences());
     let mut failures = Vec::new();
     for (name, input) in QUIRK_FIXTURES {
         let judith = judith_games(input, usize::MAX);
@@ -770,13 +800,17 @@ fn the_corpus_replays_as_shakmaty_plays_it() {
     assert!(counts.en_passant_squares > counts.legal_en_passant_squares);
 }
 
-/// The fixtures with no fault whose games and main-line moves pgn-reader reads as judith does, each replayed: from a `FEN` tag, past variations, comments, and NAGs and glyphs between moves (`annotated.pgn`), up to a result missing, and through en passant, the four promotions, long castling and disambiguation (`replay/rules.pgn`).
-const REPLAYED_FIXTURES: [(&str, &[u8]); 13] = [
+/// The fixtures with no fault whose games and main-line moves pgn-reader reads as judith does, each replayed: from a `FEN` tag, past variations, comments, NAGs and glyphs between moves (`annotated.pgn`), and full stops and check signs apart after them (`replay/punctuation.pgn`), up to a result missing, and through en passant, the four promotions, long castling and disambiguation (`replay/rules.pgn`).
+const REPLAYED_FIXTURES: [(&str, &[u8]); 14] = [
     (
         "replay/rules.pgn",
         include_bytes!("../../judith-pgn/tests/fixtures/replay/rules.pgn"),
     ),
     ("annotated.pgn", include_bytes!("fixtures/annotated.pgn")),
+    (
+        "replay/punctuation.pgn",
+        include_bytes!("../../judith-pgn/tests/fixtures/replay/punctuation.pgn"),
+    ),
     (
         "replay/standard-example.pgn",
         include_bytes!("../../judith-pgn/tests/fixtures/replay/standard-example.pgn"),

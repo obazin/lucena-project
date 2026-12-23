@@ -6,7 +6,7 @@ use judith_pgn::{
 };
 
 /// The hand-written fixtures of `tests/fixtures`, the replay's among them.
-const FIXTURES: [&[u8]; 27] = [
+const FIXTURES: [&[u8]; 29] = [
     include_bytes!("fixtures/tags.pgn"),
     include_bytes!("fixtures/results.pgn"),
     include_bytes!("fixtures/missing-result.pgn"),
@@ -26,6 +26,7 @@ const FIXTURES: [&[u8]; 27] = [
     include_bytes!("fixtures/moves.pgn"),
     include_bytes!("fixtures/errors/invalid-san.pgn"),
     include_bytes!("fixtures/glyphs.pgn"),
+    include_bytes!("fixtures/punctuation.pgn"),
     include_bytes!("fixtures/replay/standard-example.pgn"),
     include_bytes!("fixtures/replay/variation.pgn"),
     include_bytes!("fixtures/replay/reader-fault.pgn"),
@@ -34,6 +35,7 @@ const FIXTURES: [&[u8]; 27] = [
     include_bytes!("fixtures/replay/variant.pgn"),
     include_bytes!("fixtures/replay/unplayable-moves.pgn"),
     include_bytes!("fixtures/replay/rules.pgn"),
+    include_bytes!("fixtures/replay/punctuation.pgn"),
 ];
 
 /// A visitor answering every event with the same control, counting the events and failing at the first past its limit.
@@ -238,7 +240,7 @@ impl Generator {
 
     /// A byte that means something in PGN, or any byte one time in four.
     fn pgn_byte(&mut self) -> u8 {
-        const PGN_BYTES: &[u8] = b"[]\"\\{}();%$!?.-0123456789abcdefghpKQRBNOxe=+#*/<>_ \t\n\r";
+        const PGN_BYTES: &[u8] = b"[]\"\\{}();%$!?.,-0123456789abcdefghpKQRBNOxe=+#*/<>_ \t\n\r";
         if self.below(4) == 0 {
             self.byte()
         } else {

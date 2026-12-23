@@ -1179,6 +1179,60 @@ fn annotation_glyphs_are_nags_after_their_move() {
     );
 }
 
+/// One `.` or `,` ending a move, after its glyph or its `e.p.` too, is the punctuation of a sentence and no part of the move, and neither is a `+` or a `#` standing alone, whose glyph is still given (decision 0011).
+#[test]
+fn punctuation_after_a_move_is_dropped() {
+    assert_eq!(
+        games_with_moves(include_bytes!("fixtures/punctuation.pgn")),
+        vec![vec![
+            BeginTags,
+            tag("Event", "Punctuation after the moves"),
+            BeginMovetext,
+            san("e4", "e4"),
+            san("e5", "e5"),
+            san("Nf3", "Nf3"),
+            Event::Nag(1),
+            san("Nc6", "Nc6"),
+            Event::Nag(2),
+            san("Bb5", "Bb5"),
+            san("a6", "a6"),
+            san("Ba4", "Ba4"),
+            Event::Nag(1),
+            san("exd6", "exd6"),
+            san("O-O", "0-0"),
+            BeginVariation,
+            san("d4", "d4"),
+            EndVariation,
+            san("e8=Q", "e8Q"),
+            san("Qxe1+", "Qxe1+"),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
+/// Only that is dropped (decision 0011): a second `.`, a word that is no SAN before its comma, a comma alone or after a move number, and two check signs are faults still.
+#[test]
+fn other_punctuation_is_an_error() {
+    let invalid = |error, offset| Event::Error(PgnErrorKind::InvalidSan(error), offset);
+    assert_eq!(
+        games_with_moves(b"1. e4.. Zz9, e5 , 12, Nf3 ++ *"),
+        vec![vec![
+            BeginTags,
+            BeginMovetext,
+            invalid(SanSyntaxError::Suffix, 3),
+            invalid(SanSyntaxError::Role, 8),
+            san("e5", "e5"),
+            invalid(SanSyntaxError::Destination, 16),
+            invalid(SanSyntaxError::Destination, 18),
+            san("Nf3", "Nf3"),
+            invalid(SanSyntaxError::Destination, 26),
+            result(GameResult::Unknown),
+            EndGame,
+        ]]
+    );
+}
+
 /// A move the visitor answers with `Stop` ends the game before the NAG of its glyph.
 #[test]
 fn a_glyph_follows_its_move_into_a_stop() {

@@ -236,6 +236,32 @@ fn a_reader_fault_reaches_the_handler() {
     );
 }
 
+/// A full stop after a move and a check sign standing apart lose no move of the main line, which is played to its end with no fault (decision 0011).
+#[test]
+fn punctuation_after_a_move_leaves_the_main_line_going_on() {
+    let games = replay(include_bytes!("fixtures/replay/punctuation.pgn"));
+    assert_eq!(games.len(), 1);
+    assert!(
+        !games[0]
+            .iter()
+            .any(|event| matches!(event, Event::PgnError(..) | Event::Error(_)))
+    );
+    let sans: Vec<_> = moves(&games[0]).iter().map(|chess_move| chess_move.1).collect();
+    assert_eq!(
+        sans,
+        [
+            "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Bxc6", "dxc6", "Nxe5", "Qd4", "Nf3", "Qxe4", "Qe2", "Qxe2", "Kxe2"
+        ]
+    );
+    assert_eq!(
+        games[0].last(),
+        Some(&end_game(
+            "r1b1kbnr/1pp2ppp/p1p5/8/8/5N2/PPPPKPPP/RNB4R b kq - 0 8",
+            Some(GameResult::Unknown)
+        ))
+    );
+}
+
 /// `Skip` answered to a tag or a move is `Continue`: the game is replayed to its result, its variation still skipped.
 #[test]
 fn skip_from_a_tag_or_a_move_continues() {

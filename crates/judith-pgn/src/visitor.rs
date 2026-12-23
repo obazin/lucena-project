@@ -46,7 +46,7 @@ pub trait Visitor<'input> {
         Control::Continue
     }
 
-    /// A move (PGN standard, section 8.2.3), read as lenient SAN (`San::parse_bytes_lenient`, decision 0008): `san` the move, written in the standard's form by its `Display`, and `token` the bytes it was read from: the word without the move number before it (section 8.2.2), the `e.p.` and the annotation glyph after it. A word of the movetext that is no SAN goes to [`Visitor::error`] as [`PgnErrorKind::InvalidSan`](crate::PgnErrorKind::InvalidSan).
+    /// A move (PGN standard, section 8.2.3), read as lenient SAN (`San::parse_bytes_lenient`, decision 0008): `san` the move, written in the standard's form by its `Display`, and `token` the bytes it was read from: the word without the move number before it (section 8.2.2), the `e.p.`, the annotation glyph and the one `.` or `,` after it. A `+` or a `#` standing apart from its move is dropped, the move given without a suffix (decision 0011). A word of the movetext that is no SAN goes to [`Visitor::error`] as [`PgnErrorKind::InvalidSan`](crate::PgnErrorKind::InvalidSan).
     fn san(&mut self, san: San, token: &'input [u8]) -> Control {
         let _ = (san, token);
         Control::Continue

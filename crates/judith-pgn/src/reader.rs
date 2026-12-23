@@ -284,7 +284,7 @@ fn read_word_or_result<'input, V: Visitor<'input>>(
     result
 }
 
-/// Hands a movetext word at `start` that is a move alone, read as lenient SAN, to [`Visitor::san`], unless it is skipped; a word that is no SAN is a fault.
+/// Hands a movetext word at `start` that is a move alone, read as lenient SAN, to [`Visitor::san`], unless it is skipped; a word that is no SAN is left to [`read_refused_word`].
 #[inline]
 fn read_move<'input, V: Visitor<'input>>(
     skipping: Skipping,
@@ -297,8 +297,20 @@ fn read_move<'input, V: Visitor<'input>>(
     }
     match San::parse_bytes_lenient(word) {
         Ok(san) => Skipping::after(visitor.san(san, word), Skipping::Nothing),
-        Err(error) => fault(skipping, visitor, start, PgnErrorKind::InvalidSan(error)),
+        Err(_) => read_refused_word(skipping, visitor, word, start),
     }
+}
+
+/// Splits a word that looked like a move alone and was refused as SAN, by [`read_word`]: the comma it may end with is dropped (decision 0011), or its fault given. Out of the reader's loop, which few words leave here.
+#[cold]
+#[inline(never)]
+fn read_refused_word<'input, V: Visitor<'input>>(
+    skipping: Skipping,
+    visitor: &mut V,
+    word: &'input [u8],
+    start: usize,
+) -> Skipping {
+    read_word(skipping, visitor, word, start)
 }
 
 /// Hands the move a movetext word at `start` holds, read as lenient SAN past its move number, to [`Visitor::san`], then the NAG of its annotation glyph to [`Visitor::nag`], unless they are skipped: nothing is read while skipping. A word that is no SAN is a fault, its glyph dropped with it, since it annotates no move; a run of `!` and `?` that is no glyph is a fault after its move.
