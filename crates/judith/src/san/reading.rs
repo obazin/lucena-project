@@ -10,7 +10,8 @@ pub(super) enum Reading {
     Lenient,
 }
 
-/// Reads a SAN from its bytes: the shapes most moves are written in by [`read_common`], any other from left to right by [`read_any`].
+/// Reads a SAN from its bytes: the shapes most moves are written in by [`read_common`], inline, any other from left to right by [`read_any`], out of line.
+#[inline]
 pub(super) fn read(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
     match read_common(bytes) {
         Some(san) => Ok(san),
@@ -19,6 +20,7 @@ pub(super) fn read(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError
 }
 
 /// Reads the shapes most moves of real games are written in, each with or without a `+` or `#` after it: a pawn's advance (`e4`), a pawn's capture onto a next file (`exd5`), a piece's move and capture with no disambiguation (`Nf3`, `Nxe5`). Strict and lenient reading agree on them, and [`read_any`] reads them to the same SAN; `None` for any other bytes, which `read_any` reads.
+#[inline]
 fn read_common(bytes: &[u8]) -> Option<San> {
     let (body, suffix) = match bytes {
         [body @ .., b'+'] => (body, Some(Suffix::Check)),
@@ -49,6 +51,7 @@ fn read_common(bytes: &[u8]) -> Option<San> {
 }
 
 /// Reads a SAN of any shape from its bytes, from left to right.
+#[inline(never)]
 fn read_any(bytes: &[u8], reading: Reading) -> Result<San, SanSyntaxError> {
     let Some(&first) = bytes.first() else {
         return Err(SanSyntaxError::Empty);

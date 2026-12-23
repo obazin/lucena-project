@@ -106,6 +106,7 @@ impl San {
     /// # Errors
     ///
     /// A [`SanSyntaxError`], as for [`San::parse_lenient`].
+    #[inline]
     pub fn parse_bytes_lenient(bytes: &[u8]) -> Result<San, SanSyntaxError> {
         read(bytes, Reading::Lenient)
     }
