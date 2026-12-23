@@ -84,6 +84,37 @@ const fn ends_word(byte: u8) -> bool {
     is(byte, ENDS_WORD)
 }
 
+/// Whether `byte` ends or escapes a tag's value: a quote, a backslash or a line feed.
+const fn stops_value(byte: u8) -> bool {
+    matches!(byte, b'"' | b'\\' | b'\n')
+}
+
+/// The offset of the first byte from `from` on that ends or escapes a tag's value, or the input's end: eight bytes at a time, each word of eight tested for the three bytes at once, then the last bytes one by one.
+#[inline]
+fn value_stop(input: &[u8], from: usize) -> usize {
+    const ONES: u64 = u64::from_le_bytes([0x01; 8]);
+    const HIGHS: u64 = u64::from_le_bytes([0x80; 8]);
+    /// The high bit of each zero byte of `word`, and maybe of bytes above one; the lowest is always a zero byte's.
+    const fn zero_bytes(word: u64) -> u64 {
+        word.wrapping_sub(ONES) & !word & HIGHS
+    }
+    let mut cursor = from;
+    while let Some(chunk) = input.get(cursor..).and_then(<[u8]>::first_chunk::<8>) {
+        let word = u64::from_le_bytes(*chunk);
+        let stops = zero_bytes(word ^ (ONES * u64::from(b'"')))
+            | zero_bytes(word ^ (ONES * u64::from(b'\\')))
+            | zero_bytes(word ^ (ONES * u64::from(b'\n')));
+        if stops != 0 {
+            return cursor + (stops.trailing_zeros() / 8) as usize;
+        }
+        cursor += 8;
+    }
+    while input.get(cursor).is_some_and(|&byte| !stops_value(byte)) {
+        cursor += 1;
+    }
+    cursor
+}
+
 impl<'input> Cursor<'input> {
     /// A cursor on the first line of `input`, starting at `start`.
     pub(crate) const fn new(input: &'input [u8], start: usize) -> Cursor<'input> {
@@ -326,6 +357,7 @@ impl<'input> Cursor<'input> {
         let mut first_line_end = None;
         cursor += 1;
         loop {
+            cursor = value_stop(self.input, cursor);
             match self.input.get(cursor) {
                 Some(b'"') => {
                     let bracket = self.after_spaces(cursor + 1);
@@ -448,6 +480,59 @@ impl<'input> Cursor<'input> {
 mod tests {
     use super::Cursor;
     use crate::PgnErrorKind;
+
+    /// The first byte ending or escaping a tag's value, as a scan one byte at a time finds it: every input of up to 6 bytes over the three bytes, bytes next to them in value and bytes with the high bit set, after 0 to 9 other bytes so that it falls anywhere in a word of eight; and inputs of up to 40 bytes with one stop or two, at every place.
+    #[test]
+    fn a_value_stops_at_the_first_quote_backslash_or_line_feed() {
+        const ALPHABET: [u8; 8] = [b'"', b'\\', b'\n', b'#', b']', 0x0B, 0xA2, 0x00];
+        fn check(input: &[u8]) {
+            for from in 0..=input.len() {
+                let expected = input
+                    .iter()
+                    .skip(from)
+                    .position(|&byte| super::stops_value(byte))
+                    .map_or(input.len(), |index| from + index);
+                assert_eq!(
+                    super::value_stop(input, from),
+                    expected,
+                    "{} from {from}",
+                    input.escape_ascii()
+                );
+            }
+        }
+        let mut input = Vec::new();
+        for padding in 0..=9 {
+            for length in 0..=6_u32 {
+                for index in 0..ALPHABET.len().pow(length) {
+                    input.clear();
+                    input.resize(padding, b'a');
+                    let mut rest = index;
+                    for _ in 0..length {
+                        input.push(ALPHABET[rest % ALPHABET.len()]);
+                        rest /= ALPHABET.len();
+                    }
+                    check(&input);
+                }
+            }
+        }
+        for length in 0..=40 {
+            for first in 0..=length {
+                for second in first..=length {
+                    for stop in *b"\"\\\n" {
+                        input.clear();
+                        input.extend((0..length).map(|place| [0x21, 0x5C ^ 0x80, 0x0A ^ 0x01, b'a'][place % 4]));
+                        if let Some(byte) = input.get_mut(first) {
+                            *byte = stop;
+                        }
+                        if let Some(byte) = input.get_mut(second) {
+                            *byte = b'"';
+                        }
+                        check(&input);
+                    }
+                }
+            }
+        }
+    }
 
     /// Every input of up to 5 bytes over the bytes that end a word, start one, escape a line or make a byte-order mark: from each offset, the inline scans of blanks and words reach what the general ones reach.
     #[test]
