@@ -191,6 +191,36 @@ fn each_result_ends_its_game() {
     );
 }
 
+/// Section 8.2.6: a movetext ends at its termination marker, not at a blank line, whether after the comment of a game with no move or between two moves: the result is the game's, and starts no game of its own.
+#[test]
+fn a_blank_line_in_the_movetext_ends_no_game() {
+    let input = b"[Event \"A\"]\n\n{Forfeited, the player\nlate}\n\n0-1\n\n[Event \"B\"]\n\n1. e4 {A comment}\n\n1... e5\n\n2. Nf3 1-0\n";
+    assert_eq!(
+        games_with_moves(input),
+        vec![
+            vec![
+                BeginTags,
+                tag("Event", "A"),
+                BeginMovetext,
+                comment("Forfeited, the player\nlate"),
+                result(GameResult::BlackWins),
+                EndGame,
+            ],
+            vec![
+                BeginTags,
+                tag("Event", "B"),
+                BeginMovetext,
+                san("e4", "e4"),
+                comment("A comment"),
+                san("e5", "e5"),
+                san("Nf3", "Nf3"),
+                result(GameResult::WhiteWins),
+                EndGame,
+            ],
+        ]
+    );
+}
+
 /// A game without its result ends where the next tag section starts, or at the end of the input.
 #[test]
 fn a_game_missing_its_result_ends_at_the_next_tags_or_the_end() {
