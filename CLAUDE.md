@@ -9,7 +9,7 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | Rule | Governs | Applies to |
 |---|---|---|
 | [`independence.md`](.claude/rules/independence.md) | judith names none of its users; dependencies go one way | everywhere |
-| [`clean-room.md`](.claude/rules/clean-room.md) | Nothing derived from GPL-licensed libraries; licences of dependencies | everywhere |
+| [`clean-room.md`](.claude/rules/clean-room.md) | GPL-licensed sources read for research, never included; licences of dependencies | everywhere |
 | [`quality-gates.md`](.claude/rules/quality-gates.md) | The checks a task passes before it is done; no CI while private | everywhere |
 | [`frozen-values.md`](.claude/rules/frozen-values.md) | Hashes and writers' output that users store | everywhere |
 | [`documentation.md`](.claude/rules/documentation.md) | Docs describe the present; decisions; no hard wrap | everywhere |

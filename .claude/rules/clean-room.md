@@ -1,16 +1,16 @@
-# Clean room
+# GPL-licensed sources
 
-judith is MIT-licensed so that any program can depend on it whatever its own licence (`docs/decisions/0001-scope-and-licence.md`). Its code must not derive from shakmaty or pgn-reader, both GPL-3.0.
+judith is MIT-licensed so that any program can depend on it whatever its own licence (`docs/decisions/0001-scope-and-licence.md`). shakmaty and pgn-reader are both GPL-3.0: their sources may be read for research, and are never included in judith (`docs/decisions/0012-gpl-licensed-sources-are-read-never-included.md`).
 
 ## Mandatory
 
-- Behaviour comes from public specifications: the FIDE Laws of Chess, the PGN standard, the FEN, EPD and UCI descriptions, the PolyGlot book format, the Chess Programming Wiki; and from what shakmaty and pgn-reader do, observed as outputs in differential tests and read in their published API documentation, for names and signatures only.
+- What judith does is justified by public specifications: the FIDE Laws of Chess, the PGN standard, the FEN, EPD and UCI descriptions, the PolyGlot book format, the Chess Programming Wiki; and by what other libraries output in differential tests.
+- Reading the source of any library, shakmaty and pgn-reader included, is allowed for research: to explain a difference in a differential test or a benchmark, to understand an algorithm, to compare designs. judith's code is then written for judith's own design.
 - Ideas and code from MIT, Apache-2.0 or BSD projects may be used; each such project is listed in `NOTICE.md`, and copied code keeps its copyright line.
-- shakmaty and pgn-reader appear only in `crates/judith-conformance/`, as dev-dependencies of differential tests; the audit's clean-room check and `deny.toml` enforce it.
+- shakmaty and pgn-reader appear as dependencies only in `crates/judith-conformance/`, as dev-dependencies of differential tests; the audit's clean-room check and `deny.toml` enforce it.
 - A new dependency of a published crate passes `cargo deny check licenses` before it is committed.
 
 ## Forbidden
 
-- Reading the source of shakmaty or pgn-reader (in the cargo registry, on GitHub, in a vendored copy) while working on judith, or bringing it into a session.
-- Translating or paraphrasing their code, tests or comments.
+- Including source of shakmaty, pgn-reader or any other GPL-licensed project in this repository: its code, tests, comments or tables, copied as they are or with only the names or the wording changed.
 - A copyleft dependency in `judith` or `judith-pgn`, even optional.

@@ -28,7 +28,7 @@ The good and bad values are the `METRICS` table of `xtask/src/score.rs`, their s
 
 **What counts as production code.** The Rust files under `crates/judith/src/` and `crates/judith-pgn/src/`, without `#[cfg(test)]` and `#[test]` items wherever they sit, and without the files of out-of-line `#[cfg(test)] mod name;` modules. Sizes count code lines: comments and blank lines are left out, since the project asks for doc comments and they should cost nothing. Size and complexity are shares of all files or functions, so the codebase growing does not lower the score by itself.
 
-**Outside the score.** RUSTSEC advisories (`cargo audit`) depend on the day's advisory database, so the report lists them without scoring them; `--skip-advisories` leaves them out. The chess rules, the clean room, the public API, the frozen values, naming and the docs against the code are what `/audit`'s review covers.
+**Outside the score.** RUSTSEC advisories (`cargo audit`) depend on the day's advisory database, so the report lists them without scoring them; `--skip-advisories` leaves them out. The chess rules, code copied from GPL-licensed sources, the public API, the frozen values, naming and the docs against the code are what `/audit`'s review covers.
 
 ## Running it
 

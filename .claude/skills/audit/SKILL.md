@@ -24,7 +24,7 @@ It writes `audit/<date>-audit.md` and `audit/<date>-audit.json`. Do not edit the
 The report's "Not checked mechanically" section lists these; read for them:
 
 1. **The chess rules, adversarially: dispatch the `chess-rules-reviewer` agent (mandatory)** on the move generation, `play`, legality, the FEN, SAN and UCI code and the hashing. An inline read does not replace it.
-2. **The clean room** (`.claude/rules/clean-room.md`): code, tests or comments that look translated from a GPL-licensed library; projects used without an entry in `NOTICE.md`.
+2. **GPL-licensed sources** (`.claude/rules/clean-room.md`): code, tests or comments copied from a GPL-licensed library, as they are or with only the names or the wording changed; projects used without an entry in `NOTICE.md`.
 3. **The public API** (`.claude/rules/api.md`): items outside `docs/scope.md`, panics reachable from input, public fields, missing `#[must_use]` or `# Preconditions`.
 4. **Frozen values** (`.claude/rules/frozen-values.md`): a hash or a writer's output changed without a pinned test or a changelog entry.
 5. **Independence** (`.claude/rules/independence.md`): anything that names a user of judith.
