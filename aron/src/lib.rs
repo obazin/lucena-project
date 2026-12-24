@@ -1,34 +1,22 @@
-use shakmaty::CastlingMode;
-
 pub use crate::geometry::{
     BitboardOptionChain, ColorZoning, MinMax, OccupationMinMax, SquareZoning,
 };
 pub use crate::material::{BoardMaterial, MaterialCount};
 pub use crate::strategy::StrategicalCharacteristics;
-pub use pgn_reader::{BufferedReader, Nag, Outcome, RawComment, RawHeader, SanPlus, Skip, Visitor};
-pub use shakmaty::fen::Fen;
-pub use shakmaty::{
-    Bitboard, Board, ByColor, ByRole, Color, File, FromSetup, Piece, Position, Rank, Role, Setup,
-    Square,
-};
+pub use judith::{Bitboard, Board, Color, File, Piece, Rank, Role, San, Setup, Square};
+pub use judith_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
 
 mod geometry;
 mod material;
 mod strategy;
 
-pub type Chess = shakmaty::Chess;
+pub type Chess = judith::Position;
 
 /// The position a FEN describes, or `None` when the text is not a FEN or the
 /// position it describes is illegal (no king, the side not to move in check…).
 #[inline]
 pub fn position_from_str(input: &str) -> Option<Chess> {
-    let fen = Fen::from_ascii(input.as_bytes()).ok()?;
-    Chess::from_setup(fen.into_setup(), CastlingMode::Standard).ok()
-}
-
-#[inline]
-pub fn position_from_setup(setup: Setup) -> Chess {
-    Chess::from_setup(setup, CastlingMode::Standard).expect("bad setup")
+    Chess::from_fen_lenient(input).ok()
 }
 
 #[cfg(test)]
@@ -43,10 +31,10 @@ mod tests {
         let c5 = position.board().piece_at(Square::C5).unwrap();
         let e4 = position.board().piece_at(Square::E4).unwrap();
         assert!(
-            c5.role == Role::Pawn
-                && c5.color == Color::Black
-                && e4.role == Role::Pawn
-                && e4.color == Color::White
+            c5.role() == Role::Pawn
+                && c5.color() == Color::Black
+                && e4.role() == Role::Pawn
+                && e4.color() == Color::White
         );
     }
 

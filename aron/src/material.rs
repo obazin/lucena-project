@@ -1,7 +1,10 @@
 use crate::Chess;
-use shakmaty::{ByColor, ByRole, Color, Position, Role};
+use judith::{Color, Material, Role};
 
-pub type BoardMaterial = ByColor<ByRole<u8>>;
+pub type BoardMaterial = Material;
+
+/// The 'real pieces' : Rook, Knight, Bishop, Queen
+const PIECE_ROLES: [Role; 4] = [Role::Rook, Role::Knight, Role::Bishop, Role::Queen];
 
 pub trait MaterialCount {
     fn white_total_pieces(&self) -> u8;
@@ -16,13 +19,19 @@ impl MaterialCount for BoardMaterial {
     #[inline]
     //Count only 'real pieces' : Rook, Knight, Bishop, Queen
     fn white_total_pieces(&self) -> u8 {
-        self.white.rook + self.white.knight + self.white.bishop + self.white.queen
+        PIECE_ROLES
+            .iter()
+            .map(|role| self.count(Color::White, *role))
+            .sum()
     }
 
     #[inline]
     //Count only 'real pieces' : Rook, Knight, Bishop, Queen
     fn black_total_pieces(&self) -> u8 {
-        self.black.rook + self.black.knight + self.black.bishop + self.black.queen
+        PIECE_ROLES
+            .iter()
+            .map(|role| self.count(Color::Black, *role))
+            .sum()
     }
 
     #[inline]
@@ -40,24 +49,14 @@ impl MaterialCount for BoardMaterial {
 
     #[inline]
     fn unreachable_pawns_count(&self, searched_material: &BoardMaterial) -> bool {
-        self.white.pawn < searched_material.white.pawn
-            || self.black.pawn < searched_material.black.pawn
+        self.count(Color::White, Role::Pawn) < searched_material.count(Color::White, Role::Pawn)
+            || self.count(Color::Black, Role::Pawn)
+                < searched_material.count(Color::Black, Role::Pawn)
     }
 
     #[inline]
     fn pieces_count(&self, color: Color, role: Role) -> u8 {
-        let side = match color {
-            Color::White => self.white,
-            Color::Black => self.black,
-        };
-        match role {
-            Role::Pawn => side.pawn,
-            Role::Rook => side.rook,
-            Role::Knight => side.knight,
-            Role::Bishop => side.bishop,
-            Role::Queen => side.queen,
-            Role::King => side.king,
-        }
+        self.count(color, role)
     }
 }
 

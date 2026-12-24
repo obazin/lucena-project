@@ -1,4 +1,4 @@
-use crate::{Bitboard, Chess, Color, File, Position, Rank, Square};
+use crate::{Bitboard, Chess, Color, File, Rank, Role, Square};
 
 pub trait MinMax {
     fn min_rank(&self) -> u8;
@@ -11,7 +11,8 @@ impl MinMax for Bitboard {
         self.into_iter()
             .map(|sq| sq.rank())
             .min()
-            .unwrap_or(shakmaty::Rank::Eighth) as u8
+            .unwrap_or(Rank::Eighth)
+            .index()
     }
 
     #[inline]
@@ -19,7 +20,8 @@ impl MinMax for Bitboard {
         self.into_iter()
             .map(|sq| sq.rank())
             .max()
-            .unwrap_or(shakmaty::Rank::First) as u8
+            .unwrap_or(Rank::First)
+            .index()
     }
 }
 pub trait BitboardOptionChain {
@@ -34,9 +36,19 @@ impl BitboardOptionChain for Bitboard {
 
     fn from_adjacent_files(file: File) -> Bitboard {
         (Bitboard::EMPTY)
-            .merge_with(file.offset(-1).map(Bitboard::from_file))
-            .merge_with(file.offset(1).map(Bitboard::from_file))
+            .merge_with(file_at_offset(file, -1).map(Bitboard::from_file))
+            .merge_with(file_at_offset(file, 1).map(Bitboard::from_file))
     }
+}
+
+#[inline]
+fn file_at_offset(file: File, offset: i8) -> Option<File> {
+    File::from_index(file.index().checked_add_signed(offset)?)
+}
+
+#[inline]
+fn rank_at_offset(rank: Rank, offset: i8) -> Option<Rank> {
+    Rank::from_index(rank.index().checked_add_signed(offset)?)
 }
 
 pub trait OccupationMinMax {
@@ -47,12 +59,12 @@ pub trait OccupationMinMax {
 impl OccupationMinMax for Chess {
     #[inline]
     fn white_pawns_min_rank(&self) -> u8 {
-        (self.board().pawns() & self.board().white()).min_rank()
+        (self.board().by_role(Role::Pawn) & self.board().by_color(Color::White)).min_rank()
     }
 
     #[inline]
     fn black_pawns_max_rank(&self) -> u8 {
-        (self.board().pawns() & self.board().black()).max_rank()
+        (self.board().by_role(Role::Pawn) & self.board().by_color(Color::Black)).max_rank()
     }
 }
 
@@ -77,21 +89,19 @@ impl SquareZoning for Square {
     }
 
     fn territory(&self) -> Bitboard {
-        if Bitboard::NORTH.contains(*self) {
-            Bitboard::NORTH
+        if Bitboard::BLACK_HALF.contains(*self) {
+            Bitboard::BLACK_HALF
         } else {
-            Bitboard::SOUTH
+            Bitboard::WHITE_HALF
         }
     }
 
     fn defensive_pawn_rank(&self, side: Color) -> Option<Rank> {
-        self.rank()
-            .offset(if side == Color::White { -1 } else { 1 })
+        rank_at_offset(self.rank(), if side == Color::White { -1 } else { 1 })
     }
 
     fn offensive_pawn_rank(&self, side: Color) -> Option<Rank> {
-        self.rank()
-            .offset(if side == Color::White { 1 } else { -1 })
+        rank_at_offset(self.rank(), if side == Color::White { 1 } else { -1 })
     }
 }
 
@@ -102,9 +112,9 @@ pub trait ColorZoning {
 impl ColorZoning for Color {
     fn territory(&self) -> Bitboard {
         if *self == Color::White {
-            Bitboard::SOUTH
+            Bitboard::WHITE_HALF
         } else {
-            Bitboard::NORTH
+            Bitboard::BLACK_HALF
         }
     }
 }
@@ -135,8 +145,8 @@ mod tests {
 
     #[test]
     fn test_bitboard_merge_with() {
-        assert!(Bitboard::SOUTH.merge_with(None) == Bitboard::SOUTH);
-        assert!(Bitboard::SOUTH.merge_with(Some(Bitboard::NORTH)) == Bitboard::FULL);
+        assert!(Bitboard::WHITE_HALF.merge_with(None) == Bitboard::WHITE_HALF);
+        assert!(Bitboard::WHITE_HALF.merge_with(Some(Bitboard::BLACK_HALF)) == Bitboard::FULL);
     }
 
     #[test]
@@ -186,8 +196,8 @@ mod tests {
 
     #[test]
     fn test_color_zoning() {
-        assert!(Color::White.territory() == Bitboard::SOUTH);
-        assert!(Color::Black.territory() == Bitboard::NORTH);
+        assert!(Color::White.territory() == Bitboard::WHITE_HALF);
+        assert!(Color::Black.territory() == Bitboard::BLACK_HALF);
         assert!(
             Color::White.territory().contains(Square::A1)
                 && !Color::White.territory().contains(Square::C8)

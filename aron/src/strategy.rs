@@ -1,7 +1,5 @@
-use shakmaty::Bitboard;
-
 use crate::{
-    BitboardOptionChain, Board, Color, File, MinMax, Role, Square, SquareZoning,
+    Bitboard, BitboardOptionChain, Board, Color, File, MinMax, Role, Square, SquareZoning,
     geometry::ColorZoning,
 };
 
@@ -18,24 +16,24 @@ pub trait StrategicalCharacteristics {
 impl StrategicalCharacteristics for Board {
     #[inline]
     fn is_open_file(&self, file: File) -> bool {
-        (Bitboard::from_file(file) & self.pawns()).is_empty()
+        (Bitboard::from_file(file) & self.by_role(Role::Pawn)).is_empty()
     }
 
     #[inline]
     fn is_semi_open_file(&self, file: File, color: Color) -> bool {
-        let pawns_on_file = Bitboard::from_file(file) & self.pawns();
+        let pawns_on_file = Bitboard::from_file(file) & self.by_role(Role::Pawn);
         (pawns_on_file & self.by_color(color)).is_empty()
-            && !(pawns_on_file & self.by_color(color.other())).is_empty()
+            && !(pawns_on_file & self.by_color(color.opposite())).is_empty()
     }
 
     #[inline]
     fn has_passed_pawn_at(&self, pawn_square: Square) -> bool {
         self.piece_at(pawn_square)
-            .filter(|piece| piece.role == Role::Pawn)
+            .filter(|piece| piece.role() == Role::Pawn)
             .map(|pawn| {
-                let opponent_pieces = self.by_color(pawn.color.other());
-                let ahead_and_adjacent = pawn_square.squares_ahead_including_adjacent(pawn.color);
-                (self.pawns() & opponent_pieces & ahead_and_adjacent).is_empty()
+                let opponent_pieces = self.by_color(pawn.color().opposite());
+                let ahead_and_adjacent = pawn_square.squares_ahead_including_adjacent(pawn.color());
+                (self.by_role(Role::Pawn) & opponent_pieces & ahead_and_adjacent).is_empty()
             })
             .unwrap_or(false)
     }
@@ -43,10 +41,10 @@ impl StrategicalCharacteristics for Board {
     #[inline]
     fn has_isolated_pawn_at(&self, pawn_square: Square, color: Color) -> bool {
         self.piece_at(pawn_square)
-            .map(|p| p.role == Role::Pawn && p.color == color)
+            .map(|p| p.role() == Role::Pawn && p.color() == color)
             .unwrap_or(false)
             && (Bitboard::from_adjacent_files(pawn_square.file())
-                & self.pawns()
+                & self.by_role(Role::Pawn)
                 & self.by_color(color))
             .is_empty()
     }
@@ -58,19 +56,19 @@ impl StrategicalCharacteristics for Board {
         }
         let adjacent_pawns_in_territory = pov.territory()
             & Bitboard::from_adjacent_files(square.file())
-            & self.pawns()
+            & self.by_role(Role::Pawn)
             & self.by_color(pov);
         adjacent_pawns_in_territory.is_empty()
             || (if pov == Color::White {
-                adjacent_pawns_in_territory.min_rank() >= square.rank() as u8
+                adjacent_pawns_in_territory.min_rank() >= square.rank().index()
             } else {
-                adjacent_pawns_in_territory.max_rank() <= square.rank() as u8
+                adjacent_pawns_in_territory.max_rank() <= square.rank().index()
             })
     }
 
     #[inline]
     fn is_potential_outpost(&self, square: Square, pov: Color) -> bool {
-        self.is_weak_square(square, pov.other()) && self.square_is_controlled_by(square, pov)
+        self.is_weak_square(square, pov.opposite()) && self.square_is_controlled_by(square, pov)
     }
 
     #[inline]
@@ -80,7 +78,7 @@ impl StrategicalCharacteristics for Board {
             .is_some_and(|pawn_control_rank| {
                 !(Bitboard::from_rank(pawn_control_rank)
                     & Bitboard::from_adjacent_files(square.file())
-                    & self.pawns()
+                    & self.by_role(Role::Pawn)
                     & self.by_color(side))
                 .is_empty()
             })
