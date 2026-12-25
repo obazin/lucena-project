@@ -113,4 +113,22 @@ judith alone (`crates/judith-pgn/benches/reading.rs`), same machine and build: t
 
 The tokenizer runs at about four instructions a cycle, so its speed follows the instructions it executes, and those follow what the compiler inlines into the reader's loop, which differs from one binary to another. The scans of blanks, words and tag values, the reading of a move alone and the common shapes of a SAN are therefore inlined explicitly, and their rare cases kept out of line. Counted with `perf stat` in a loop outside criterion that tokenizes the corpus once a pass, at commit b4e4a88, judith takes 81M cycles and 337M instructions a pass, pgn-reader 84M cycles and 339M instructions.
 
+### PGN games skipped
+
+A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians on an Apple M5 Pro, commit a48f17b, rustc 1.99.0, the bench profile, criterion 0.8.2 with one second of warm-up and three of measurement, pgn-reader 0.29.2: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`crates/judith-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 3 %. They are not comparable with the figures above, taken on another machine.
+
+| Work | judith | pgn-reader | judith's time over pgn-reader's |
+|---|---|---|---|
+| The corpus read for its tags, every movetext skipped | 4.01 ms, 2.48 GiB/s, 3.56 million games/s | 4.07 ms, 2.44 GiB/s, 3.51 million games/s | 0.98 |
+
+judith alone (`crates/judith-pgn/benches/reading.rs`), same machine, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
+
+| Work | split into words | in one scan | change |
+|---|---|---|---|
+| The corpus read for its tags, every movetext skipped | 10.97 ms | 3.99 ms | -64 % |
+| Tokenizing the corpus | 13.68 ms | 13.03 ms | -5 % |
+| Replaying its main lines | 39.75 ms | 39.61 ms | -0.4 % |
+
+The one scan leaves the reader's loop unchanged: tokenizing and replaying move with the layout of the build, by a few percent.
+
 `just perft`, every published count of `crates/judith-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 14.9 s of tests on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0.
