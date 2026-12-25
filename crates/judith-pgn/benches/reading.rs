@@ -1,4 +1,4 @@
-//! Benchmarks of judith-pgn's hot paths (`docs/performance.md`): the corpus of 14,280 games read with a visitor touching every event, and its main lines replayed.
+//! Benchmarks of judith-pgn's hot paths (`docs/performance.md`): the corpus of 14,280 games read with a visitor touching every event, its tags read and its movetexts skipped, and its main lines replayed.
 //!
 //! `just bench` runs them with the bench profile; the comparison with pgn-reader lives in `crates/judith-conformance/benches/comparison.rs`.
 
@@ -94,6 +94,38 @@ fn tokenize(input: &[u8]) -> Counts {
     visitor.counts
 }
 
+/// A visitor touching every tag and skipping every movetext, counting the games and the tags.
+#[derive(Default)]
+struct SkippingMovetexts {
+    counts: Counts,
+}
+
+impl<'input> Visitor<'input> for SkippingMovetexts {
+    type Output = ();
+
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
+        self.counts.tags += 1;
+        self.counts.tag_bytes += length(name) + length(value);
+        Control::Continue
+    }
+
+    fn begin_movetext(&mut self) -> Control {
+        Control::Skip
+    }
+
+    fn end_game(&mut self) {
+        self.counts.games += 1;
+    }
+}
+
+/// The games and the tags of `input`, counted, its movetexts skipped.
+fn skip_movetexts(input: &[u8]) -> Counts {
+    let mut reader = Reader::new(input);
+    let mut visitor = SkippingMovetexts::default();
+    while reader.read_game(&mut visitor).is_some() {}
+    visitor.counts
+}
+
 /// A replay handler counting the moves played, and giving each game's final position.
 #[derive(Default)]
 struct Playing {
@@ -137,6 +169,21 @@ fn tokenizing(criterion: &mut Criterion) {
     group.finish();
 }
 
+fn skipping(criterion: &mut Criterion) {
+    let read = tokenize(CORPUS);
+    let skipped = skip_movetexts(CORPUS);
+    assert_eq!(
+        (skipped.games, skipped.tags, skipped.tag_bytes),
+        (read.games, read.tags, read.tag_bytes),
+        "games and tags of the corpus"
+    );
+    let mut group = criterion.benchmark_group("skipping");
+    group.sample_size(20);
+    group.throughput(Throughput::Bytes(length(CORPUS)));
+    group.bench_function("corpus", |bencher| bencher.iter(|| skip_movetexts(black_box(CORPUS))));
+    group.finish();
+}
+
 fn replaying(criterion: &mut Criterion) {
     let (games, moves) = replay(CORPUS);
     assert_eq!(games, CORPUS_GAMES, "games of the corpus");
@@ -149,5 +196,5 @@ fn replaying(criterion: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, tokenizing, replaying);
+criterion_group!(benches, tokenizing, skipping, replaying);
 criterion_main!(benches);

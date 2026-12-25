@@ -753,6 +753,45 @@ fn skip_from_the_movetext_skips_it_with_its_result() {
     assert_eq!(skip_movetext, vec![game("A"), game("B"), game("C"), game("D")]);
 }
 
+/// A skipped movetext ends at its game's result or at the next game's tags, and at nothing that only looks like either: a result in a comment, a variation, an escaped line or another word, or a stray `[`.
+#[test]
+fn a_skipped_movetext_ends_with_its_game() {
+    let movetexts: [&[u8]; 20] = [
+        b"1. e4 e5 1/2-1/2",
+        b"1. e4 e5 1-0!",
+        b"1. e4 e5 *!?",
+        b"1. e4 {a comment}0-1",
+        b"1. e4 {1-0 * [Event \"X\"]} e5 0-1",
+        b"1. e4 ; 1-0 *\n1... e5 0-1",
+        b"1. e4 (1. d4 1-0) e5 0-1",
+        b"1. e4 (1. d4 (1. c4 *) d5 *) e5 0-1",
+        b"1. e4 ) e5 0-1",
+        b"1. e4 $1-0 e5 0-1",
+        b"1. e4 e5 $10 0-1",
+        b"1. O-O-O O-O 2. 0-0-0 0-0 0-1",
+        b"1. e4-e5 e7-e5 11-0 1-01 1-0-1 0-1",
+        b"1. e4 -- 2. - e5 0-1",
+        b"1. e4 [ e5 [%clk 1] 0-1",
+        b"1. e4\n%1-0 *\n1... e5 0-1",
+        b"1. e4 % e5 0-1",
+        b"1. e4 \xEF\xBB\xBF e5\xEF\xBB\xBF0-1",
+        b"1. e4 e5",
+        b"1. e4 {left open",
+    ];
+    let game = |event: &str| vec![BeginTags, tag("Event", event), BeginMovetext, EndGame];
+    for movetext in movetexts {
+        let input = [b"[Event \"A\"]\n\n", movetext, b"\n\n[Event \"B\"]\n\n1. d4 *\n"].concat();
+        let skipped = games_with(&input, |event| {
+            if *event == BeginMovetext {
+                Control::Skip
+            } else {
+                Control::Continue
+            }
+        });
+        assert_eq!(skipped, vec![game("A"), game("B")], "{}", movetext.escape_ascii());
+    }
+}
+
 /// `Stop` in the movetext ends the game there, its rest read to its end without events, the next game read whole.
 #[test]
 fn stop_in_the_movetext_ends_the_game_there() {

@@ -4,6 +4,8 @@
 
 use crate::{PgnError, PgnErrorKind};
 
+mod skipping;
+
 /// A place in the input.
 #[derive(Clone, Debug)]
 pub(crate) struct Cursor<'input> {

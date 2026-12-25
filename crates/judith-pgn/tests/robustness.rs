@@ -1,4 +1,4 @@
-//! Input that must not panic, overflow the stack or stop the reader from advancing (`.claude/rules/testing.md`): every fixture cut at every byte, deep nesting and long runs, and random and mutated input from a fixed seed, read by the reader under each control and replayed by the replayer, whose moves are checked legal, the only legal moves their SAN names, and read back from the SAN judith writes for them.
+//! Input that must not panic, overflow the stack or stop the reader from advancing (`.claude/rules/testing.md`): every fixture cut at every byte, deep nesting and long runs, and random and mutated input from a fixed seed, read by the reader under each control and replayed by the replayer, whose moves are checked legal, the only legal moves their SAN names, and read back from the SAN judith writes for them; and the games found, the same whether their movetexts are read or skipped.
 
 use judith::{Move, Position, Role, San};
 use judith_pgn::{
@@ -411,6 +411,66 @@ fn mutated_fixtures_are_read_and_replayed_to_their_end() {
         moves += replay_to_end(&input);
     }
     assert!(moves > 2 * INPUTS, "{moves} moves replayed");
+}
+
+/// A visitor giving each game's tags, its movetext read or skipped.
+struct Tags<'input> {
+    movetext: Control,
+    tags: Vec<(&'input [u8], &'input [u8])>,
+}
+
+impl<'input> Visitor<'input> for Tags<'input> {
+    type Output = Vec<(&'input [u8], &'input [u8])>;
+
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
+        self.tags.push((name, value));
+        Control::Continue
+    }
+
+    fn begin_movetext(&mut self) -> Control {
+        self.movetext
+    }
+
+    fn error(&mut self, _: PgnError) -> Control {
+        Control::Continue
+    }
+
+    fn end_game(&mut self) -> Self::Output {
+        core::mem::take(&mut self.tags)
+    }
+}
+
+/// The tags of every game of `input`, each movetext answered by `movetext`.
+fn tags_of_games(input: &[u8], movetext: Control) -> Vec<Vec<(&[u8], &[u8])>> {
+    let mut reader = Reader::new(input);
+    let mut visitor = Tags {
+        movetext,
+        tags: Vec::new(),
+    };
+    core::iter::from_fn(|| reader.read_game(&mut visitor)).collect()
+}
+
+/// The mutated fixtures and random input from a fixed seed, each before one more game, hold the same games with the same tags whether their movetexts are read or skipped.
+#[test]
+fn a_skipped_movetext_ends_where_it_does_when_read() {
+    let mut generator = Generator(0xA076_1D64_78BD_642F);
+    for index in 0..INPUTS {
+        let mut input = if index % 4 == 0 {
+            (0..generator.below(513)).map(|_| generator.pgn_byte()).collect()
+        } else {
+            mutate(FIXTURES[index % FIXTURES.len()], &mut generator)
+        };
+        input.extend_from_slice(b"\n[Event \"Last\"]\n\n1. e4 *\n");
+        let read = tags_of_games(&input, Control::Continue);
+        for control in [Control::Skip, Control::Stop] {
+            assert_eq!(
+                tags_of_games(&input, control),
+                read,
+                "{control:?}: {}",
+                input.escape_ascii()
+            );
+        }
+    }
 }
 
 /// Every fixture replayed to its end under each control, its moves checked legal, the only legal moves their SAN names, and read back from the SAN judith writes for them.

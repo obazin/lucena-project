@@ -149,6 +149,10 @@ impl<'input> Reader<'input> {
                         if skipping == Skipping::Nothing {
                             skipping = Skipping::after(visitor.begin_movetext(), Skipping::Rest);
                         }
+                        if skipping == Skipping::Rest {
+                            cursor.skip_movetext();
+                            return;
+                        }
                     }
                 }
             }

@@ -1,4 +1,4 @@
-//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on judith and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on judith-pgn and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, and every game's main line replayed, by judith's `Replay` and by pgn-reader with shakmaty.
+//! The same work on judith, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on judith and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on judith-pgn and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by judith's `Replay` and by pgn-reader with shakmaty.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -664,6 +664,103 @@ fn pgn_tokenizing(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// judith's visitor touching every tag and skipping every movetext, counting the games and the tags.
+#[derive(Default)]
+struct JudithSkipping {
+    counts: Counts,
+}
+
+impl<'input> judith_pgn::Visitor<'input> for JudithSkipping {
+    type Output = ();
+
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> judith_pgn::Control {
+        self.counts.tags += 1;
+        self.counts.tag_bytes += length(name) + length(value);
+        judith_pgn::Control::Continue
+    }
+
+    fn begin_movetext(&mut self) -> judith_pgn::Control {
+        judith_pgn::Control::Skip
+    }
+
+    fn end_game(&mut self) {
+        self.counts.games += 1;
+    }
+}
+
+/// pgn-reader's visitor touching every tag and skipping every movetext, counting the games and the tags.
+#[derive(Default)]
+struct ReferenceSkipping {
+    counts: Counts,
+}
+
+impl pgn_reader::Visitor for ReferenceSkipping {
+    type Tags = ();
+    type Movetext = ();
+    type Output = ();
+
+    fn begin_tags(&mut self) -> ControlFlow<(), ()> {
+        self.counts.games += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn tag(&mut self, _tags: &mut (), name: &[u8], value: RawTag<'_>) -> ControlFlow<()> {
+        self.counts.tags += 1;
+        self.counts.tag_bytes += length(name) + length(value.as_bytes());
+        ControlFlow::Continue(())
+    }
+
+    fn begin_movetext(&mut self, _tags: ()) -> ControlFlow<(), ()> {
+        ControlFlow::Break(())
+    }
+
+    fn end_game(&mut self, _movetext: ()) {}
+}
+
+/// The games and the tags of `input` read by judith, counted, the movetexts skipped.
+fn judith_skip(input: &[u8]) -> Counts {
+    let mut reader = judith_pgn::Reader::new(input);
+    let mut visitor = JudithSkipping::default();
+    while reader.read_game(&mut visitor).is_some() {}
+    visitor.counts
+}
+
+/// The games and the tags of `input` read by pgn-reader, counted, the movetexts skipped.
+fn reference_skip(input: &[u8]) -> Counts {
+    let mut reader = pgn_reader::Reader::new(input);
+    let mut visitor = ReferenceSkipping::default();
+    while reader
+        .read_game(&mut visitor)
+        .unwrap_or_else(|error| panic!("pgn-reader stops: {error}"))
+        .is_some()
+    {}
+    visitor.counts
+}
+
+/// The tags of the corpus read and its movetexts skipped, by judith and by pgn-reader; their counts checked equal before timing, but for the two games pgn-reader splits.
+fn pgn_skipping(criterion: &mut Criterion) {
+    let judith = judith_skip(CORPUS);
+    assert_eq!(judith.games, CORPUS_GAMES, "judith's games");
+    assert_eq!(
+        reference_skip(CORPUS),
+        Counts {
+            games: CORPUS_GAMES + SPLIT_BY_PGN_READER.len(),
+            ..judith
+        },
+        "pgn-reader's counts against judith's"
+    );
+    let mut group = criterion.benchmark_group("pgn_skipping/corpus");
+    group.sample_size(20);
+    group.throughput(Throughput::Bytes(length(CORPUS)));
+    group.bench_function("judith", |bencher| {
+        bencher.iter(|| judith_skip(black_box(CORPUS)));
+    });
+    group.bench_function("pgn-reader", |bencher| {
+        bencher.iter(|| reference_skip(black_box(CORPUS)));
+    });
+    group.finish();
+}
+
 /// judith's replay handler, counting the moves played and giving each game's final position.
 #[derive(Default)]
 struct JudithPlaying {
@@ -819,6 +916,7 @@ criterion_group!(
     zobrist,
     play_and_zobrist,
     pgn_tokenizing,
+    pgn_skipping,
     pgn_replaying
 );
 criterion_main!(benches);
