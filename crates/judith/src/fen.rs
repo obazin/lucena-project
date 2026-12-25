@@ -930,10 +930,7 @@ mod tests {
     fn without_leading_zeros(fen: &str) -> String {
         let mut fields: Vec<String> = fen.split(' ').map(str::to_owned).collect();
         for counter in &mut fields[4..] {
-            *counter = counter
-                .parse::<u32>()
-                .map(|number| number.to_string())
-                .unwrap_or_default();
+            *counter = counter.parse::<u32>().map_or_default(|number| number.to_string());
         }
         fields.join(" ")
     }

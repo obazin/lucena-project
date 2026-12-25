@@ -35,15 +35,12 @@ pub(crate) fn previous_snapshot(date: &str) -> Result<Option<Snapshot>, String> 
     let text = workspace::read(&format!("audit/{name}"))?;
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|error| format!("cannot parse audit/{name}: {error}"))?;
-    let values = value["metrics"]
-        .as_object()
-        .map(|metrics| {
-            metrics
-                .iter()
-                .filter_map(|(key, metric)| Some((key.clone(), metric["value"].as_f64()?)))
-                .collect()
-        })
-        .unwrap_or_default();
+    let values = value["metrics"].as_object().map_or_default(|metrics| {
+        metrics
+            .iter()
+            .filter_map(|(key, metric)| Some((key.clone(), metric["value"].as_f64()?)))
+            .collect()
+    });
     Ok(Some(Snapshot {
         date: value["date"].as_str().unwrap_or(&name).to_owned(),
         total: value["total"].as_f64().unwrap_or(0.0),
