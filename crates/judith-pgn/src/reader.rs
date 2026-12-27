@@ -105,7 +105,10 @@ impl<'input> Reader<'input> {
     /// assert_eq!(reader.read_game(&mut summary), Some((&b"Second"[..], Some(GameResult::Unknown))));
     /// assert_eq!(reader.read_game(&mut summary), None);
     /// ```
-    pub fn read_game<V: Visitor<'input>>(&mut self, visitor: &mut V) -> Option<V::Output> {
+    pub fn read_game<GameVisitor: Visitor<'input>>(
+        &mut self,
+        visitor: &mut GameVisitor,
+    ) -> Option<GameVisitor::Output> {
         self.cursor.skip_blanks();
         if matches!(self.cursor.peek()?, b'{' | b';') {
             // Closed comments with nothing after them belong to no game.
@@ -122,7 +125,7 @@ impl<'input> Reader<'input> {
     /// Reads one game's tokens, from its first byte to its end, calling `visitor` for each but those skipped.
     ///
     /// Variations are counted by `depth`, never by recursion, so no nesting exhausts the stack.
-    fn read_events<V: Visitor<'input>>(&mut self, visitor: &mut V) {
+    fn read_events<GameVisitor: Visitor<'input>>(&mut self, visitor: &mut GameVisitor) {
         let cursor = &mut self.cursor;
         let mut skipping = Skipping::after(visitor.begin_tags(), Skipping::Nothing);
         let mut in_movetext = false;
@@ -197,7 +200,7 @@ impl<'input> Reader<'input> {
                 b'$' => {
                     let nag =
                         Nag::from_digits(cursor.nag()).ok_or_else(|| PgnError::new(start, PgnErrorKind::InvalidNag));
-                    skipping = report(skipping, visitor, nag, V::nag);
+                    skipping = report(skipping, visitor, nag, GameVisitor::nag);
                 }
                 _ => {
                     let word = cursor.word();
@@ -264,9 +267,9 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
 
 /// Reads a movetext word at `start`: a result is given back, for the reader to end the game with it; any other word is handed to the visitor, a move alone at once, a move number alone dropped, and any other split by [`read_word`].
 #[inline]
-fn read_word_or_result<'input, V: Visitor<'input>>(
+fn read_word_or_result<'input, GameVisitor: Visitor<'input>>(
     skipping: &mut Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     word: &'input [u8],
     start: usize,
 ) -> Option<GameResult> {
@@ -290,9 +293,9 @@ fn read_word_or_result<'input, V: Visitor<'input>>(
 
 /// Hands a movetext word at `start` that is a move alone, read as lenient SAN, to [`Visitor::san`], unless it is skipped; a word that is no SAN is left to [`read_refused_word`].
 #[inline]
-fn read_move<'input, V: Visitor<'input>>(
+fn read_move<'input, GameVisitor: Visitor<'input>>(
     skipping: Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     word: &'input [u8],
     start: usize,
 ) -> Skipping {
@@ -308,9 +311,9 @@ fn read_move<'input, V: Visitor<'input>>(
 /// Splits a word that looked like a move alone and was refused as SAN, by [`read_word`]: the comma it may end with is dropped (decision 0011), or its fault given. Out of the reader's loop, which few words leave here.
 #[cold]
 #[inline(never)]
-fn read_refused_word<'input, V: Visitor<'input>>(
+fn read_refused_word<'input, GameVisitor: Visitor<'input>>(
     skipping: Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     word: &'input [u8],
     start: usize,
 ) -> Skipping {
@@ -318,9 +321,9 @@ fn read_refused_word<'input, V: Visitor<'input>>(
 }
 
 /// Hands the move a movetext word at `start` holds, read as lenient SAN past its move number, to [`Visitor::san`], then the NAG of its annotation glyph to [`Visitor::nag`], unless they are skipped: nothing is read while skipping. A word that is no SAN is a fault, its glyph dropped with it, since it annotates no move; a run of `!` and `?` that is no glyph is a fault after its move.
-fn read_word<'input, V: Visitor<'input>>(
+fn read_word<'input, GameVisitor: Visitor<'input>>(
     skipping: Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     word: &'input [u8],
     start: usize,
 ) -> Skipping {
@@ -336,7 +339,7 @@ fn read_word<'input, V: Visitor<'input>>(
         }
     }
     match parts.glyph {
-        Some(Glyph::Nag(nag)) => report(skipping, visitor, Ok(nag), V::nag),
+        Some(Glyph::Nag(nag)) => report(skipping, visitor, Ok(nag), GameVisitor::nag),
         Some(Glyph::Unknown(offset)) => fault(skipping, visitor, start + offset, PgnErrorKind::InvalidNag),
         None => skipping,
     }
@@ -372,11 +375,11 @@ fn starts_movetext(cursor: &Cursor<'_>) -> bool {
 }
 
 /// Hands a token read to the visitor through `method`, or its fault to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
-fn report<'input, V: Visitor<'input>, T>(
+fn report<'input, GameVisitor: Visitor<'input>, T>(
     skipping: Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     token: Result<T, PgnError>,
-    method: impl FnOnce(&mut V, T) -> Control,
+    method: impl FnOnce(&mut GameVisitor, T) -> Control,
 ) -> Skipping {
     if skipping != Skipping::Nothing {
         return skipping;
@@ -388,7 +391,11 @@ fn report<'input, V: Visitor<'input>, T>(
 }
 
 /// Hands the end of the variation open at `depth` to [`Visitor::end_variation`], unless it is skipped, and gives what is skipped next: nothing once the variation skipped is the one closing.
-fn close_variation<'input, V: Visitor<'input>>(skipping: Skipping, visitor: &mut V, depth: usize) -> Skipping {
+fn close_variation<'input, GameVisitor: Visitor<'input>>(
+    skipping: Skipping,
+    visitor: &mut GameVisitor,
+    depth: usize,
+) -> Skipping {
     match skipping {
         Skipping::Nothing => Skipping::after(visitor.end_variation(), Skipping::Nothing),
         Skipping::Variation(skipped) if skipped == depth => Skipping::Nothing,
@@ -397,9 +404,9 @@ fn close_variation<'input, V: Visitor<'input>>(skipping: Skipping, visitor: &mut
 }
 
 /// Hands a fault found at `offset` to [`Visitor::error`], unless it is skipped, and gives what is skipped next.
-fn fault<'input, V: Visitor<'input>>(
+fn fault<'input, GameVisitor: Visitor<'input>>(
     skipping: Skipping,
-    visitor: &mut V,
+    visitor: &mut GameVisitor,
     offset: usize,
     kind: PgnErrorKind,
 ) -> Skipping {
