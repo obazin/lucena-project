@@ -17,26 +17,26 @@ use crate::{CastlingRights, CastlingSide, Color, File, Move, Piece, Position, Ra
 /// let castling = other.legal_moves().iter().find(|candidate| candidate.is_castling());
 /// let castling = castling.expect("White may castle");
 /// let error = start.play(castling).unwrap_err();
-/// assert_eq!(error.illegal_move(), castling);
+/// assert_eq!(error.chess_move(), castling);
 /// assert_eq!(error.to_string(), "the move from e1 to g1 is not legal in this position");
 /// # Ok::<(), judith::FenError>(())
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct IllegalMoveError {
-    illegal_move: Move,
+    chess_move: Move,
 }
 
 impl IllegalMoveError {
     /// The move that was refused.
     #[must_use]
-    pub const fn illegal_move(&self) -> Move {
-        self.illegal_move
+    pub const fn chess_move(&self) -> Move {
+        self.chess_move
     }
 }
 
 impl Display for IllegalMoveError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        let refused = self.illegal_move;
+        let refused = self.chess_move;
         write!(
             formatter,
             "the move from {} to {}",
@@ -93,9 +93,7 @@ impl Position {
         if self.is_legal(chess_move) {
             Ok(self.play_unchecked(chess_move))
         } else {
-            Err(IllegalMoveError {
-                illegal_move: chess_move,
-            })
+            Err(IllegalMoveError { chess_move })
         }
     }
 
@@ -421,7 +419,7 @@ mod tests {
         let castling = find("4k3/8/8/8/8/8/8/4K2R w K - 0 1", Square::E1, Square::G1, None);
         let start = Position::starting();
         let error = start.play(castling).unwrap_err();
-        assert_eq!(error.illegal_move(), castling);
+        assert_eq!(error.chess_move(), castling);
         assert_eq!(
             error.to_string(),
             "the move from e1 to g1 is not legal in this position"
