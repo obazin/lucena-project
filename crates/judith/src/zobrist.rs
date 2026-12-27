@@ -672,7 +672,8 @@ mod tests {
                 }
                 let opponent = !before.side_to_move();
                 let opponent_lost = [CastlingSide::King, CastlingSide::Queen].into_iter().any(|side| {
-                    before.castling_rights().has(opponent, side) && !after.castling_rights().has(opponent, side)
+                    before.castling_rights().contains(opponent, side)
+                        && !after.castling_rights().contains(opponent, side)
                 });
                 self.rights_lost_by_a_capture += usize::from(chess_move.capture() == Some(Role::Rook) && opponent_lost);
             }

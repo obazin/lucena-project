@@ -154,7 +154,11 @@ fn castlings(setup: &Setup) -> Vec<(MoveTuple, Board)> {
         let (low, high) = (rook_file.min(4), rook_file.max(4));
         let empty_between = (low + 1..high).all(|file| board.piece_at(at(file)).is_none());
         let safe = |square: Square| attackers(&board, square, !mover).is_empty();
-        if setup.castling_rights().has(mover, side) && in_place && empty_between && safe(king) && safe(at(crossed_file))
+        if setup.castling_rights().contains(mover, side)
+            && in_place
+            && empty_between
+            && safe(king)
+            && safe(at(crossed_file))
         {
             let mut after = board;
             after.remove_piece(king);
@@ -203,7 +207,7 @@ pub(crate) fn play(setup: &Setup, origin: Square, destination: Square, promotion
     ] {
         let in_place = board.piece_at(king) == Some(Piece::new(color, Role::King))
             && board.piece_at(rook) == Some(Piece::new(color, Role::Rook));
-        if setup.castling_rights().has(color, side) && in_place {
+        if setup.castling_rights().contains(color, side) && in_place {
             rights.insert(color, side);
         }
     }

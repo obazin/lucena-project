@@ -328,7 +328,7 @@ fn castling_destinations(position: &Position, board: &Board, king: Square, mover
         (CastlingSide::King, File::H, File::F, File::G),
         (CastlingSide::Queen, File::A, File::D, File::C),
     ] {
-        if !position.castling_rights().has(mover, side) {
+        if !position.castling_rights().contains(mover, side) {
             continue;
         }
         let rook = Square::new(rook_file, rank);

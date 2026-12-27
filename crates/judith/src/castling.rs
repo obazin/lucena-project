@@ -20,8 +20,8 @@ pub enum CastlingSide {
 ///
 /// let mut rights = CastlingRights::ALL;
 /// rights.remove(Color::White, CastlingSide::Queen);
-/// assert!(rights.has(Color::White, CastlingSide::King));
-/// assert!(!rights.has(Color::White, CastlingSide::Queen));
+/// assert!(rights.contains(Color::White, CastlingSide::King));
+/// assert!(!rights.contains(Color::White, CastlingSide::Queen));
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CastlingRights(u8);
@@ -56,7 +56,7 @@ impl CastlingRights {
 
     /// Whether `color` may still castle on `side`.
     #[must_use]
-    pub const fn has(self, color: Color, side: CastlingSide) -> bool {
+    pub const fn contains(self, color: Color, side: CastlingSide) -> bool {
         self.0 & CastlingRights::bit(color, side) != 0
     }
 
@@ -76,7 +76,7 @@ impl CastlingRights {
             (Color::Black, CastlingSide::King, "k"),
             (Color::Black, CastlingSide::Queen, "q"),
         ] {
-            if self.has(color, side) {
+            if self.contains(color, side) {
                 formatter.write_str(letter)?;
             }
         }
@@ -112,8 +112,8 @@ mod tests {
     #[test]
     fn none_holds_no_right_and_all_holds_the_four() {
         for (color, side) in RIGHTS {
-            assert!(!CastlingRights::NONE.has(color, side), "{color:?} {side:?}");
-            assert!(CastlingRights::ALL.has(color, side), "{color:?} {side:?}");
+            assert!(!CastlingRights::NONE.contains(color, side), "{color:?} {side:?}");
+            assert!(CastlingRights::ALL.contains(color, side), "{color:?} {side:?}");
         }
     }
 
@@ -129,14 +129,18 @@ mod tests {
                 }
             }
             for (index, (color, side)) in RIGHTS.into_iter().enumerate() {
-                assert_eq!(rights.has(color, side), held(index), "{chosen:04b}: {color:?} {side:?}");
+                assert_eq!(
+                    rights.contains(color, side),
+                    held(index),
+                    "{chosen:04b}: {color:?} {side:?}"
+                );
             }
             for (removed_index, (color, side)) in RIGHTS.into_iter().enumerate() {
                 let mut fewer = rights;
                 fewer.remove(color, side);
                 for (index, (other_color, other_side)) in RIGHTS.into_iter().enumerate() {
                     assert_eq!(
-                        fewer.has(other_color, other_side),
+                        fewer.contains(other_color, other_side),
                         held(index) && index != removed_index
                     );
                 }

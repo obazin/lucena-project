@@ -367,7 +367,7 @@ fn validate_material(board: &Board) -> Result<(), PositionError> {
 
 /// Checks 7 and 8: the castling rights and the en passant square against the board.
 fn validate_rights(setup: &Setup) -> Result<(), PositionError> {
-    if invalid_castling_rights(&setup.board()).any(|(color, side)| setup.castling_rights().has(color, side)) {
+    if invalid_castling_rights(&setup.board()).any(|(color, side)| setup.castling_rights().contains(color, side)) {
         return Err(PositionError::CastlingRights);
     }
     if setup
@@ -804,7 +804,7 @@ mod tests {
             for (side, rook_file) in [(CastlingSide::King, File::H), (CastlingSide::Queen, File::A)] {
                 let at_home = board.piece_at(Square::new(File::E, rank)) == Some(Piece::new(color, Role::King))
                     && board.piece_at(Square::new(rook_file, rank)) == Some(Piece::new(color, Role::Rook));
-                if setup.castling_rights().has(color, side) && !at_home {
+                if setup.castling_rights().contains(color, side) && !at_home {
                     return Err(PositionError::CastlingRights);
                 }
             }
@@ -959,7 +959,8 @@ mod tests {
                         (Color::Black, CastlingSide::Queen),
                     ] {
                         assert!(
-                            !position.castling_rights().has(color, side) || setup.castling_rights().has(color, side)
+                            !position.castling_rights().contains(color, side)
+                                || setup.castling_rights().contains(color, side)
                         );
                     }
                     assert!(
