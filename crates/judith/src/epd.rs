@@ -211,6 +211,21 @@ impl Position {
     pub fn epd(&self) -> impl Display + use<> {
         self.into_setup().epd()
     }
+
+    /// The position as the four fields of an EPD record, with its en passant square only when a pawn of the side to move can take there legally, and `-` otherwise: the first four fields of [`Position::fen_with_legal_en_passant`], which says how this departs from the PGN standard (decision 0013).
+    ///
+    /// ```
+    /// use judith::Position;
+    ///
+    /// let position = Position::from_fen("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2")?;
+    /// assert_eq!(position.epd().to_string(), "4k3/8/8/3p4/8/8/8/4K3 w - d6");
+    /// assert_eq!(position.epd_with_legal_en_passant().to_string(), "4k3/8/8/3p4/8/8/8/4K3 w - -");
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    #[must_use]
+    pub fn epd_with_legal_en_passant(&self) -> impl Display + use<> {
+        self.setup_with_legal_en_passant().epd()
+    }
 }
 
 /// The four fields of a setup, written as EPD and FEN share them.
@@ -1044,5 +1059,97 @@ mod tests {
         assert_eq!(setup.epd().to_string(), "4k3/8/8/8/8/8/8/4K3 w - e6");
         let position = Position::from_setup_lenient(setup).unwrap();
         assert_eq!(position.epd().to_string(), "4k3/8/8/8/8/8/8/4K3 w - -");
+    }
+
+    /// The en passant square is written only when the capture is legal (FIDE Laws, Articles 3.7.4.1 and 3.9), and the four fields read back as written.
+    #[test]
+    fn an_epd_with_a_legal_en_passant_keeps_the_square_only_when_a_capture_is_legal() {
+        for (reason, fen, expected) in [
+            (
+                "White takes",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6",
+            ),
+            (
+                "Black takes, every castling right kept",
+                "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3",
+                "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3",
+            ),
+            (
+                "no en passant square",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - - 7 31",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - -",
+            ),
+            (
+                "no pawn beside the pushed pawn",
+                "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1",
+                "4k3/8/8/3p4/8/8/8/4K3 w - -",
+            ),
+            (
+                "after 1. e4",
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -",
+            ),
+            (
+                "the capturer pinned on a diagonal",
+                "4k3/6b1/8/3pP3/8/2K5/8/8 w - d6 0 1",
+                "4k3/6b1/8/3pP3/8/2K5/8/8 w - -",
+            ),
+            (
+                "both pawns leave the rank of the king and a rook",
+                "8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1",
+                "8/8/8/K2pP2r/8/8/8/4k3 w - -",
+            ),
+            (
+                "two capturers, one pinned",
+                "4k3/6b1/8/2PpP3/8/2K5/8/8 w - d6 0 1",
+                "4k3/6b1/8/2PpP3/8/2K5/8/8 w - d6",
+            ),
+            (
+                "taking the pawn that gives check",
+                "8/8/8/3pP3/4K3/8/8/k7 w - d6 0 1",
+                "8/8/8/3pP3/4K3/8/8/k7 w - d6",
+            ),
+            (
+                "a check by another piece",
+                "8/8/8/3pP3/8/8/8/r3K2k w - d6 0 1",
+                "8/8/8/3pP3/8/8/8/r3K2k w - -",
+            ),
+            (
+                "a double check",
+                "8/8/8/3pP3/4K3/8/8/k3r3 w - d6 0 1",
+                "8/8/8/3pP3/4K3/8/8/k3r3 w - -",
+            ),
+            (
+                "the capturer pinned on a file",
+                "4r1k1/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+                "4r1k1/8/8/3pP3/8/8/8/4K3 w - -",
+            ),
+            (
+                "a check the pushed pawn uncovered",
+                "2b1k3/8/8/3pP3/6K1/8/8/8 w - d6 0 1",
+                "2b1k3/8/8/3pP3/6K1/8/8/8 w - -",
+            ),
+            (
+                "a capture on an edge file",
+                "4k3/8/8/pP6/8/8/8/4K3 w - a6 0 1",
+                "4k3/8/8/pP6/8/8/8/4K3 w - a6",
+            ),
+            (
+                "a pawn of Black pinned on a diagonal",
+                "8/8/2k5/8/3Pp3/8/6B1/4K3 b - d3 0 1",
+                "8/8/2k5/8/3Pp3/8/6B1/4K3 b - -",
+            ),
+        ] {
+            let position = Position::from_fen(fen).unwrap();
+            assert_eq!(position.epd_with_legal_en_passant().to_string(), expected, "{reason}");
+            let read = Epd::parse(expected).unwrap();
+            assert_eq!(read.to_string(), expected, "{reason}");
+            assert_eq!(
+                read.setup().en_passant_square(),
+                position.legal_en_passant_square(),
+                "{reason}"
+            );
+        }
     }
 }

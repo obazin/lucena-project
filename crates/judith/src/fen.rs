@@ -1,6 +1,6 @@
 //! FEN: the text form of a setup (PGN standard, section 16.1), read and written.
 //!
-//! FEN is how positions travel between chess programs: one line of six fields, the placement of the pieces, the side to move, the castling rights, the en passant square, the halfmove clock and the fullmove number. judith writes it exactly as the standard describes, so the text of a setup can be stored and compared.
+//! FEN is how positions travel between chess programs: one line of six fields, the placement of the pieces, the side to move, the castling rights, the en passant square, the halfmove clock and the fullmove number. judith writes it exactly as the standard describes, so the text of a setup can be stored and compared; [`Position::fen_with_legal_en_passant`] departs from it, on the en passant square alone.
 
 use core::fmt::{self, Display, Formatter, Write};
 use core::num::NonZeroU32;
@@ -416,6 +416,39 @@ impl Position {
     #[must_use]
     pub fn fen(&self) -> impl Display + use<> {
         self.into_setup().fen()
+    }
+
+    /// The position as a FEN with its en passant square only when a pawn of the side to move can take there legally ([`Position::legal_en_passant_square`]), and `-` otherwise (decision 0013). The other fields are as [`Position::fen`] writes them.
+    ///
+    /// The PGN standard writes the square after every advance of two squares (section 16.1.3.4), as [`Position::fen`] does; this text departs from it, so that two positions apart only by an en passant square no pawn can use are written the same. [`Position::from_fen`] reads it back to the position, less such a square: its legal moves and its Zobrist hash are the same.
+    ///
+    /// ```
+    /// use judith::Position;
+    ///
+    /// let no_capturer = Position::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")?;
+    /// assert_eq!(no_capturer.fen().to_string(), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+    /// assert_eq!(
+    ///     no_capturer.fen_with_legal_en_passant().to_string(),
+    ///     "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+    /// );
+    ///
+    /// let capturer = Position::from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2")?;
+    /// assert_eq!(capturer.fen_with_legal_en_passant().to_string(), "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2");
+    /// # Ok::<(), judith::FenError>(())
+    /// ```
+    #[must_use]
+    pub fn fen_with_legal_en_passant(&self) -> impl Display + use<> {
+        self.setup_with_legal_en_passant().fen()
+    }
+
+    /// The setup of the position, its en passant square cleared unless a pawn of the side to move can take there legally.
+    pub(crate) fn setup_with_legal_en_passant(&self) -> Setup {
+        let mut setup = self.into_setup();
+        if self.legal_en_passant_square().is_none() {
+            let cleared = setup.set_en_passant_square(None);
+            debug_assert!(cleared.is_ok(), "clearing the en passant square always succeeds");
+        }
+        setup
     }
 }
 
@@ -1064,5 +1097,101 @@ mod tests {
             Position::from_fen_lenient("4k3/8/8"),
             Err(FenError::Syntax(FenSyntaxError::FieldCount))
         );
+    }
+
+    /// The en passant square is written only when the capture is legal: the pawn stands beside the pushed one (FIDE Laws, Article 3.7.4.1) and its king is not in check afterwards (Article 3.9). The text reads back to the same position, less a square no pawn can use.
+    #[test]
+    fn a_fen_with_a_legal_en_passant_keeps_the_square_only_when_a_capture_is_legal() {
+        for (reason, fen, expected) in [
+            (
+                "White takes",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+            ),
+            (
+                "Black takes, every castling right kept",
+                "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3",
+                "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3",
+            ),
+            (
+                "no en passant square",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - - 7 31",
+                "4k3/8/8/3pP3/8/8/8/4K3 w - - 7 31",
+            ),
+            (
+                "no pawn beside the pushed pawn",
+                "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1",
+                "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1",
+            ),
+            (
+                "after 1. e4",
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            ),
+            (
+                "the capturer pinned on a diagonal",
+                "4k3/6b1/8/3pP3/8/2K5/8/8 w - d6 0 1",
+                "4k3/6b1/8/3pP3/8/2K5/8/8 w - - 0 1",
+            ),
+            (
+                "both pawns leave the rank of the king and a rook",
+                "8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1",
+                "8/8/8/K2pP2r/8/8/8/4k3 w - - 0 1",
+            ),
+            (
+                "two capturers, one pinned",
+                "4k3/6b1/8/2PpP3/8/2K5/8/8 w - d6 0 1",
+                "4k3/6b1/8/2PpP3/8/2K5/8/8 w - d6 0 1",
+            ),
+            (
+                "taking the pawn that gives check",
+                "8/8/8/3pP3/4K3/8/8/k7 w - d6 0 1",
+                "8/8/8/3pP3/4K3/8/8/k7 w - d6 0 1",
+            ),
+            (
+                "a check by another piece",
+                "8/8/8/3pP3/8/8/8/r3K2k w - d6 0 1",
+                "8/8/8/3pP3/8/8/8/r3K2k w - - 0 1",
+            ),
+            (
+                "a double check",
+                "8/8/8/3pP3/4K3/8/8/k3r3 w - d6 0 1",
+                "8/8/8/3pP3/4K3/8/8/k3r3 w - - 0 1",
+            ),
+            (
+                "the capturer pinned on a file",
+                "4r1k1/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+                "4r1k1/8/8/3pP3/8/8/8/4K3 w - - 0 1",
+            ),
+            (
+                "a check the pushed pawn uncovered",
+                "2b1k3/8/8/3pP3/6K1/8/8/8 w - d6 0 1",
+                "2b1k3/8/8/3pP3/6K1/8/8/8 w - - 0 1",
+            ),
+            (
+                "a capture on an edge file",
+                "4k3/8/8/pP6/8/8/8/4K3 w - a6 0 1",
+                "4k3/8/8/pP6/8/8/8/4K3 w - a6 0 1",
+            ),
+            (
+                "a pawn of Black pinned on a diagonal",
+                "8/8/2k5/8/3Pp3/8/6B1/4K3 b - d3 0 1",
+                "8/8/2k5/8/3Pp3/8/6B1/4K3 b - - 0 1",
+            ),
+        ] {
+            let position = Position::from_fen(fen).unwrap();
+            assert_eq!(position.fen_with_legal_en_passant().to_string(), expected, "{reason}");
+            assert_eq!(position.fen().to_string(), fen, "{reason}: the standard form");
+            let read = Position::from_fen(expected).unwrap();
+            assert_eq!(read.board(), position.board(), "{reason}");
+            assert_eq!(read.side_to_move(), position.side_to_move(), "{reason}");
+            assert_eq!(read.castling_rights(), position.castling_rights(), "{reason}");
+            assert_eq!(read.en_passant_square(), position.legal_en_passant_square(), "{reason}");
+            assert_eq!(read.halfmove_clock(), position.halfmove_clock(), "{reason}");
+            assert_eq!(read.fullmove_number(), position.fullmove_number(), "{reason}");
+            assert_eq!(read.zobrist(), position.zobrist(), "{reason}");
+            let moves: Vec<_> = position.legal_moves().iter().collect();
+            assert_eq!(read.legal_moves().iter().collect::<Vec<_>>(), moves, "{reason}");
+        }
     }
 }
