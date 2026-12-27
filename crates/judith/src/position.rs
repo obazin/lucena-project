@@ -121,6 +121,18 @@ impl Position {
     ///
     /// The checks run in the order of [`PositionError`]'s variants, and the first that fails is returned. They bound what move generation relies on; they do not decide whether the position can be reached from the starting one. The en passant square is kept when it agrees with the board, whether or not a pawn can capture there.
     ///
+    /// ```
+    /// use judith::{CastlingRights, Position, Setup};
+    ///
+    /// let mut setup = Setup::from_fen("4k3/8/8/8/8/8/8/4K3 w K - 0 1")?;
+    /// assert!(Position::from_setup(setup).is_err(), "no rook stands on h1");
+    ///
+    /// setup.set_castling_rights(CastlingRights::NONE);
+    /// let position = Position::from_setup(setup)?;
+    /// assert_eq!(position.into_setup(), setup);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// The [`PositionError`] of the first failed check.

@@ -30,6 +30,15 @@ pub struct Uci {
 impl Uci {
     /// Reads a UCI move from text: four or five ASCII characters, the origin and destination squares, then one of `q`, `r`, `b`, `n` for a promotion.
     ///
+    /// ```
+    /// use judith::{Square, Uci, UciSyntaxError};
+    ///
+    /// let uci = Uci::parse("e2e4")?;
+    /// assert_eq!((uci.origin(), uci.destination()), (Square::E2, Square::E4));
+    /// assert_eq!(Uci::parse("0000"), Err(UciSyntaxError::NullMove));
+    /// # Ok::<(), UciSyntaxError>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// A [`UciSyntaxError`] naming the first fault, checked in the order of its variants: the length, the null move `0000`, the origin, the destination, the promotion letter. Text that is not ASCII is refused the same way, never by a panic.
@@ -38,6 +47,14 @@ impl Uci {
     }
 
     /// Reads a UCI move from bytes, as [`Uci::parse`] reads text, so that bytes read from a stream need no UTF-8 check first.
+    ///
+    /// ```
+    /// use judith::Uci;
+    ///
+    /// assert_eq!(Uci::parse_bytes(b"e7e8q")?, Uci::parse("e7e8q")?);
+    /// assert!(Uci::parse_bytes(b"e2\xFF4").is_err());
+    /// # Ok::<(), judith::UciSyntaxError>(())
+    /// ```
     ///
     /// # Errors
     ///

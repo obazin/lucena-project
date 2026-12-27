@@ -52,6 +52,16 @@ impl Position {
     /// Whether `chess_move` is one of the legal moves of this position: equal to one of them in every part, its captured role and its kind included, so a move of another position with the same squares but a different capture is not legal here.
     ///
     /// Only the moves of the piece on the move's origin are generated, under the same check and pin masks as [`Position::legal_moves`].
+    ///
+    /// ```
+    /// use judith::{Position, Uci};
+    ///
+    /// let start = Position::starting();
+    /// let advance = Uci::parse("e2e4")?.to_move(&start)?;
+    /// assert!(start.is_legal(advance));
+    /// assert!(!start.play(advance)?.is_legal(advance));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn is_legal(&self, chess_move: Move) -> bool {
         let origin = chess_move.origin();

@@ -101,6 +101,18 @@ impl Position {
     ///
     /// The piece moves and promotes; castling moves the rook too; en passant removes the pawn taken. A castling right ends when its king or rook leaves its starting square or the rook is taken there. The en passant square is set after every advance of two squares, whether or not a pawn can take (decision 0002), and cleared after any other move. The halfmove clock goes back to 0 after a pawn move or a capture and counts up otherwise; the fullmove number counts up after Black's move; both stop at their largest value.
     ///
+    /// ```
+    /// use judith::{Position, San};
+    ///
+    /// let mut position = Position::starting();
+    /// for text in ["e4", "e5", "Nf3"] {
+    ///     let chess_move = San::parse(text)?.to_move(&position)?;
+    ///     position = position.play_unchecked(chess_move);
+    /// }
+    /// assert_eq!(position.fen().to_string(), "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// # Preconditions
     ///
     /// `chess_move` is one of this position's legal moves, as [`Position::legal_moves`] gives them; debug builds check it. The pieces it moves and takes are taken from the move, not looked up on the board, so any other move gives an unspecified position: possibly one that would fail the checks of [`Position::from_setup`], or whose board keeps a role on a square left empty, or holds a square in two role sets, when the move names a piece other than the one standing there. Use [`Position::play`] for a move not known legal.

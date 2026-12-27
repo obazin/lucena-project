@@ -65,6 +65,15 @@ pub enum Suffix {
 impl San {
     /// Reads a SAN to the letter of the PGN standard, section 8.2.3: `e4`, `exd5`, `Nbd7`, `R1a3`, `Qh4xe1`, `e8=Q`, `O-O`, `O-O-O`, each with at most one `+` or `#` after it.
     ///
+    /// ```
+    /// use judith::{San, Square};
+    ///
+    /// let san = San::parse("Nbd7")?;
+    /// assert_eq!(san.destination(), Some(Square::D7));
+    /// assert!(San::parse("0-0").is_err(), "the standard writes castling with the letter O");
+    /// # Ok::<(), judith::SanSyntaxError>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// A [`SanSyntaxError`] naming the first fault met, checked in this order: no byte, the length, the null move; then the first byte (castling, a piece letter, a pawn's file); the destination, an `x` out of place, the origin written before it; the promotion; the suffix. Text that is not ASCII is refused the same way, never by a panic.
@@ -73,6 +82,14 @@ impl San {
     }
 
     /// Reads a SAN from bytes, as [`San::parse`] reads text, so that bytes read from a stream need no UTF-8 check first.
+    ///
+    /// ```
+    /// use judith::San;
+    ///
+    /// assert_eq!(San::parse_bytes(b"O-O+")?, San::parse("O-O+")?);
+    /// assert!(San::parse_bytes(b"\xFFe4").is_err());
+    /// # Ok::<(), judith::SanSyntaxError>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -102,6 +119,13 @@ impl San {
     }
 
     /// Reads a SAN from bytes, as [`San::parse_lenient`] reads text.
+    ///
+    /// ```
+    /// use judith::San;
+    ///
+    /// assert_eq!(San::parse_bytes_lenient(b"e8q")?, San::parse("e8=Q")?);
+    /// # Ok::<(), judith::SanSyntaxError>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -190,6 +214,17 @@ impl San {
     }
 
     /// The legal move of `position` this SAN names, as [`San::to_move`] finds it but without looking at its `x`: `Nxf3` names a knight's move to an empty f3, `Nf3` its capture there (decision 0008). With [`San::parse_lenient`], it replays SAN as real games write it.
+    ///
+    /// ```
+    /// use judith::{Position, San, SanError, Square};
+    ///
+    /// let start = Position::starting();
+    /// let san = San::parse("Nxf3")?;
+    /// assert_eq!(san.to_move(&start), Err(SanError::Illegal));
+    /// let chess_move = san.to_move_lenient(&start)?;
+    /// assert_eq!((chess_move.origin(), chess_move.is_capture()), (Square::G1, false));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
     ///
