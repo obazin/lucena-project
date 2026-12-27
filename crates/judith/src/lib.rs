@@ -42,6 +42,6 @@ pub use position::{Position, PositionError};
 pub use role::Role;
 pub use san::{San, SanError, SanSyntaxError, Suffix};
 pub use setup::Setup;
-pub use square::{File, ParseSquareError, Rank, Square};
+pub use square::{File, Rank, Square, SquareSyntaxError};
 pub use uci::{IllegalUciError, Uci, UciSyntaxError};
 pub use zobrist::Zobrist;

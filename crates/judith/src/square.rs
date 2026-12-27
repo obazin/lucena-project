@@ -155,7 +155,7 @@ impl Rank {
 /// assert_eq!((square.file(), square.rank()), (File::E, Rank::Fourth));
 /// assert_eq!(square.offset(1, 2), Some(Square::F6));
 /// assert_eq!(square.to_string(), "e4");
-/// # Ok::<(), judith::ParseSquareError>(())
+/// # Ok::<(), judith::SquareSyntaxError>(())
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Square(u8);
@@ -319,34 +319,34 @@ impl core::fmt::Debug for Square {
 }
 
 impl core::str::FromStr for Square {
-    type Err = ParseSquareError;
+    type Err = SquareSyntaxError;
 
     /// Reads a square's name: a lowercase file letter from 'a' to 'h', then a rank digit from '1' to '8', and nothing else.
-    fn from_str(name: &str) -> Result<Square, ParseSquareError> {
+    fn from_str(name: &str) -> Result<Square, SquareSyntaxError> {
         let mut characters = name.chars();
         let (Some(file), Some(rank), None) = (characters.next(), characters.next(), characters.next()) else {
-            return Err(ParseSquareError::Length);
+            return Err(SquareSyntaxError::Length);
         };
-        let file = File::from_letter(file).ok_or(ParseSquareError::File)?;
-        let rank = Rank::from_digit(rank).ok_or(ParseSquareError::Rank)?;
+        let file = File::from_letter(file).ok_or(SquareSyntaxError::File)?;
+        let rank = Rank::from_digit(rank).ok_or(SquareSyntaxError::Rank)?;
         Ok(Square::new(file, rank))
     }
 }
 
 /// Why a square's name was rejected: a name is a file letter from a to h followed by a rank digit from 1 to 8, such as "e4".
 ///
-/// It is what [`Square`]'s [`FromStr`](core::str::FromStr) returns. When a name has several problems, the first is reported, in the order length, file, rank: "i9" is a [`File`](ParseSquareError::File) error.
+/// It is what [`Square`]'s [`FromStr`](core::str::FromStr) returns. When a name has several problems, the first is reported, in the order length, file, rank: "i9" is a [`File`](SquareSyntaxError::File) error.
 ///
 /// ```
-/// use judith::{ParseSquareError, Square};
+/// use judith::{SquareSyntaxError, Square};
 ///
-/// assert_eq!("e44".parse::<Square>(), Err(ParseSquareError::Length));
-/// assert_eq!("E4".parse::<Square>(), Err(ParseSquareError::File));
-/// assert_eq!("e9".parse::<Square>(), Err(ParseSquareError::Rank));
+/// assert_eq!("e44".parse::<Square>(), Err(SquareSyntaxError::Length));
+/// assert_eq!("E4".parse::<Square>(), Err(SquareSyntaxError::File));
+/// assert_eq!("e9".parse::<Square>(), Err(SquareSyntaxError::Rank));
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
-pub enum ParseSquareError {
+pub enum SquareSyntaxError {
     /// The name is not two characters long.
     Length,
     /// The first character is not a file letter from a to h.
@@ -355,12 +355,12 @@ pub enum ParseSquareError {
     Rank,
 }
 
-impl core::fmt::Display for ParseSquareError {
+impl core::fmt::Display for SquareSyntaxError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let problem = match self {
-            ParseSquareError::Length => "the name is not two characters long",
-            ParseSquareError::File => "the first character is not a file letter",
-            ParseSquareError::Rank => "the second character is not a rank digit",
+            SquareSyntaxError::Length => "the name is not two characters long",
+            SquareSyntaxError::File => "the first character is not a file letter",
+            SquareSyntaxError::Rank => "the second character is not a rank digit",
         };
         write!(
             formatter,
@@ -369,11 +369,11 @@ impl core::fmt::Display for ParseSquareError {
     }
 }
 
-impl core::error::Error for ParseSquareError {}
+impl core::error::Error for SquareSyntaxError {}
 
 #[cfg(test)]
 mod tests {
-    use super::{File, ParseSquareError, Rank, Square};
+    use super::{File, Rank, Square, SquareSyntaxError};
 
     const FILES: [(File, u8, char); 8] = [
         (File::A, 0, 'a'),
@@ -534,41 +534,45 @@ mod tests {
     #[test]
     fn a_name_of_the_wrong_length_is_an_error() {
         for name in ["", "e", "e44", " e4", "e4 ", "é", "♔", "\u{80}", "é44"] {
-            assert_eq!(name.parse::<Square>(), Err(ParseSquareError::Length), "{name:?}");
+            assert_eq!(name.parse::<Square>(), Err(SquareSyntaxError::Length), "{name:?}");
         }
-        assert_eq!("e4".repeat(1 << 20).parse::<Square>(), Err(ParseSquareError::Length));
-        assert_eq!("♔".repeat(1 << 20).parse::<Square>(), Err(ParseSquareError::Length));
+        assert_eq!("e4".repeat(1 << 20).parse::<Square>(), Err(SquareSyntaxError::Length));
+        assert_eq!("♔".repeat(1 << 20).parse::<Square>(), Err(SquareSyntaxError::Length));
     }
 
     #[test]
     fn the_first_problem_of_a_name_is_reported() {
-        assert_eq!("i9".parse::<Square>(), Err(ParseSquareError::File));
-        assert_eq!("E44".parse::<Square>(), Err(ParseSquareError::Length));
+        assert_eq!("i9".parse::<Square>(), Err(SquareSyntaxError::File));
+        assert_eq!("E44".parse::<Square>(), Err(SquareSyntaxError::Length));
     }
 
     #[test]
     fn a_name_without_a_file_letter_first_is_an_error() {
         for name in ["E4", "i1", "4e", "11", "é4", "♔4", "\u{80}4", "\u{0}4"] {
-            assert_eq!(name.parse::<Square>(), Err(ParseSquareError::File), "{name:?}");
+            assert_eq!(name.parse::<Square>(), Err(SquareSyntaxError::File), "{name:?}");
         }
     }
 
     #[test]
     fn a_name_without_a_rank_digit_second_is_an_error() {
         for name in ["a0", "a9", "aa", "h\u{0}", "e ", "e\u{80}", "e٤"] {
-            assert_eq!(name.parse::<Square>(), Err(ParseSquareError::Rank), "{name:?}");
+            assert_eq!(name.parse::<Square>(), Err(SquareSyntaxError::Rank), "{name:?}");
         }
     }
 
     #[test]
     fn each_error_explains_what_a_square_name_is() {
-        for error in [ParseSquareError::Length, ParseSquareError::File, ParseSquareError::Rank] {
+        for error in [
+            SquareSyntaxError::Length,
+            SquareSyntaxError::File,
+            SquareSyntaxError::Rank,
+        ] {
             let message = error.to_string();
             assert!(message.contains("a to h") && message.contains("1 to 8"), "{message}");
         }
-        assert!(ParseSquareError::Length.to_string().contains("two characters"));
-        assert!(ParseSquareError::File.to_string().contains("first"));
-        assert!(ParseSquareError::Rank.to_string().contains("second"));
+        assert!(SquareSyntaxError::Length.to_string().contains("two characters"));
+        assert!(SquareSyntaxError::File.to_string().contains("first"));
+        assert!(SquareSyntaxError::Rank.to_string().contains("second"));
     }
 
     /// Every named constant, written out with its name, in the order of the index: a1 to h1, then a2 to h2, and so on.
