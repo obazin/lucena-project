@@ -1,6 +1,6 @@
 //! Legal moves, outcomes and notation compared with shakmaty's, at every position of random games (`docs/design.md`, Conformance).
 //!
-//! The games start from the starting position and from every position of the perft fixtures, read by both libraries from the same FEN; each move is picked among judith's legal moves from a fixed seed and played by both, and a game runs until it is over or 300 plies. At every position both libraries must agree on the FEN, every en passant square written (decision 0002) and each library reading the other's, on the legal moves, check and the checking pieces, checkmate, stalemate, insufficient material and the legal en passant square; and for every legal move on its SAN with its suffix and its UCI, each written by one library and read back to the same move by judith. Release builds (`just perft`) play 10,000 games, debug builds 20.
+//! The games start from the starting position and from every position of the perft fixtures, read by both libraries from the same FEN; each move is picked among judith's legal moves from a fixed seed and played by both, and a game runs until it is over or 300 plies. At every position both libraries must agree on the FEN, every en passant square written (decision 0002) and each library reading the other's, on the FEN and the EPD with the square only when a capture is legal (decision 0013), on the legal moves, check and the checking pieces, checkmate, stalemate, insufficient material and the legal en passant square; and for every legal move on its SAN with its suffix and its UCI, each written by one library and read back to the same move by judith. Release builds (`just perft`) play 10,000 games, debug builds 20.
 //!
 //! shakmaty is GPL-licensed: only its published API is used, and only here (`.claude/rules/clean-room.md`).
 
@@ -11,7 +11,7 @@
 )]
 
 use judith::{Epd, Position, Role, San, Suffix, Uci};
-use shakmaty::fen::Fen;
+use shakmaty::fen::{self, Fen};
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
 use shakmaty::zobrist::Zobrist64;
@@ -66,6 +66,7 @@ fn compare_notation(position: &Position, reference: &Chess, coverage: &mut Cover
         fen,
         "shakmaty's reading of judith's FEN{context}"
     );
+    compare_legal_en_passant_texts(position, reference, context);
     let moves = position.legal_moves();
     for chess_move in &moves {
         let uci = Uci::from_move(chess_move).to_string();
@@ -105,6 +106,20 @@ fn compare_notation(position: &Position, reference: &Chess, coverage: &mut Cover
         coverage.mate_suffixes += usize::from(san.suffix() == Some(Suffix::Checkmate));
         coverage.en_passant_sans += usize::from(chess_move.is_en_passant());
     }
+}
+
+/// judith's FEN and EPD with the en passant square only when a capture there is legal (decision 0013) against shakmaty's.
+fn compare_legal_en_passant_texts(position: &Position, reference: &Chess, context: &str) {
+    assert_eq!(
+        position.fen_with_legal_en_passant().to_string(),
+        Fen::from_position(reference, EnPassantMode::Legal).to_string(),
+        "the FEN with a legal en passant, judith then shakmaty{context}"
+    );
+    assert_eq!(
+        position.epd_with_legal_en_passant().to_string(),
+        fen::Epd::from_position(reference, EnPassantMode::Legal).to_string(),
+        "the EPD with a legal en passant, judith then shakmaty{context}"
+    );
 }
 
 /// What judith and shakmaty must agree on, in a form both can give.
@@ -282,31 +297,34 @@ fn legal_moves_and_outcomes_agree_with_shakmaty_along_random_games() {
     }
 }
 
-/// Positions where an en passant square and a legal capture part ways, each hashed by judith and by shakmaty, and by judith without its en passant square: a capture pinned along the rank or on a diagonal, one that takes the checking pawn, and a square with no pawn beside.
+/// Positions where an en passant square and a legal capture part ways, each with itself less its en passant square and whether the capture is legal: a capture pinned along the rank or on a diagonal, one that takes the checking pawn, and a square with no pawn beside.
+const EN_PASSANT_POSITIONS: [(&str, &str, bool); 4] = [
+    (
+        "8/8/8/KPp4r/8/8/8/4k3 w - c6 0 2",
+        "8/8/8/KPp4r/8/8/8/4k3 w - - 0 2",
+        false,
+    ),
+    (
+        "4k3/5b2/8/2pP4/8/8/K7/8 w - c6 0 2",
+        "4k3/5b2/8/2pP4/8/8/K7/8 w - - 0 2",
+        false,
+    ),
+    (
+        "8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1",
+        "8/8/8/2k5/3Pp3/8/8/4K3 b - - 0 1",
+        true,
+    ),
+    (
+        "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1",
+        "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1",
+        false,
+    ),
+];
+
+/// Each hand-built en passant position is hashed by judith and by shakmaty, and by judith without its en passant square.
 #[test]
 fn the_hash_of_hand_built_en_passant_positions_agrees_with_shakmaty() {
-    for (fen, without, legal) in [
-        (
-            "8/8/8/KPp4r/8/8/8/4k3 w - c6 0 2",
-            "8/8/8/KPp4r/8/8/8/4k3 w - - 0 2",
-            false,
-        ),
-        (
-            "4k3/5b2/8/2pP4/8/8/K7/8 w - c6 0 2",
-            "4k3/5b2/8/2pP4/8/8/K7/8 w - - 0 2",
-            false,
-        ),
-        (
-            "8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1",
-            "8/8/8/2k5/3Pp3/8/8/4K3 b - - 0 1",
-            true,
-        ),
-        (
-            "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1",
-            "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1",
-            false,
-        ),
-    ] {
+    for (fen, without, legal) in EN_PASSANT_POSITIONS {
         let position = Position::from_fen(fen).unwrap();
         assert_eq!(position.legal_en_passant_square().is_some(), legal, "{fen}");
         assert_eq!(
@@ -316,5 +334,16 @@ fn the_hash_of_hand_built_en_passant_positions_agrees_with_shakmaty() {
         );
         let hash_without = Position::from_fen(without).unwrap().zobrist();
         assert_eq!(position.zobrist() == hash_without, !legal, "{fen}");
+    }
+}
+
+/// Each hand-built en passant position is written with its square only when the capture is legal, as shakmaty writes it, and otherwise as the position without the square.
+#[test]
+fn the_texts_of_hand_built_en_passant_positions_agree_with_shakmaty() {
+    for (fen, without, legal) in EN_PASSANT_POSITIONS {
+        let position = Position::from_fen(fen).unwrap();
+        compare_legal_en_passant_texts(&position, &shakmaty_position(fen), &format!(" at {fen}"));
+        let expected = if legal { fen } else { without };
+        assert_eq!(position.fen_with_legal_en_passant().to_string(), expected);
     }
 }
