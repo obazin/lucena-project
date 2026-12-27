@@ -4,6 +4,7 @@
 
 use core::fmt::{self, Display, Formatter};
 use core::num::NonZeroU32;
+use core::str::FromStr;
 use std::collections::BTreeSet;
 
 use crate::fen::{read_number, read_position_fields, write_position_fields};
@@ -186,6 +187,15 @@ impl Display for Epd {
             formatter.write_str(";")?;
         }
         Ok(())
+    }
+}
+
+impl FromStr for Epd {
+    type Err = EpdSyntaxError;
+
+    /// Reads an EPD record, as [`Epd::parse`] does.
+    fn from_str(text: &str) -> Result<Epd, EpdSyntaxError> {
+        Epd::parse(text)
     }
 }
 
@@ -1150,6 +1160,26 @@ mod tests {
                 position.legal_en_passant_square(),
                 "{reason}"
             );
+        }
+    }
+
+    /// `FromStr` reads strictly, as `Epd::parse` does: the same records, and the same refusals, loose spacing among them.
+    #[test]
+    fn a_record_read_through_from_str_is_read_as_parse_reads_it() {
+        for record in valid_records() {
+            let read = record.parse::<Epd>();
+            assert!(read.is_ok(), "{record}");
+            assert_eq!(read, Epd::parse(&record), "{record}");
+        }
+        for refused in [
+            "",
+            "4k3/8/8/8/8/8/8 w - -",
+            "4k3/8/8/8/8/8/8/4K3  w - -",
+            "4k3/8/8/8/8/8/8/4K3 w - - dm 3",
+        ] {
+            let read = refused.parse::<Epd>();
+            assert!(read.is_err(), "{refused}");
+            assert_eq!(read, Epd::parse(refused), "{refused}");
         }
     }
 }
