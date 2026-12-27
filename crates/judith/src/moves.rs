@@ -233,7 +233,7 @@ const UNUSED: Entry = Entry {
 
 /// The legal moves of a position, held on the stack as each piece's set of destinations.
 ///
-/// A list never allocates: it holds at most 23 entries, each a bitboard of destinations: one per piece that can move, one per en passant capture, and for the pawns not pinned, one per step they move by (an advance of one or two squares, a capture on each side) and per promoting or not (decision 0007). Its length is a sum of popcounts, so counting moves builds none of them; each [`Move`] is built when the list is iterated, by value. The order of the moves is unspecified.
+/// A list never allocates: it holds at most 23 entries, each a bitboard of destinations: one per piece that can move, one per en passant capture, and for the pawns not pinned, one per step they move by (an advance of one or two squares, a capture on each side) and per promoting or not (decision 0007). Its length is a sum of popcounts, so counting moves builds none of them; each [`Move`] is built when the list is iterated, by value. The order of the moves is unspecified. A list is `Clone` but not `Copy`: it is too large to be copied unasked.
 ///
 /// ```
 /// use judith::{Position, Role};
@@ -247,7 +247,7 @@ const UNUSED: Entry = Entry {
 /// }
 /// assert!(moves.get(20).is_none());
 /// ```
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct MoveList {
     entries: [Entry; CAPACITY],
     count: u8,
@@ -343,7 +343,6 @@ impl MoveList {
     }
 
     /// The moves, built one by one.
-    #[must_use]
     pub fn iter(&self) -> Moves<'_> {
         Moves {
             list: self,
@@ -435,6 +434,7 @@ const fn move_count(entry: &Entry) -> usize {
 
 /// The moves of a [`MoveList`], built one by one as it is iterated.
 #[derive(Clone, Debug)]
+#[must_use = "iterators are lazy and do nothing unless consumed"]
 pub struct Moves<'list> {
     list: &'list MoveList,
     // The index of the entry after the current one.
