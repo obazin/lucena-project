@@ -3,8 +3,8 @@ pub use crate::geometry::{
 };
 pub use crate::material::{BoardMaterial, MaterialCount};
 pub use crate::strategy::StrategicalCharacteristics;
+pub use edwards::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
 pub use lucena::{Bitboard, Board, Color, File, Piece, Rank, Role, San, Setup, Square};
-pub use lucena_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
 
 mod geometry;
 mod material;
