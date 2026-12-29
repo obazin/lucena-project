@@ -1,6 +1,6 @@
-//! Benchmarks of lucena's notation (`docs/performance.md`): every legal move of the Chess Programming Wiki's six perft positions written as SAN with its suffix, and the SAN and the UCI of every legal move read and converted back to the move.
+//! Benchmarks of lucena's notation (`lucena/docs/performance.md`): every legal move of the Chess Programming Wiki's six perft positions written as SAN with its suffix, and the SAN and the UCI of every legal move read and converted back to the move.
 //!
-//! `just bench` runs them with the bench profile; the comparison with shakmaty and chess lives in `crates/lucena-conformance/benches/comparison.rs`.
+//! `just bench` runs them with the bench profile; the comparison with shakmaty and chess lives in `lucena-conformance/benches/comparison.rs`.
 
 #![expect(
     clippy::panic,

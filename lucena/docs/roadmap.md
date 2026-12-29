@@ -8,7 +8,7 @@ The milestones from an empty workspace to lucena's first release. Each becomes a
 4. **Notation**: UCI and SAN parsing and writing, with check and mate suffixes; differential tests of SAN and FEN against shakmaty. Done.
 5. **Zobrist hashing**: the PolyGlot key table, checked against the published hashes of its reference positions, with an en passant square counted only when a capture is legal; frozen once released (`.claude/rules/frozen-values.md`); the hash kept in the position and updated by play, checked against shakmaty's along the random games, faster than shakmaty's. Done.
 6. **PGN reading**: `lucena-pgn`, a streaming tokenizer and visitor (tags, moves as SAN, NAGs, comments, variations that the visitor may skip, results), and a replayer of a game's main line; differential tests against pgn-reader on real PGN; fuzzing of the tokenizer and the replayer; a throughput benchmark, faster than pgn-reader. Done.
-7. **First release**: version 0.1.0 of `lucena` and `lucena-pgn`, the API reviewed against `docs/scope.md`, `CHANGELOG.md` complete, the audit at its target.
+7. **First release**: version 0.1.0 of `lucena` and `lucena-pgn`, the API reviewed against `lucena/docs/scope.md`, `lucena/CHANGELOG.md` complete, the audit at its target.
 
 ## After the first release
 

@@ -12,7 +12,7 @@
 
 # cargo-fuzz's build, corpus, findings and coverage (just fuzz); a finding is
 # fixed under a failing test and kept among the robustness tests' fixtures.
-/fuzz/target
-/fuzz/corpus
-/fuzz/artifacts
-/fuzz/coverage
+/lucena/fuzz/target
+/lucena/fuzz/corpus
+/lucena/fuzz/artifacts
+/lucena/fuzz/coverage

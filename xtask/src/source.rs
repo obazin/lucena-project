@@ -9,7 +9,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
 /// The directories whose Rust files are production code; the conformance crate and the tooling are not.
-const PRODUCTION_ROOTS: [&str; 2] = ["crates/lucena/src/", "crates/lucena-pgn/src/"];
+const PRODUCTION_ROOTS: [&str; 2] = ["lucena/src/", "lucena-pgn/src/"];
 
 /// One function, method or trait method with a body.
 pub(crate) struct FunctionMeasure {
@@ -288,7 +288,7 @@ mod tests {
 
     fn collect(source: &str) -> FileMeasure {
         let flags = code_line_flags(source);
-        let mut collector = Collector::new("crates/lucena/src/lib.rs", &flags);
+        let mut collector = Collector::new("lucena/src/lib.rs", &flags);
         collector.visit_file(&syn::parse_file(source).unwrap());
         collector.finish(source)
     }
@@ -327,13 +327,10 @@ mod tests {
 
     #[test]
     fn an_out_of_line_test_module_lives_beside_its_parent() {
+        assert_eq!(module_files("lucena/src/lib.rs", "tests")[0], "lucena/src/tests.rs");
         assert_eq!(
-            module_files("crates/lucena/src/lib.rs", "tests")[0],
-            "crates/lucena/src/tests.rs"
-        );
-        assert_eq!(
-            module_files("crates/lucena/src/board.rs", "tests")[1],
-            "crates/lucena/src/board/tests/mod.rs"
+            module_files("lucena/src/board.rs", "tests")[1],
+            "lucena/src/board/tests/mod.rs"
         );
     }
 }

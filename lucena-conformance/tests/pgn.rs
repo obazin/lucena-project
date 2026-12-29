@@ -1,4 +1,4 @@
-//! lucena's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures, and its replayer against shakmaty on the corpus and on the fixtures with no fault (`docs/design.md`, Conformance).
+//! lucena's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures, and its replayer against shakmaty on the corpus and on the fixtures with no fault (`lucena/docs/design.md`, Conformance).
 //!
 //! Each library reads the same bytes through a visitor recording what it is given, as one list of events per game: tags with their raw values, the start of the movetext, each move written in the standard's form, NAGs, comments, variations, results. On the corpus the lists must be equal, game by game; on the quirk fixtures, the stream of all their games' events, lucena's faults counted rather than compared, since pgn-reader reports none. Where the two libraries part ways by design, the difference is resolved from the PGN standard and recorded below with its reason. Release builds (`just perft`) read the whole corpus, debug builds its first games.
 //!
@@ -16,7 +16,7 @@ use shakmaty::fen::Fen;
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position as _};
 
-/// The corpus: 14,280 games of FIDE events, tags and moves (`crates/lucena-conformance/tests/fixtures/README.md`).
+/// The corpus: 14,280 games of FIDE events, tags and moves (`lucena-conformance/tests/fixtures/README.md`).
 const CORPUS: &[u8] = include_bytes!("fixtures/sample.pgn");
 
 /// The number of games of the corpus.

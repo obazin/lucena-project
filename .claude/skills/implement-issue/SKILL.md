@@ -27,7 +27,7 @@ Take the GitHub issue passed in `$ARGUMENTS` (a number with a leading `#`), impl
 
 - Enter plan mode (`EnterPlanMode`) and investigate read-only: the modules, types and tests the issue touches, the rules covering them (`CLAUDE.md` indexes them).
 - Break the work into discrete, independently committable steps; each step that adds logic names the test written first and the independent source of its expected values (`.claude/rules/testing.md`).
-- Name the public items added or changed and check them against `docs/scope.md` (`.claude/rules/api.md`); an item outside it is a question in the plan.
+- Name the public items added or changed and check them against `lucena/docs/scope.md` (`.claude/rules/api.md`); an item outside it is a question in the plan.
 - Name the benchmarks a hot-path change runs (`.claude/rules/performance.md`) and the reviewer it needs (`chess-rules-reviewer` for move generation, legality, notation or hashing).
 - Present the plan with `ExitPlanMode` and wait for approval. Do not edit any file before.
 
@@ -51,7 +51,7 @@ Track the work with `TaskCreate` / `TaskUpdate`, one task per step.
 ## 5. Finish
 
 - Run every gate of `.claude/rules/quality-gates.md` (`just check`, and `just perft` when it applies). A failure is fixed and committed like a review fix.
-- Update `CHANGELOG.md`, `docs/design.md` and `docs/scope.md` for what the issue changed (`.claude/rules/documentation.md`), and `docs/performance.md` for a measured hot path.
+- Update `lucena/CHANGELOG.md`, `lucena/docs/design.md` and `lucena/docs/scope.md` for what the issue changed (`.claude/rules/documentation.md`), and `lucena/docs/performance.md` for a measured hot path.
 - Fold the fixups: `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash develop`; when a conflict's resolution is unclear, abort and ask.
 - Confirm `git status` is clean and `git log --oneline develop..HEAD` lists one commit per step plus standalone fixes.
 - Summarize: the branch, the commits, and how the change meets the issue's "done".

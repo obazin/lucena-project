@@ -4,7 +4,7 @@ Date: 2026-12-21. Status: accepted.
 
 ## Context
 
-A `Position` is a setup checked once, when it is built, so that move generation can rely on it without checking again. Milestone 3 generates the legal moves into a fixed-capacity list on the stack, 218 moves, the most any reachable position has (`docs/design.md`), and settles legality with check masks built for one checker or two, the most a move can give. A setup with ten queens, or three pieces giving check, breaks both: the first can have more legal moves than the list holds, the second has no check mask. Deciding whether a setup can be reached from the starting position would rule both out, but it is a search, not a check. The checks have to be cheap, exact on what they refuse, and enough for what milestone 3 relies on.
+A `Position` is a setup checked once, when it is built, so that move generation can rely on it without checking again. Milestone 3 generates the legal moves into a fixed-capacity list on the stack, 218 moves, the most any reachable position has (`lucena/docs/design.md`), and settles legality with check masks built for one checker or two, the most a move can give. A setup with ten queens, or three pieces giving check, breaks both: the first can have more legal moves than the list holds, the second has no check mask. Deciding whether a setup can be reached from the starting position would rule both out, but it is a search, not a check. The checks have to be cheap, exact on what they refuse, and enough for what milestone 3 relies on.
 
 ## Decision
 

@@ -1,6 +1,6 @@
-//! Benchmarks of lucena's hot paths in move generation (`docs/performance.md`): the legal moves, `play_unchecked` and the checked `play` on the Chess Programming Wiki's six perft positions, and perft.
+//! Benchmarks of lucena's hot paths in move generation (`lucena/docs/performance.md`): the legal moves, `play_unchecked` and the checked `play` on the Chess Programming Wiki's six perft positions, and perft.
 //!
-//! `just bench` runs them with the bench profile; the comparison with shakmaty and chess lives in `crates/lucena-conformance/benches/comparison.rs`.
+//! `just bench` runs them with the bench profile; the comparison with shakmaty and chess lives in `lucena-conformance/benches/comparison.rs`.
 
 #![expect(
     clippy::panic,

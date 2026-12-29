@@ -199,7 +199,7 @@ impl Debug for Move {
     }
 }
 
-/// The most entries a list holds (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): a side has at most 16 pieces (decision 0003). Each piece other than a pawn, and each pinned pawn, takes one entry. The unpinned pawns take at most 7 together: an advance of one square and a capture on each side, each split into a promoting entry and another, and an advance of two squares, which never promotes; and at most 4 for each pawn. Each en passant capture takes one, at most 2. With `free` unpinned pawns that is at most 16 − free + min(7, 4 × free) + 2, which is largest, 23, at two.
+/// The most entries a list holds (`lucena/docs/decisions/0007-the-move-list-holds-destination-sets.md`): a side has at most 16 pieces (decision 0003). Each piece other than a pawn, and each pinned pawn, takes one entry. The unpinned pawns take at most 7 together: an advance of one square and a capture on each side, each split into a promoting entry and another, and an advance of two squares, which never promotes; and at most 4 for each pawn. Each en passant capture takes one, at most 2. With `free` unpinned pawns that is at most 16 − free + min(7, 4 × free) + 2, which is largest, 23, at two.
 const CAPACITY: usize = 23;
 
 /// The roles a pawn promotes to (FIDE Laws, Article 3.7.5.1), the queen first.

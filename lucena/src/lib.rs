@@ -1,6 +1,6 @@
 //! Chess rules for standard chess: board representation, legal move generation, FEN, EPD, SAN and UCI notation, and Zobrist hashing.
 //!
-//! lucena is MIT-licensed, so that any program can depend on it whatever its own licence. What it covers is listed in `docs/scope.md` and how it is built in `docs/design.md`, at the root of the repository.
+//! lucena is MIT-licensed, so that any program can depend on it whatever its own licence. What it covers is listed in `lucena/docs/scope.md` and how it is built in `lucena/docs/design.md`, at the root of the repository.
 
 mod attacks;
 mod bitboard;

@@ -1,4 +1,4 @@
-//! Legal moves, outcomes and notation compared with shakmaty's, at every position of random games (`docs/design.md`, Conformance).
+//! Legal moves, outcomes and notation compared with shakmaty's, at every position of random games (`lucena/docs/design.md`, Conformance).
 //!
 //! The games start from the starting position and from every position of the perft fixtures, read by both libraries from the same FEN; each move is picked among lucena's legal moves from a fixed seed and played by both, and a game runs until it is over or 300 plies. At every position both libraries must agree on the FEN, every en passant square written (decision 0002) and each library reading the other's, on the FEN and the EPD with the square only when a capture is legal (decision 0013), on the legal moves, check and the checking pieces, checkmate, stalemate, insufficient material and the legal en passant square; and for every legal move on its SAN with its suffix and its UCI, each written by one library and read back to the same move by lucena. Release builds (`just perft`) play 10,000 games, debug builds 20.
 //!

@@ -1,5 +1,5 @@
 # Coverage-guided fuzzing of lucena-pgn's reader and replayer, with cargo-fuzz
-# and libFuzzer. Not a member of lucena's workspace: it builds with the nightly
+# and libFuzzer. Not a member of the root workspace: it builds with the nightly
 # of the fuzz dev shell (`nix develop .#fuzz`), through `just fuzz <target>`.
 [package]
 name = "lucena-fuzz"
@@ -12,8 +12,8 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-lucena = { path = "../crates/lucena" }
-lucena-pgn = { path = "../crates/lucena-pgn" }
+lucena = { path = ".." }
+lucena-pgn = { path = "../../lucena-pgn" }
 libfuzzer-sys = "0.4"
 
 [workspace]

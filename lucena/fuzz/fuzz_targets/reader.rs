@@ -1,4 +1,4 @@
-//! Fuzzes lucena-pgn's reader (`just fuzz reader`): each input is read to its end under `Continue`, `Skip` and `Stop`, as `crates/lucena-pgn/tests/robustness.rs` reads its inputs. A panic, a hang, a game that takes no byte or events growing faster than the input is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes lucena-pgn's reader (`just fuzz reader`): each input is read to its end under `Continue`, `Skip` and `Stop`, as `lucena-pgn/tests/robustness.rs` reads its inputs. A panic, a hang, a game that takes no byte or events growing faster than the input is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 

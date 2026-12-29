@@ -1,6 +1,6 @@
-# lucena
+# lucena-project
 
-Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`crates/lucena`), and a streaming PGN reader (`crates/lucena-pgn`). `crates/lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
+The Rust workspace of lucena, one folder per crate at the root. Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`lucena`), and a streaming PGN reader (`lucena-pgn`). `lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
 
 ## Mandatory rules
 
@@ -15,9 +15,9 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | [`documentation.md`](.claude/rules/documentation.md) | Docs describe the present; decisions; no hard wrap | everywhere |
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
 | [`git.md`](.claude/rules/git.md) | Branches, commit titles, squashing, fast-forward merges | everywhere |
-| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `crates/**`, `xtask/**` |
-| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `crates/lucena/**`, `crates/lucena-pgn/**` |
-| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `crates/lucena/**`, `crates/lucena-pgn/**` |
+| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `lucena/**`, `lucena-pgn/**`, `lucena-conformance/**`, `xtask/**` |
+| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `lucena-pgn/**` |
+| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `lucena/**`, `lucena-pgn/**` |
 
 ## Workflows
 
@@ -25,15 +25,17 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 
 ## Where the knowledge lives
 
+lucena's documents live in `lucena/`; the root holds what serves the whole workspace. A path in a document or a comment is written from the repository's root.
+
 | Document | What it holds |
 |---|---|
-| [`docs/scope.md`](docs/scope.md) | What lucena provides, and what it leaves out |
-| [`docs/design.md`](docs/design.md) | The architecture and the choices behind it |
-| [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
-| [`docs/decisions/`](docs/decisions/) | The decision records |
-| [`docs/performance.md`](docs/performance.md) | How speed is measured, and the figures |
+| [`lucena/docs/scope.md`](lucena/docs/scope.md) | What lucena provides, and what it leaves out |
+| [`lucena/docs/design.md`](lucena/docs/design.md) | The architecture and the choices behind it |
+| [`lucena/docs/roadmap.md`](lucena/docs/roadmap.md) | The milestones |
+| [`lucena/docs/decisions/`](lucena/docs/decisions/) | The decision records |
+| [`lucena/docs/performance.md`](lucena/docs/performance.md) | How speed is measured, and the figures |
 | [`docs/audit.md`](docs/audit.md) | The deterministic audit (`just audit`) |
-| [`NOTICE.md`](NOTICE.md) | The projects lucena takes ideas or code from |
+| [`lucena/NOTICE.md`](lucena/NOTICE.md) | The projects lucena takes ideas or code from |
 
 ## Commands
 

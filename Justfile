@@ -1,4 +1,4 @@
-# lucena's commands. Run them inside the dev shell (direnv or nix develop).
+# The workspace's commands. Run them inside the dev shell (direnv or nix develop).
 
 # List the recipes.
 default:
@@ -10,12 +10,12 @@ check: fmt-check clippy test doc-check deny
 # Format every member, and the fuzz targets.
 fmt:
     cargo fmt --all
-    cargo fmt --manifest-path fuzz/Cargo.toml
+    cargo fmt --manifest-path lucena/fuzz/Cargo.toml
 
 # Check the formatting without changing a file.
 fmt-check:
     cargo fmt --all --check
-    cargo fmt --manifest-path fuzz/Cargo.toml --check
+    cargo fmt --manifest-path lucena/fuzz/Cargo.toml --check
 
 # Clippy over every target, warnings as errors.
 clippy:
@@ -34,23 +34,23 @@ perft:
 doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# The licence, ban and source policy of deny.toml, for the workspace and for fuzz/.
+# The licence, ban and source policy of deny.toml, for the workspace and for lucena/fuzz/.
 deny:
     cargo deny check licenses bans sources
-    cargo deny --manifest-path fuzz/Cargo.toml check licenses bans sources
+    cargo deny --manifest-path lucena/fuzz/Cargo.toml check licenses bans sources
 
-# The benchmarks (docs/performance.md).
+# The benchmarks (lucena/docs/performance.md).
 bench *arguments:
     cargo bench --workspace --bench '*' {{arguments}}
 
-# The magic numbers of the slider attack tables: writes crates/lucena/src/attacks/magic_numbers.rs.
+# The magic numbers of the slider attack tables: writes lucena/src/attacks/magic_numbers.rs.
 magics:
     cargo run --quiet --package xtask -- magics
 
-# Fuzzes a target of fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in fuzz/artifacts/<target>.
+# Fuzzes a target of lucena/fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in lucena/fuzz/artifacts/<target>.
 fuzz target seconds="600":
-    mkdir -p fuzz/corpus/{{target}}
-    nix develop .#fuzz --command cargo fuzz run --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} crates/lucena-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
+    mkdir -p lucena/fuzz/corpus/{{target}}
+    nix develop .#fuzz --command cargo fuzz run --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} lucena-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:

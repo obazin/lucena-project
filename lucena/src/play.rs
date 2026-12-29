@@ -1,6 +1,6 @@
 //! Playing a move: the position after it.
 //!
-//! A position is `Copy` and never changes once built (`docs/design.md`): playing a move returns the next position, and there is no undo. [`Position::play`] checks the move first; [`Position::play_unchecked`] trusts the caller, for moves already known legal, such as those of [`Position::legal_moves`] or of a game replayed after its notation was checked.
+//! A position is `Copy` and never changes once built (`lucena/docs/design.md`): playing a move returns the next position, and there is no undo. [`Position::play`] checks the move first; [`Position::play_unchecked`] trusts the caller, for moves already known legal, such as those of [`Position::legal_moves`] or of a game replayed after its notation was checked.
 
 use core::fmt::{self, Display, Formatter};
 

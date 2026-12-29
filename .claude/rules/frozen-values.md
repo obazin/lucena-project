@@ -6,7 +6,7 @@ Some of lucena's outputs are stored by the programs that use it, and compared la
 
 - A released hash definition is frozen: its key table, its byte order, its en passant handling. A different hash is a new type, published beside the old one.
 - A test pins the hash of reference positions, with the expected values from an independent source (the PolyGlot reference hashes).
-- A change to what a writer outputs for a given input (FEN, EPD, SAN, UCI) is a breaking change: `CHANGELOG.md` names it, and the version says so.
+- A change to what a writer outputs for a given input (FEN, EPD, SAN, UCI) is a breaking change: `lucena/CHANGELOG.md` names it, and the version says so.
 
 ## Forbidden
 

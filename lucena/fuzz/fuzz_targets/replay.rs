@@ -1,4 +1,4 @@
-//! Fuzzes lucena-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `crates/lucena-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN lucena writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes lucena-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `lucena-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN lucena writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 

@@ -2,7 +2,7 @@
 
 ## What is measured
 
-The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `crates/lucena-conformance/` running the same work on lucena, shakmaty and chess on the same machine (lucena and shakmaty alone for the hash, chess's hash being another), and on lucena-pgn and pgn-reader for PGN reading.
+The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena, shakmaty and chess on the same machine (lucena and shakmaty alone for the hash, chess's hash being another), and on lucena-pgn and pgn-reader for PGN reading.
 
 ## How
 
@@ -10,7 +10,7 @@ The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, 
 
 ## Figures
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3 and chess 3.2.0. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked; in checked play each legal move is played by the call that checks it first, lucena's `play` (`crates/lucena-conformance/benches/comparison.rs`).
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3 and chess 3.2.0. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked; in checked play each legal move is played by the call that checks it first, lucena's `play` (`lucena-conformance/benches/comparison.rs`).
 
 | Work | lucena | shakmaty | chess |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 1266366, ru
 
 lucena takes 0.80 times shakmaty's time on the starting position's perft, 0.68 times on position 2's, 0.93 times on the legal moves, and 0.78 times on checked play, where `play` generates only the moves of the piece played. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
 
-lucena alone (`crates/lucena/benches/moves.rs`), same machine and build:
+lucena alone (`lucena/benches/moves.rs`), same machine and build:
 
 | Position | `legal_moves`, no move built | every legal move built and played with `play_unchecked` | every legal move played with `play` |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Perft alone: 9.98 ms for the starting position at depth 5, 7.42 ms for position 
 
 ### The Zobrist hash kept in the position
 
-Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `crates/lucena/benches/moves.rs`, the build before the hash (commit 7cc0cfc) and the build with it (commit 6844867) run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
+Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `lucena/benches/moves.rs`, the build before the hash (commit 7cc0cfc) and the build with it (commit 6844867) run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
 
 | Work | before | with the hash | change |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Run a few minutes apart, the same build's figures differ by up to 7 %; back to b
 
 ### Zobrist hashing
 
-Criterion medians on an AMD Ryzen 7 7840HS, commit 5caf878, rustc 1.99.0, the bench profile, criterion 0.8.2 and shakmaty 0.30.3, the comparison bench run twice around lucena's bench; the two runs of the comparison agree within 1.5 %. Each new position goes to `black_box` with its hash, so that no part of the play is left out. Each library answers its own way, on the PolyGlot table with the en passant file counted when the capture is legal, and its hashes are checked equal to the other's before timing (`crates/lucena-conformance/benches/comparison.rs`). lucena reads the hash its position keeps with `zobrist()`, after `play_unchecked` in play; shakmaty computes the hash of a position from its board with `zobrist_hash`, and in play updates it from the move with `update_zobrist_hash` and plays the move on a copy, hashing the new position from scratch for the 3 moves of the 178 where the update gives none, double pawn pushes landing beside an enemy pawn.
+Criterion medians on an AMD Ryzen 7 7840HS, commit 5caf878, rustc 1.99.0, the bench profile, criterion 0.8.2 and shakmaty 0.30.3, the comparison bench run twice around lucena's bench; the two runs of the comparison agree within 1.5 %. Each new position goes to `black_box` with its hash, so that no part of the play is left out. Each library answers its own way, on the PolyGlot table with the en passant file counted when the capture is legal, and its hashes are checked equal to the other's before timing (`lucena-conformance/benches/comparison.rs`). lucena reads the hash its position keeps with `zobrist()`, after `play_unchecked` in play; shakmaty computes the hash of a position from its board with `zobrist_hash`, and in play updates it from the move with `update_zobrist_hash` and plays the move on a copy, hashing the new position from scratch for the 3 moves of the 178 where the update gives none, double pawn pushes landing beside an enemy pawn.
 
 | Work | lucena | shakmaty |
 |---|---|---|
@@ -62,7 +62,7 @@ Criterion medians on an AMD Ryzen 7 7840HS, commit 5caf878, rustc 1.99.0, the be
 
 lucena takes 0.90 times shakmaty's time to play a move and hash the result, the work that compares like with like. For the hash of a position it takes 0.04 times shakmaty's time, which measures a hash kept and read against one computed from the board, not two ways of computing it: lucena pays for its hash in play, in the row above. None of the six positions has an en passant square, so lucena reads its kept hash without looking for a legal capture.
 
-lucena alone (`crates/lucena/benches/zobrist.rs`), same build: the hash of each position, every legal move played with `play_unchecked` and its hash taken, and, for reference, `Position::from_setup`, lucena's only way to a hash without a position, which computes the hash from scratch together with the validation, the checkers and the pins.
+lucena alone (`lucena/benches/zobrist.rs`), same build: the hash of each position, every legal move played with `play_unchecked` and its hash taken, and, for reference, `Position::from_setup`, lucena's only way to a hash without a position, which computes the hash from scratch together with the validation, the checkers and the pins.
 
 | Position | `zobrist()` | every legal move played and hashed | `from_setup` |
 |---|---|---|---|
@@ -75,7 +75,7 @@ lucena alone (`crates/lucena/benches/zobrist.rs`), same build: the hash of each 
 
 ### Notation
 
-Criterion medians on an AMD Ryzen 7 7840HS, commit 3784dfc, rustc 1.99.0, the same bench profile and library versions; the comparison bench was run twice around lucena's notation bench, back to back, and its two runs agree within 2.4 %. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. lucena uses `San::from_move`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal` (`crates/lucena-conformance/benches/comparison.rs`).
+Criterion medians on an AMD Ryzen 7 7840HS, commit 3784dfc, rustc 1.99.0, the same bench profile and library versions; the comparison bench was run twice around lucena's notation bench, back to back, and its two runs agree within 2.4 %. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. lucena uses `San::from_move`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal` (`lucena-conformance/benches/comparison.rs`).
 
 | Work | lucena | shakmaty | chess |
 |---|---|---|---|
@@ -85,7 +85,7 @@ Criterion medians on an AMD Ryzen 7 7840HS, commit 3784dfc, rustc 1.99.0, the sa
 
 lucena takes 0.81 times shakmaty's time to write SAN, 0.61 times to convert SAN, and 0.67 times to convert UCI. chess refuses the four promotions with capture `dxc8=Q`, `dxc8=R`, `dxc8=B` and `dxc8=N` of position 5, and returns an error for them inside its timing.
 
-lucena alone (`crates/lucena/benches/notation.rs`), same machine and build:
+lucena alone (`lucena/benches/notation.rs`), same machine and build:
 
 | Position | every legal move written as SAN | its SAN converted to the move | its UCI converted to the move |
 |---|---|---|---|
@@ -100,7 +100,7 @@ The UCI medians of this bench move with the layout of its binary: on the same co
 
 ### PGN reading
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around lucena-pgn's bench, back to back, the figures being the mean of the two runs' medians, which agree within 1.3 %. The input is the corpus of the conformance tests, `crates/lucena-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `crates/lucena-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by lucena's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`crates/lucena-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around lucena-pgn's bench, back to back, the figures being the mean of the two runs' medians, which agree within 1.3 %. The input is the corpus of the conformance tests, `lucena-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `lucena-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by lucena's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`lucena-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
 
 | Work | lucena | pgn-reader | lucena's time over pgn-reader's |
 |---|---|---|---|
@@ -109,19 +109,19 @@ Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, ru
 
 lucena takes 0.93 times pgn-reader's time to read the corpus and 0.92 times to replay it. Replaying costs lucena 39.50 ms more than tokenizing, and pgn-reader with shakmaty 43.01 ms.
 
-lucena alone (`crates/lucena-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 15.12 ms (674.2 MiB/s), replaying it 52.30 ms (194.9 MiB/s).
+lucena alone (`lucena-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 15.12 ms (674.2 MiB/s), replaying it 52.30 ms (194.9 MiB/s).
 
 The tokenizer runs at about four instructions a cycle, so its speed follows the instructions it executes, and those follow what the compiler inlines into the reader's loop, which differs from one binary to another. The scans of blanks, words and tag values, the reading of a move alone and the common shapes of a SAN are therefore inlined explicitly, and their rare cases kept out of line. Counted with `perf stat` in a loop outside criterion that tokenizes the corpus once a pass, at commit b4e4a88, lucena takes 81M cycles and 337M instructions a pass, pgn-reader 84M cycles and 339M instructions.
 
 ### PGN games skipped
 
-A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians on an Apple M5 Pro, commit a48f17b, rustc 1.99.0, the bench profile, criterion 0.8.2 with one second of warm-up and three of measurement, pgn-reader 0.29.2: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`crates/lucena-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 3 %. They are not comparable with the figures above, taken on another machine.
+A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians on an Apple M5 Pro, commit a48f17b, rustc 1.99.0, the bench profile, criterion 0.8.2 with one second of warm-up and three of measurement, pgn-reader 0.29.2: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`lucena-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 3 %. They are not comparable with the figures above, taken on another machine.
 
 | Work | lucena | pgn-reader | lucena's time over pgn-reader's |
 |---|---|---|---|
 | The corpus read for its tags, every movetext skipped | 4.01 ms, 2.48 GiB/s, 3.56 million games/s | 4.07 ms, 2.44 GiB/s, 3.51 million games/s | 0.98 |
 
-lucena alone (`crates/lucena-pgn/benches/reading.rs`), same machine, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
+lucena alone (`lucena-pgn/benches/reading.rs`), same machine, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
 
 | Work | split into words | in one scan | change |
 |---|---|---|---|
@@ -131,4 +131,4 @@ lucena alone (`crates/lucena-pgn/benches/reading.rs`), same machine, its build t
 
 The one scan leaves the reader's loop unchanged: tokenizing and replaying move with the layout of the build, by a few percent.
 
-`just perft`, every published count of `crates/lucena-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 14.9 s of tests on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0.
+`just perft`, every published count of `lucena-conformance/tests/fixtures/` (about 17 billion leaves, counted in bulk, one thread per position): 14.9 s of tests on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0.

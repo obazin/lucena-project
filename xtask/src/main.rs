@@ -1,6 +1,6 @@
 //! The repository's own tooling, run as `cargo run --package xtask -- <command>`, or through the `Justfile`.
 //!
-//! `audit` measures the workspace with tools and scores it with fixed thresholds; `audit --rules-only` runs the rule checks alone, as the pre-commit hook does. `docs/audit.md` describes both. `magics` searches the magic numbers of lucena's slider attack tables and writes them to `crates/lucena/src/attacks/magic_numbers.rs`.
+//! `audit` measures the workspace with tools and scores it with fixed thresholds; `audit --rules-only` runs the rule checks alone, as the pre-commit hook does. `docs/audit.md` describes both. `magics` searches the magic numbers of lucena's slider attack tables and writes them to `lucena/src/attacks/magic_numbers.rs`.
 
 mod audit;
 mod commands;

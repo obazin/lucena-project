@@ -80,8 +80,8 @@ mod tests {
 
     #[test]
     fn path_like_spans_are_kept_and_code_is_not() {
-        let text = "See `docs/audit.md`, `Cargo.toml` and `crates/`.\nNot `cargo test`, `serde_json::Value`, `crates/*/src`, `<date>.md`, `--files`, `/audit` or [`label.md`](label.md).\n```\n`inside/a/block.rs`\n```\n";
+        let text = "See `docs/audit.md`, `Cargo.toml` and `lucena/docs/`.\nNot `cargo test`, `serde_json::Value`, `lucena/*/tests`, `<date>.md`, `--files`, `/audit` or [`label.md`](label.md).\n```\n`inside/a/block.rs`\n```\n";
         let spans: Vec<&str> = references(text).into_iter().map(|(_, span)| span).collect();
-        assert_eq!(spans, vec!["docs/audit.md", "Cargo.toml", "crates/"]);
+        assert_eq!(spans, vec!["docs/audit.md", "Cargo.toml", "lucena/docs/"]);
     }
 }

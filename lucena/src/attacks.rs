@@ -1,6 +1,6 @@
 //! Attack tables: the squares each piece attacks from each square.
 //!
-//! Finding checks and generating moves ask, again and again, which squares a piece attacks; the tables answer with one lookup. They are computed at compile time by `const fn`, so there is no initialisation at run time (`.claude/rules/performance.md`). They stay inside the crate: `docs/scope.md` leaves public attack tables out.
+//! Finding checks and generating moves ask, again and again, which squares a piece attacks; the tables answer with one lookup. They are computed at compile time by `const fn`, so there is no initialisation at run time (`.claude/rules/performance.md`). They stay inside the crate: `lucena/docs/scope.md` leaves public attack tables out.
 
 use crate::{Bitboard, Board, Color, File, Rank, Role, Square};
 

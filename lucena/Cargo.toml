@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 keywords = ["chess", "move-generation", "bitboard", "fen", "san"]
 categories = ["game-engines"]
+# The documents and the fuzz targets serve the repository, not the published crate.
+exclude = ["/docs", "/fuzz"]
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }

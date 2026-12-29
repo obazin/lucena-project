@@ -1,6 +1,6 @@
 //! The rule checks: what the rules of `.claude/rules/` state that a search of the files can verify.
 //!
-//! The source checks read the crates under `crates/`; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files.
+//! The source checks read every crate but the tooling, `xtask`, whose own checks name what they search for; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,7 +8,7 @@ use std::fmt;
 use crate::workspace::{self, has_extension};
 
 /// The only member allowed to depend on the GPL-licensed crates, for differential tests (`.claude/rules/clean-room.md`).
-const CONFORMANCE_CRATE: &str = "crates/lucena-conformance/";
+const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 /// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 
@@ -48,7 +48,7 @@ pub(crate) fn check(files: &[String], only: Option<&[String]>) -> Result<Vec<Vio
         if path.ends_with("Cargo.toml") {
             violations.extend(clean_room_manifest(path, &text));
         }
-        if has_extension(path, "rs") && path.starts_with("crates/") {
+        if has_extension(path, "rs") && !path.starts_with("xtask/") {
             violations.extend(source_rules(path, &text));
         }
         if has_extension(path, "md") && !path.starts_with("audit/") {
@@ -266,34 +266,28 @@ mod tests {
     #[test]
     fn a_gpl_crate_is_refused_outside_the_conformance_crate() {
         let manifest = "[dependencies]\nshakmaty = \"0.30\"\n";
-        assert_eq!(clean_room_manifest("crates/lucena/Cargo.toml", manifest).len(), 1);
-        assert!(clean_room_manifest("crates/lucena-conformance/Cargo.toml", manifest).is_empty());
-        assert_eq!(
-            source_rules("crates/lucena/src/lib.rs", "use shakmaty::Chess;\n").len(),
-            1
-        );
+        assert_eq!(clean_room_manifest("lucena/Cargo.toml", manifest).len(), 1);
+        assert!(clean_room_manifest("lucena-conformance/Cargo.toml", manifest).is_empty());
+        assert_eq!(source_rules("lucena/src/lib.rs", "use shakmaty::Chess;\n").len(), 1);
     }
 
     #[test]
     fn unsafe_needs_a_safety_comment() {
-        assert_eq!(
-            source_rules("crates/lucena/src/lib.rs", "let x = unsafe { f() };\n").len(),
-            1
-        );
+        assert_eq!(source_rules("lucena/src/lib.rs", "let x = unsafe { f() };\n").len(), 1);
         assert!(
             source_rules(
-                "crates/lucena/src/lib.rs",
+                "lucena/src/lib.rs",
                 "// SAFETY: f has no precondition.\nlet x = unsafe { f() };\n"
             )
             .is_empty()
         );
-        assert!(source_rules("crates/lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
+        assert!(source_rules("lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
     }
 
     #[test]
     fn a_skipped_test_is_refused() {
         assert_eq!(
-            source_rules("crates/lucena/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
+            source_rules("lucena/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
             1
         );
     }
@@ -307,12 +301,12 @@ mod tests {
 
     #[test]
     fn the_rule_index_matches_the_rule_files() {
-        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `crates/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`docs/scope.md`](docs/scope.md) | What lucena provides |\n";
+        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `lucena/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`lucena/docs/scope.md`](lucena/docs/scope.md) | What lucena provides |\n";
         let rules = vec![
             ("git.md".to_owned(), "# Git\n".to_owned()),
             (
                 "testing.md".to_owned(),
-                "---\npaths:\n    - 'crates/**'\n    - 'xtask/**'\n---\n".to_owned(),
+                "---\npaths:\n    - 'lucena/**'\n    - 'xtask/**'\n---\n".to_owned(),
             ),
             ("new.md".to_owned(), "# New\n".to_owned()),
         ];

@@ -1,6 +1,6 @@
-//! Benchmarks of lucena's Zobrist hash (`docs/performance.md`) on the Chess Programming Wiki's six perft positions: the hash of a position, every legal move played and the new position's hash taken, and, for reference, a position built from its setup, its hash computed from scratch with the validation.
+//! Benchmarks of lucena's Zobrist hash (`lucena/docs/performance.md`) on the Chess Programming Wiki's six perft positions: the hash of a position, every legal move played and the new position's hash taken, and, for reference, a position built from its setup, its hash computed from scratch with the validation.
 //!
-//! `just bench` runs them with the bench profile; the comparison with shakmaty lives in `crates/lucena-conformance/benches/comparison.rs`.
+//! `just bench` runs them with the bench profile; the comparison with shakmaty lives in `lucena-conformance/benches/comparison.rs`.
 
 #![expect(
     clippy::panic,

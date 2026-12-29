@@ -4,7 +4,7 @@ Date: 2026-12-21. Status: accepted.
 
 ## Context
 
-Legal moves are generated into a fixed-capacity list on the stack, never the heap (`docs/design.md`). Its capacity must hold every legal move of every position lucena accepts, or a move would be lost. 218 is the most legal moves a position reachable from the starting one can have, but decision 0003 accepts positions no game reaches, within bounds on the pieces and the checkers, and left open whether such a position can have more than 218. Settling that by search would prove a figure for one set of bounds only; a count from the bounds themselves holds for every position they admit.
+Legal moves are generated into a fixed-capacity list on the stack, never the heap (`lucena/docs/design.md`). Its capacity must hold every legal move of every position lucena accepts, or a move would be lost. 218 is the most legal moves a position reachable from the starting one can have, but decision 0003 accepts positions no game reaches, within bounds on the pieces and the checkers, and left open whether such a position can have more than 218. Settling that by search would prove a figure for one set of bounds only; a count from the bounds themselves holds for every position they admit.
 
 ## Decision
 

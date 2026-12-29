@@ -1,6 +1,6 @@
-//! Benchmarks of lucena-pgn's hot paths (`docs/performance.md`): the corpus of 14,280 games read with a visitor touching every event, its tags read and its movetexts skipped, and its main lines replayed.
+//! Benchmarks of lucena-pgn's hot paths (`lucena/docs/performance.md`): the corpus of 14,280 games read with a visitor touching every event, its tags read and its movetexts skipped, and its main lines replayed.
 //!
-//! `just bench` runs them with the bench profile; the comparison with pgn-reader lives in `crates/lucena-conformance/benches/comparison.rs`.
+//! `just bench` runs them with the bench profile; the comparison with pgn-reader lives in `lucena-conformance/benches/comparison.rs`.
 
 use std::hint::black_box;
 
@@ -8,7 +8,7 @@ use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use lucena::{Move, Position, San};
 use lucena_pgn::{Control, GameResult, Nag, PgnError, Reader, Replay, ReplayHandler, Visitor};
 
-/// The corpus of the conformance tests: 14,280 games of FIDE events (`crates/lucena-conformance/tests/fixtures/README.md`).
+/// The corpus of the conformance tests: 14,280 games of FIDE events (`lucena-conformance/tests/fixtures/README.md`).
 const CORPUS: &[u8] = include_bytes!("../../lucena-conformance/tests/fixtures/sample.pgn");
 
 /// The number of games of the corpus.

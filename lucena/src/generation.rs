@@ -1,6 +1,6 @@
 //! Legal move generation: the moves of a position that leave the mover's king safe.
 //!
-//! Legality is settled while generating, never by playing a move and testing it (`docs/design.md`). Two masks do it, from what the position caches: under a single check, a piece other than the king may only capture the checker or step between it and the king; a pinned piece may only move along the line through its king and its pinner. Under a double check only the king moves. The king's own destinations are tested with the king taken off the board, so it cannot step away along the line of a slider that checks it.
+//! Legality is settled while generating, never by playing a move and testing it (`lucena/docs/design.md`). Two masks do it, from what the position caches: under a single check, a piece other than the king may only capture the checker or step between it and the king; a pinned piece may only move along the line through its king and its pinner. Under a double check only the king moves. The king's own destinations are tested with the king taken off the board, so it cannot step away along the line of a slider that checks it.
 
 use crate::attacks::{
     attackers, attackers_through, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks,

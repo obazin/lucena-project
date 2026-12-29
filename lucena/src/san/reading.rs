@@ -1,4 +1,4 @@
-//! Reading a SAN from its bytes, left to right, to the letter of the PGN standard or with the departures of the lenient reader (`docs/decisions/0008-san-is-read-strictly-or-leniently.md`): the grammar of [`San::parse_bytes`] and [`San::parse_bytes_lenient`].
+//! Reading a SAN from its bytes, left to right, to the letter of the PGN standard or with the departures of the lenient reader (`lucena/docs/decisions/0008-san-is-read-strictly-or-leniently.md`): the grammar of [`San::parse_bytes`] and [`San::parse_bytes_lenient`].
 
 use super::{LONGEST, Movement, San, SanSyntaxError, Suffix};
 use crate::{CastlingSide, File, Rank, Role, Square};

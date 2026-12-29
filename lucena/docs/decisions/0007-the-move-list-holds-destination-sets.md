@@ -19,4 +19,4 @@ Decision 0005 sized a list of moves at 321, enough for every position lucena acc
 
 - The list takes 440 bytes of stack instead of 1,288, and is `Copy`.
 - `MoveList` no longer dereferences to `[Move]`: a caller iterates it, or calls `len`, `get` or `contains`. The iteration order stays unspecified.
-- The idea comes from jordanbray/chess (MIT, `NOTICE.md`); no code is copied.
+- The idea comes from jordanbray/chess (MIT, `lucena/NOTICE.md`); no code is copied.

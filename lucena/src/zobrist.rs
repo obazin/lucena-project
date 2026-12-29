@@ -1,6 +1,6 @@
 //! Zobrist hashing: a 64-bit value standing for a position, on the PolyGlot key table.
 //!
-//! A program that stores positions, finds repetitions or looks a position up in an opening book compares hashes instead of whole positions. lucena's hash is the exclusive or of one key of the PolyGlot book format for each piece on its square, each castling right held, the en passant file when a capture there is legal, and White to move, so its values are those PolyGlot books are indexed by (`docs/decisions/0009-the-zobrist-hash-is-polyglot-s-with-a-legal-en-passant.md`). A [`Zobrist`] is read from a position with `Position::zobrist`.
+//! A program that stores positions, finds repetitions or looks a position up in an opening book compares hashes instead of whole positions. lucena's hash is the exclusive or of one key of the PolyGlot book format for each piece on its square, each castling right held, the en passant file when a capture there is legal, and White to move, so its values are those PolyGlot books are indexed by (`lucena/docs/decisions/0009-the-zobrist-hash-is-polyglot-s-with-a-legal-en-passant.md`). A [`Zobrist`] is read from a position with `Position::zobrist`.
 
 use core::fmt::{self, Formatter, LowerHex};
 
