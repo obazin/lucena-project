@@ -3,14 +3,14 @@ pub use crate::geometry::{
 };
 pub use crate::material::{BoardMaterial, MaterialCount};
 pub use crate::strategy::StrategicalCharacteristics;
-pub use judith::{Bitboard, Board, Color, File, Piece, Rank, Role, San, Setup, Square};
-pub use judith_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
+pub use lucena::{Bitboard, Board, Color, File, Piece, Rank, Role, San, Setup, Square};
+pub use lucena_pgn::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
 
 mod geometry;
 mod material;
 mod strategy;
 
-pub type Chess = judith::Position;
+pub type Chess = lucena::Position;
 
 /// The position a FEN describes, or `None` when the text is not a FEN or the
 /// position it describes is illegal (no king, the side not to move in check…).

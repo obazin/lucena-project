@@ -1,5 +1,5 @@
 use crate::Chess;
-use judith::{Color, Material, Role};
+use lucena::{Color, Material, Role};
 
 pub type BoardMaterial = Material;
 
