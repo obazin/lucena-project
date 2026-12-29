@@ -6,7 +6,7 @@
 //!
 //! ```
 //! use lucena::San;
-//! use lucena_pgn::{Control, Reader, Visitor};
+//! use edwards::{Control, Reader, Visitor};
 //!
 //! /// The number of tags of each game, and its moves, each written in the standard's form.
 //! #[derive(Default)]

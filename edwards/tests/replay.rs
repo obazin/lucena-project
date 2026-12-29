@@ -1,7 +1,7 @@
 //! The replayer against hand-written fixtures: each main-line move with the position before it, written as FEN, and the final position and result, checked against the FENs of the PGN standard (section 16.1.4) and FENs traced by hand from its movetext, each move's origin and destination read from the board.
 
+use edwards::{Control, GameResult, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 use lucena::{Color, FenError, FenSyntaxError, Move, Position, PositionError, San, SanError, Uci};
-use lucena_pgn::{Control, GameResult, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 
 /// One call the replayer made to the handler, positions written as FEN.
 #[derive(Clone, PartialEq, Eq, Debug)]

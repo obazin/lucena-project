@@ -1,7 +1,7 @@
 //! The traits every program may rely on, checked at compile time: a change that loses one, a breaking change of the API, fails the build.
 
+use edwards::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 use lucena::Position;
-use lucena_pgn::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler};
 
 /// Compiles only for a type that threads can share and send, and that can be moved once pinned.
 const fn is_send_sync_and_unpin<T: Send + Sync + Unpin>() {}

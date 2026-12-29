@@ -1,10 +1,10 @@
-//! Fuzzes lucena-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `lucena-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN lucena writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes edwards's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `edwards/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN lucena writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 
+use edwards::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler};
 use libfuzzer_sys::fuzz_target;
 use lucena::{Move, Position, Role, San};
-use lucena_pgn::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler};
 
 /// Whether `chess_move` is a move `san` names: castling to its side, or a move that is not castling, by the role, to the destination and with the promotion written, from the origin's file and rank where the SAN writes them, a pawn's file being the destination's when none is written.
 fn names(san: San, chess_move: Move) -> bool {

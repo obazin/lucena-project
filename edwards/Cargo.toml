@@ -1,5 +1,5 @@
 [package]
-name = "lucena-pgn"
+name = "edwards"
 description = "Streaming PGN reader with a visitor interface, built on lucena."
 version.workspace = true
 edition.workspace = true

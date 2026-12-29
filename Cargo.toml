@@ -1,5 +1,5 @@
 [workspace]
-members = ["lucena", "lucena-pgn", "lucena-conformance", "xtask"]
+members = ["lucena", "edwards", "lucena-conformance", "xtask"]
 resolver = "3"
 
 [workspace.package]
@@ -11,7 +11,7 @@ repository = "https://github.com/obazin/lucena-project"
 
 [workspace.dependencies]
 lucena = { path = "lucena", version = "0.0.0" }
-lucena-pgn = { path = "lucena-pgn", version = "0.0.0" }
+edwards = { path = "edwards", version = "0.0.0" }
 
 # Lints every member opts into with `[lints] workspace = true`. Clippy runs with
 # `-D warnings` in the gates (.claude/rules/quality-gates.md), so a warning here

@@ -2,8 +2,8 @@
 
 use core::fmt::{self, Debug, Formatter};
 
+use edwards::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Visitor};
 use lucena::{San, SanSyntaxError};
-use lucena_pgn::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Visitor};
 
 /// Bytes of the input, shown as escaped ASCII when a test fails.
 #[derive(Clone, PartialEq, Eq)]

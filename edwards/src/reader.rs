@@ -69,7 +69,7 @@ impl<'input> Reader<'input> {
     /// A game ends at its result, where a tag section starts after its movetext or a tag of the Seven Tag Roster comes again (its result missing), or at the end of the input. Comments followed by a tag, before or among the tags, or by stray text after a tag on its line, are the tag section's, and those before a tag that starts the next game are that game's; others begin the movetext. Closed comments with nothing after them belong to no game.
     ///
     /// ```
-    /// use lucena_pgn::{Control, GameResult, Reader, Visitor};
+    /// use edwards::{Control, GameResult, Reader, Visitor};
     ///
     /// /// The `Event` tag and the result of each game.
     /// #[derive(Default)]

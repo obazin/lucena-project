@@ -1,7 +1,7 @@
 ---
 paths:
     - 'lucena/**'
-    - 'lucena-pgn/**'
+    - 'edwards/**'
 ---
 
 # The public API

@@ -9,8 +9,8 @@
 use core::fmt::{self, Debug, Formatter};
 use core::ops::ControlFlow;
 
+use edwards::{Control, GameResult, Nag, PgnError, Reader, Replay, ReplayError, ReplayHandler, Visitor};
 use lucena::{Move, Position, San};
-use lucena_pgn::{Control, GameResult, Nag, PgnError, Reader, Replay, ReplayError, ReplayHandler, Visitor};
 use pgn_reader::{KnownOutcome, Outcome, RawComment, RawTag, SanPlus, Skip};
 use shakmaty::fen::Fen;
 use shakmaty::zobrist::Zobrist64;
@@ -29,74 +29,71 @@ const GAMES: usize = if cfg!(debug_assertions) { 500 } else { CORPUS_GAMES };
 const QUIRK_FIXTURES: [(&str, &[u8]); 20] = [
     (
         "adjacent-games.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/adjacent-games.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/adjacent-games.pgn"),
     ),
     (
         "byte-order-mark.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/byte-order-mark.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/byte-order-mark.pgn"),
     ),
     (
         "comments.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/comments.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/comments.pgn"),
     ),
     (
         "errors/invalid-nag.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/invalid-nag.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/invalid-nag.pgn"),
     ),
     (
         "errors/invalid-san.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/invalid-san.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/invalid-san.pgn"),
     ),
     (
         "errors/malformed-tag.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/malformed-tag.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/malformed-tag.pgn"),
     ),
     (
         "errors/result-in-variation.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/result-in-variation.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/result-in-variation.pgn"),
     ),
     (
         "errors/unclosed-variation.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/unclosed-variation.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/unclosed-variation.pgn"),
     ),
     (
         "errors/unmatched-closing-parenthesis.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/unmatched-closing-parenthesis.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/unmatched-closing-parenthesis.pgn"),
     ),
     (
         "errors/unterminated-comment.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/unterminated-comment.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/unterminated-comment.pgn"),
     ),
     (
         "errors/unterminated-tag-value.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/errors/unterminated-tag-value.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/errors/unterminated-tag-value.pgn"),
     ),
-    (
-        "glyphs.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/glyphs.pgn"),
-    ),
+    ("glyphs.pgn", include_bytes!("../../edwards/tests/fixtures/glyphs.pgn")),
     (
         "missing-result.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/missing-result.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/missing-result.pgn"),
     ),
-    ("moves.pgn", include_bytes!("../../lucena-pgn/tests/fixtures/moves.pgn")),
-    ("nags.pgn", include_bytes!("../../lucena-pgn/tests/fixtures/nags.pgn")),
+    ("moves.pgn", include_bytes!("../../edwards/tests/fixtures/moves.pgn")),
+    ("nags.pgn", include_bytes!("../../edwards/tests/fixtures/nags.pgn")),
     (
         "no-tags.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/no-tags.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/no-tags.pgn"),
     ),
     (
         "punctuation.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/punctuation.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/punctuation.pgn"),
     ),
     (
         "results.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/results.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/results.pgn"),
     ),
-    ("tags.pgn", include_bytes!("../../lucena-pgn/tests/fixtures/tags.pgn")),
+    ("tags.pgn", include_bytes!("../../edwards/tests/fixtures/tags.pgn")),
     (
         "variations.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/variations.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/variations.pgn"),
     ),
 ];
 
@@ -496,7 +493,7 @@ const REFUSED: [(&str, &str); 1] = [(
     "lucena reports a brace comment left open, which ends the game with the input (decision 0010); pgn-reader stops with an error",
 )];
 
-/// The faults lucena reports in each quirk fixture, counted from its bytes; a fixture not named holds none. The faults are left out of the comparison, pgn-reader reporting none, and their kinds and offsets are checked by lucena-pgn's own tests.
+/// The faults lucena reports in each quirk fixture, counted from its bytes; a fixture not named holds none. The faults are left out of the comparison, pgn-reader reporting none, and their kinds and offsets are checked by edwards's own tests.
 const FAULTS: [(&str, usize); 9] = [
     // $256, a $ alone and a NAG past a byte.
     ("errors/invalid-nag.pgn", 3),
@@ -804,50 +801,50 @@ fn the_corpus_replays_as_shakmaty_plays_it() {
 const REPLAYED_FIXTURES: [(&str, &[u8]); 14] = [
     (
         "replay/rules.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/replay/rules.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/replay/rules.pgn"),
     ),
     ("annotated.pgn", include_bytes!("fixtures/annotated.pgn")),
     (
         "replay/punctuation.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/replay/punctuation.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/replay/punctuation.pgn"),
     ),
     (
         "replay/standard-example.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/replay/standard-example.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/replay/standard-example.pgn"),
     ),
     (
         "replay/variation.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/replay/variation.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/replay/variation.pgn"),
     ),
     (
         "replay/fen-start.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/replay/fen-start.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/replay/fen-start.pgn"),
     ),
     (
         "variations.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/variations.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/variations.pgn"),
     ),
     (
         "results.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/results.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/results.pgn"),
     ),
     (
         "missing-result.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/missing-result.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/missing-result.pgn"),
     ),
     (
         "comments.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/comments.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/comments.pgn"),
     ),
     (
         "no-tags.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/no-tags.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/no-tags.pgn"),
     ),
-    ("nags.pgn", include_bytes!("../../lucena-pgn/tests/fixtures/nags.pgn")),
-    ("tags.pgn", include_bytes!("../../lucena-pgn/tests/fixtures/tags.pgn")),
+    ("nags.pgn", include_bytes!("../../edwards/tests/fixtures/nags.pgn")),
+    ("tags.pgn", include_bytes!("../../edwards/tests/fixtures/tags.pgn")),
     (
         "byte-order-mark.pgn",
-        include_bytes!("../../lucena-pgn/tests/fixtures/byte-order-mark.pgn"),
+        include_bytes!("../../edwards/tests/fixtures/byte-order-mark.pgn"),
     ),
 ];
 

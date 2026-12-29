@@ -1,9 +1,7 @@
 //! Input that must not panic, overflow the stack or stop the reader from advancing (`.claude/rules/testing.md`): every fixture cut at every byte, deep nesting and long runs, and random and mutated input from a fixed seed, read by the reader under each control and replayed by the replayer, whose moves are checked legal, the only legal moves their SAN names, and read back from the SAN lucena writes for them; and the games found, the same whether their movetexts are read or skipped.
 
+use edwards::{Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler, Visitor};
 use lucena::{Move, Position, Role, San};
-use lucena_pgn::{
-    Control, GameResult, Nag, PgnError, PgnErrorKind, Reader, Replay, ReplayError, ReplayHandler, Visitor,
-};
 
 /// The hand-written fixtures of `tests/fixtures`, the replay's among them.
 const FIXTURES: [&[u8]; 29] = [

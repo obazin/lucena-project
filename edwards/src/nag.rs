@@ -5,7 +5,7 @@ use core::fmt::{self, Display, Formatter};
 /// A numeric annotation glyph, `$` and a number from 0 to 255 in a movetext (PGN standard, section 8.2.4): `$1` a good move, `$2` a poor one, `$14` a slight advantage for White, and so on.
 ///
 /// ```
-/// use lucena_pgn::Nag;
+/// use edwards::Nag;
 ///
 /// assert_eq!(Nag::new(14).value(), 14);
 /// assert_eq!(Nag::new(14).to_string(), "$14");

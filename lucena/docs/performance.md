@@ -2,7 +2,7 @@
 
 ## What is measured
 
-The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena, shakmaty and chess on the same machine (lucena and shakmaty alone for the hash, chess's hash being another), and on lucena-pgn and pgn-reader for PGN reading.
+The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena, shakmaty and chess on the same machine (lucena and shakmaty alone for the hash, chess's hash being another), and on edwards and pgn-reader for PGN reading.
 
 ## How
 
@@ -100,7 +100,7 @@ The UCI medians of this bench move with the layout of its binary: on the same co
 
 ### PGN reading
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around lucena-pgn's bench, back to back, the figures being the mean of the two runs' medians, which agree within 1.3 %. The input is the corpus of the conformance tests, `lucena-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `lucena-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by lucena's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`lucena-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, rustc 1.99.0, the bench profile, criterion 0.8.2, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around edwards's bench, back to back, the figures being the mean of the two runs' medians, which agree within 1.3 %. The input is the corpus of the conformance tests, `lucena-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `lucena-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by lucena's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`lucena-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
 
 | Work | lucena | pgn-reader | lucena's time over pgn-reader's |
 |---|---|---|---|
@@ -109,7 +109,7 @@ Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9bcb31f, ru
 
 lucena takes 0.93 times pgn-reader's time to read the corpus and 0.92 times to replay it. Replaying costs lucena 39.50 ms more than tokenizing, and pgn-reader with shakmaty 43.01 ms.
 
-lucena alone (`lucena-pgn/benches/reading.rs`), same machine and build: tokenizing the corpus 15.12 ms (674.2 MiB/s), replaying it 52.30 ms (194.9 MiB/s).
+lucena alone (`edwards/benches/reading.rs`), same machine and build: tokenizing the corpus 15.12 ms (674.2 MiB/s), replaying it 52.30 ms (194.9 MiB/s).
 
 The tokenizer runs at about four instructions a cycle, so its speed follows the instructions it executes, and those follow what the compiler inlines into the reader's loop, which differs from one binary to another. The scans of blanks, words and tag values, the reading of a move alone and the common shapes of a SAN are therefore inlined explicitly, and their rare cases kept out of line. Counted with `perf stat` in a loop outside criterion that tokenizes the corpus once a pass, at commit b4e4a88, lucena takes 81M cycles and 337M instructions a pass, pgn-reader 84M cycles and 339M instructions.
 
@@ -121,7 +121,7 @@ A program that chooses games by their tags skips the movetext of the others with
 |---|---|---|---|
 | The corpus read for its tags, every movetext skipped | 4.01 ms, 2.48 GiB/s, 3.56 million games/s | 4.07 ms, 2.44 GiB/s, 3.51 million games/s | 0.98 |
 
-lucena alone (`lucena-pgn/benches/reading.rs`), same machine, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
+lucena alone (`edwards/benches/reading.rs`), same machine, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
 
 | Work | split into words | in one scan | change |
 |---|---|---|---|

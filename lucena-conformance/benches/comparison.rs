@@ -1,4 +1,4 @@
-//! The same work on lucena, shakmaty and chess, on the same machine (`lucena/docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on lucena-pgn and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
+//! The same work on lucena, shakmaty and chess, on the same machine (`lucena/docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -512,47 +512,47 @@ struct LucenaCounting {
     faults: u64,
 }
 
-impl<'input> lucena_pgn::Visitor<'input> for LucenaCounting {
+impl<'input> edwards::Visitor<'input> for LucenaCounting {
     type Output = ();
 
-    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> lucena_pgn::Control {
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> edwards::Control {
         self.counts.tags += 1;
         self.counts.tag_bytes += length(name) + length(value);
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn comment(&mut self, _comment: &'input [u8]) -> lucena_pgn::Control {
+    fn comment(&mut self, _comment: &'input [u8]) -> edwards::Control {
         self.counts.comments += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn san(&mut self, san: San, _token: &'input [u8]) -> lucena_pgn::Control {
+    fn san(&mut self, san: San, _token: &'input [u8]) -> edwards::Control {
         black_box(san);
         self.counts.moves += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn nag(&mut self, nag: lucena_pgn::Nag) -> lucena_pgn::Control {
+    fn nag(&mut self, nag: edwards::Nag) -> edwards::Control {
         black_box(nag);
         self.counts.nags += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn begin_variation(&mut self) -> lucena_pgn::Control {
+    fn begin_variation(&mut self) -> edwards::Control {
         self.counts.variations += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn result(&mut self, result: lucena_pgn::GameResult) -> lucena_pgn::Control {
+    fn result(&mut self, result: edwards::GameResult) -> edwards::Control {
         black_box(result);
         self.counts.results += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn error(&mut self, error: lucena_pgn::PgnError) -> lucena_pgn::Control {
+    fn error(&mut self, error: edwards::PgnError) -> edwards::Control {
         black_box(error);
         self.faults += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
     fn end_game(&mut self) {
@@ -620,7 +620,7 @@ impl pgn_reader::Visitor for ReferenceCounting {
 
 /// Every event of `input` read by lucena, counted, with the faults it reports.
 fn lucena_tokenize(input: &[u8]) -> (Counts, u64) {
-    let mut reader = lucena_pgn::Reader::new(input);
+    let mut reader = edwards::Reader::new(input);
     let mut visitor = LucenaCounting::default();
     while reader.read_game(&mut visitor).is_some() {}
     (visitor.counts, visitor.faults)
@@ -670,17 +670,17 @@ struct LucenaSkipping {
     counts: Counts,
 }
 
-impl<'input> lucena_pgn::Visitor<'input> for LucenaSkipping {
+impl<'input> edwards::Visitor<'input> for LucenaSkipping {
     type Output = ();
 
-    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> lucena_pgn::Control {
+    fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> edwards::Control {
         self.counts.tags += 1;
         self.counts.tag_bytes += length(name) + length(value);
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn begin_movetext(&mut self) -> lucena_pgn::Control {
-        lucena_pgn::Control::Skip
+    fn begin_movetext(&mut self) -> edwards::Control {
+        edwards::Control::Skip
     }
 
     fn end_game(&mut self) {
@@ -719,7 +719,7 @@ impl pgn_reader::Visitor for ReferenceSkipping {
 
 /// The games and the tags of `input` read by lucena, counted, the movetexts skipped.
 fn lucena_skip(input: &[u8]) -> Counts {
-    let mut reader = lucena_pgn::Reader::new(input);
+    let mut reader = edwards::Reader::new(input);
     let mut visitor = LucenaSkipping::default();
     while reader.read_game(&mut visitor).is_some() {}
     visitor.counts
@@ -767,16 +767,16 @@ struct LucenaPlaying {
     moves: u64,
 }
 
-impl lucena_pgn::ReplayHandler<'_> for LucenaPlaying {
+impl edwards::ReplayHandler<'_> for LucenaPlaying {
     type Output = Position;
 
-    fn chess_move(&mut self, _position: &Position, chess_move: lucena::Move, _san: San) -> lucena_pgn::Control {
+    fn chess_move(&mut self, _position: &Position, chess_move: lucena::Move, _san: San) -> edwards::Control {
         black_box(chess_move);
         self.moves += 1;
-        lucena_pgn::Control::Continue
+        edwards::Control::Continue
     }
 
-    fn end_game(&mut self, position: &Position, _result: Option<lucena_pgn::GameResult>) -> Position {
+    fn end_game(&mut self, position: &Position, _result: Option<edwards::GameResult>) -> Position {
         *position
     }
 }
@@ -843,8 +843,8 @@ impl pgn_reader::Visitor for ReferencePlaying {
 
 /// lucena's replay of `input`: each game's final position given to `each`, and the moves played.
 fn lucena_replay(input: &[u8], mut each: impl FnMut(&Position)) -> u64 {
-    let mut reader = lucena_pgn::Reader::new(input);
-    let mut replay = lucena_pgn::Replay::new(LucenaPlaying::default());
+    let mut reader = edwards::Reader::new(input);
+    let mut replay = edwards::Replay::new(LucenaPlaying::default());
     while let Some(position) = reader.read_game(&mut replay) {
         each(&position);
     }

@@ -1,7 +1,7 @@
 ---
 paths:
     - 'lucena/**'
-    - 'lucena-pgn/**'
+    - 'edwards/**'
     - 'lucena-conformance/**'
     - 'xtask/**'
 ---

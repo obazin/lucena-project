@@ -42,7 +42,7 @@ pub trait ReplayHandler<'input> {
 ///
 /// ```
 /// use lucena::{Move, Position, San};
-/// use lucena_pgn::{Control, GameResult, Reader, Replay, ReplayHandler};
+/// use edwards::{Control, GameResult, Reader, Replay, ReplayHandler};
 ///
 /// /// How many moves each game's main line holds, the FEN it ends on, and its result.
 /// #[derive(Default)]

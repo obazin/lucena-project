@@ -50,7 +50,7 @@ magics:
 # Fuzzes a target of lucena/fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in lucena/fuzz/artifacts/<target>.
 fuzz target seconds="600":
     mkdir -p lucena/fuzz/corpus/{{target}}
-    nix develop .#fuzz --command cargo fuzz run --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} lucena-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
+    nix develop .#fuzz --command cargo fuzz run --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} edwards/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:

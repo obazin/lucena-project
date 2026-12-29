@@ -12,7 +12,7 @@ publish = false
 lucena.workspace = true
 
 [dev-dependencies]
-lucena-pgn.workspace = true
+edwards.workspace = true
 
 # GPL-3.0-or-later: compared with in differential tests only, never a dependency of a published crate (.claude/rules/clean-room.md).
 shakmaty = { version = "0.30.3", default-features = false, features = ["std", "magics"] }

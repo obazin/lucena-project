@@ -27,6 +27,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "edwards"
+version = "0.0.0"
+dependencies = [
+ "lucena",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -77,15 +84,8 @@ version = "0.0.0"
 name = "lucena-fuzz"
 version = "0.0.0"
 dependencies = [
+ "edwards",
  "libfuzzer-sys",
- "lucena",
- "lucena-pgn",
-]
-
-[[package]]
-name = "lucena-pgn"
-version = "0.0.0"
-dependencies = [
  "lucena",
 ]
 
