@@ -1,4 +1,4 @@
-# cargo-deny policy (`just deny`, .claude/rules/clean-room.md). judith is
+# cargo-deny policy (`just deny`, .claude/rules/clean-room.md). lucena is
 # MIT-licensed so that any program, whatever its licence, can depend on it: no
 # dependency may bring copyleft code into it.
 
@@ -32,8 +32,8 @@ allow-wildcard-paths = true
 # shakmaty and pgn-reader are GPL-licensed: only the unpublished conformance
 # crate may depend on them, for differential tests (.claude/rules/clean-room.md).
 deny = [
-    { crate = "shakmaty", wrappers = ["judith-conformance", "pgn-reader"] },
-    { crate = "pgn-reader", wrappers = ["judith-conformance"] },
+    { crate = "shakmaty", wrappers = ["lucena-conformance", "pgn-reader"] },
+    { crate = "pgn-reader", wrappers = ["lucena-conformance"] },
 ]
 
 [sources]

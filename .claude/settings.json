@@ -74,7 +74,7 @@
                         "type": "command",
                         "statusMessage": "cargo check...",
                         "timeout": 300,
-                        "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in *.rs) root=$(git -C \"$(dirname \"$f\")\" rev-parse --show-toplevel 2>/dev/null) || exit 0; out=$(cd \"$root\" && nix develop --quiet -c cargo check --workspace --all-targets --quiet --message-format=short 2>&1) || { printf '%s\\n' \"$out\" | grep -vE '^(warning: Git tree|judith ·)' | tail -25 >&2; exit 2; } ;; esac; }"
+                        "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in *.rs) root=$(git -C \"$(dirname \"$f\")\" rev-parse --show-toplevel 2>/dev/null) || exit 0; out=$(cd \"$root\" && nix develop --quiet -c cargo check --workspace --all-targets --quiet --message-format=short 2>&1) || { printf '%s\\n' \"$out\" | grep -vE '^(warning: Git tree|lucena ·)' | tail -25 >&2; exit 2; } ;; esac; }"
                     }
                 ]
             }

@@ -45,5 +45,5 @@ Follow `.claude/rules/testing.md`:
 
 - Changing code before the cause is proved.
 - Several changes at once, or retrying the same thing hoping for another outcome.
-- Silencing the symptom: catching and ignoring an error, loosening an assertion, skipping or deleting a failing test, changing an expected value to judith's output.
+- Silencing the symptom: catching and ignoring an error, loosening an assertion, skipping or deleting a failing test, changing an expected value to lucena's output.
 - Leaving debug output behind.

@@ -15,7 +15,7 @@ A position knows its board, the side to move, the castling rights, the en passan
 
 ## Consequences
 
-- Repetition is the caller's to decide, from the game it holds; a later capability of judith can do it over a sequence of positions and their hashes.
-- Article 6.9, where a player whose flag falls loses unless the opponent cannot mate with any series of legal moves, judges one side's material; it needs a per-side test that judith does not provide.
+- Repetition is the caller's to decide, from the game it holds; a later capability of lucena can do it over a sequence of positions and their hashes.
+- Article 6.9, where a player whose flag falls loses unless the opponent cannot mate with any series of legal moves, judges one side's material; it needs a per-side test that lucena does not provide.
 - A claim on a move about to be played (Article 9.3.1) is judged on the position after that move, with `can_claim_fifty_move_draw`; there the claimant is no longer the player to move.
 - `None` from `outcome` does not mean the game goes on: repetition, and positions dead for a reason other than their material (locked pawns, a single legal move leaving bare kings), are not decided.

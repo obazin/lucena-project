@@ -4,7 +4,7 @@ Date: 2026-12-21. Status: accepted.
 
 ## Context
 
-Legal moves are generated into a fixed-capacity list on the stack, never the heap (`docs/design.md`). Its capacity must hold every legal move of every position judith accepts, or a move would be lost. 218 is the most legal moves a position reachable from the starting one can have, but decision 0003 accepts positions no game reaches, within bounds on the pieces and the checkers, and left open whether such a position can have more than 218. Settling that by search would prove a figure for one set of bounds only; a count from the bounds themselves holds for every position they admit.
+Legal moves are generated into a fixed-capacity list on the stack, never the heap (`docs/design.md`). Its capacity must hold every legal move of every position lucena accepts, or a move would be lost. 218 is the most legal moves a position reachable from the starting one can have, but decision 0003 accepts positions no game reaches, within bounds on the pieces and the checkers, and left open whether such a position can have more than 218. Settling that by search would prove a figure for one set of bounds only; a count from the bounds themselves holds for every position they admit.
 
 ## Decision
 
@@ -16,6 +16,6 @@ Legal moves are generated into a fixed-capacity list on the stack, never the hea
 
 ## Consequences
 
-- No position judith accepts can overflow the list, reachable or not, and the question decision 0003 left to milestone 3 is settled. This decision supersedes the 218-move list that decision 0003 names in its context and consequences.
+- No position lucena accepts can overflow the list, reachable or not, and the question decision 0003 left to milestone 3 is settled. This decision supersedes the 218-move list that decision 0003 names in its context and consequences.
 - The list takes 1,284 bytes of stack instead of 872, and its initialisation is measured by the benchmarks of milestone 3.
 - A change to the bounds of decision 0003 revisits this count.

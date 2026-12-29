@@ -1,8 +1,8 @@
-# Coverage-guided fuzzing of judith-pgn's reader and replayer, with cargo-fuzz
-# and libFuzzer. Not a member of judith's workspace: it builds with the nightly
+# Coverage-guided fuzzing of lucena-pgn's reader and replayer, with cargo-fuzz
+# and libFuzzer. Not a member of lucena's workspace: it builds with the nightly
 # of the fuzz dev shell (`nix develop .#fuzz`), through `just fuzz <target>`.
 [package]
-name = "judith-fuzz"
+name = "lucena-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "MIT"
@@ -12,8 +12,8 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-judith = { path = "../crates/judith" }
-judith-pgn = { path = "../crates/judith-pgn" }
+lucena = { path = "../crates/lucena" }
+lucena-pgn = { path = "../crates/lucena-pgn" }
 libfuzzer-sys = "0.4"
 
 [workspace]

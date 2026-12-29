@@ -4,7 +4,7 @@ Date: 2026-12-21. Status: accepted. Supersedes 0005.
 
 ## Context
 
-Decision 0005 sized a list of moves at 321, enough for every position judith accepts. Such a list is initialised, and every move built and pushed, at every node of a search, even where only the number of moves is wanted, as at the last level of a perft. The benchmarks of milestone 3 measured the initialisation alone at 15 % of perft from the starting position, and the move generation already computes each piece's legal destinations as one bitboard before splitting it into moves; the pawns' moves are computed fastest for all pawns at once, as shifted sets.
+Decision 0005 sized a list of moves at 321, enough for every position lucena accepts. Such a list is initialised, and every move built and pushed, at every node of a search, even where only the number of moves is wanted, as at the last level of a perft. The benchmarks of milestone 3 measured the initialisation alone at 15 % of perft from the starting position, and the move generation already computes each piece's legal destinations as one bitboard before splitting it into moves; the pawns' moves are computed fastest for all pawns at once, as shifted sets.
 
 ## Decision
 

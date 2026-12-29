@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/judith", "crates/judith-pgn", "crates/judith-conformance", "xtask"]
+members = ["crates/lucena", "crates/lucena-pgn", "crates/lucena-conformance", "xtask"]
 resolver = "3"
 
 [workspace.package]
@@ -7,11 +7,11 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"
-repository = "https://github.com/obazin/judith"
+repository = "https://github.com/obazin/lucena"
 
 [workspace.dependencies]
-judith = { path = "crates/judith", version = "0.0.0" }
-judith-pgn = { path = "crates/judith-pgn", version = "0.0.0" }
+lucena = { path = "crates/lucena", version = "0.0.0" }
+lucena-pgn = { path = "crates/lucena-pgn", version = "0.0.0" }
 
 # Lints every member opts into with `[lints] workspace = true`. Clippy runs with
 # `-D warnings` in the gates (.claude/rules/quality-gates.md), so a warning here

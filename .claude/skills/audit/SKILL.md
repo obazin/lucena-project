@@ -27,7 +27,7 @@ The report's "Not checked mechanically" section lists these; read for them:
 2. **GPL-licensed sources** (`.claude/rules/clean-room.md`): code, tests or comments copied from a GPL-licensed library, as they are or with only the names or the wording changed; projects used without an entry in `NOTICE.md`.
 3. **The public API** (`.claude/rules/api.md`): items outside `docs/scope.md`, panics reachable from input, public fields, missing `#[must_use]` or `# Preconditions`.
 4. **Frozen values** (`.claude/rules/frozen-values.md`): a hash or a writer's output changed without a pinned test or a changelog entry.
-5. **Independence** (`.claude/rules/independence.md`): anything that names a user of judith.
+5. **Independence** (`.claude/rules/independence.md`): anything that names a user of lucena.
 6. **Naming and followability**: identifiers that abbreviate (the naming rule), and code a reader cannot follow unaided. Start from the report's longest and most complex functions.
 7. **The docs against the code** (`.claude/rules/documentation.md`): pick statements of `docs/design.md` and `docs/scope.md` and check the code still does them.
 

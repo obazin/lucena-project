@@ -1,6 +1,6 @@
 ---
 name: implement-issue
-description: Branch from develop for a GitHub issue, plan it, implement it test first with atomic commits following every judith rule, review the branch in up to three passes, then run every gate. Given an epic, implements its child issues wave by wave on one integration branch.
+description: Branch from develop for a GitHub issue, plan it, implement it test first with atomic commits following every lucena rule, review the branch in up to three passes, then run every gate. Given an epic, implements its child issues wave by wave on one integration branch.
 argument-hint: '#<issue-number or epic-number>'
 disable-model-invocation: true
 ---

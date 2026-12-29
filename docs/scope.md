@@ -1,8 +1,8 @@
 # Scope
 
-## What judith provides
+## What lucena provides
 
-The capabilities below bound judith's public API: an item outside them is proposed to the user before it is added (`.claude/rules/api.md`). Names are judith's own, in full words.
+The capabilities below bound lucena's public API: an item outside them is proposed to the user before it is added (`.claude/rules/api.md`). Names are lucena's own, in full words.
 
 **Squares and sets.** Colours, roles (pawn to king), pieces; squares, files and ranks, with their named constants, offsets and conversions; bitboards with the usual constants (empty, full, a file, a rank, each half of the board), membership, iteration over their squares, collection from squares and the bit operators.
 
@@ -16,8 +16,8 @@ The capabilities below bound judith's public API: an item outside them is propos
 
 **Hashing.** A 64-bit Zobrist hash of a position on the PolyGlot key table, the en passant square counted only when a capture is legal and the clocks not counted (`docs/decisions/0009-the-zobrist-hash-is-polyglot-s-with-a-legal-en-passant.md`): a value read as its number or as its 8 big-endian bytes, built back from either, and written in hexadecimal as the PolyGlot format writes its keys.
 
-**PGN reading** (`judith-pgn`). Reading games one after the other from a byte slice, in place and without allocating, a byte-order mark skipped and the lines a `%` escapes left out, calling a visitor for the start of the tags, each tag (name and raw value), the start of the movetext, each move as SAN with its suffix, one `.` or `,` after it and a check sign standing apart dropped (`docs/decisions/0011-punctuation-after-a-pgn-move-is-dropped.md`), each NAG, the annotation glyphs such as `!?` given as theirs, each comment (raw), each variation and its end, the result, and the end of the game; the visitor skips the movetext, a variation or the rest of a game, or stops it; each fault is reported to the visitor with its offset in the input, and the reading goes on (`docs/decisions/0010-pgn-is-read-from-a-byte-slice-leniently-errors-reported-to-the-visitor.md`). Replaying each game's main line from the starting position or from its `FEN` tag, read leniently, each SAN converted leniently and played: a handler is given each tag, each move with the position before it and its SAN, the faults, then the final position and the result; variations are skipped; a `Variant` tag naming anything but standard chess, a `FEN` tag judith refuses or whose bytes are not UTF-8, and a move converting to no legal move or to several, with its ply, are faults, no move played after them and the result still read.
+**PGN reading** (`lucena-pgn`). Reading games one after the other from a byte slice, in place and without allocating, a byte-order mark skipped and the lines a `%` escapes left out, calling a visitor for the start of the tags, each tag (name and raw value), the start of the movetext, each move as SAN with its suffix, one `.` or `,` after it and a check sign standing apart dropped (`docs/decisions/0011-punctuation-after-a-pgn-move-is-dropped.md`), each NAG, the annotation glyphs such as `!?` given as theirs, each comment (raw), each variation and its end, the result, and the end of the game; the visitor skips the movetext, a variation or the rest of a game, or stops it; each fault is reported to the visitor with its offset in the input, and the reading goes on (`docs/decisions/0010-pgn-is-read-from-a-byte-slice-leniently-errors-reported-to-the-visitor.md`). Replaying each game's main line from the starting position or from its `FEN` tag, read leniently, each SAN converted leniently and played: a handler is given each tag, each move with the position before it and its SAN, the faults, then the final position and the result; variations are skipped; a `Variant` tag naming anything but standard chess, a `FEN` tag lucena refuses or whose bytes are not UTF-8, and a move converting to no legal move or to several, with its ply, are faults, no move played after them and the result still read.
 
-## What judith leaves out
+## What lucena leaves out
 
 Variants, Chess960 castling and FEN, Syzygy tablebase probing, engines and search, PGN writing, and public attack tables or other representation details.

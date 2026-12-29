@@ -1,5 +1,5 @@
 {
-  description = "judith — chess move generation, notation and PGN reading, MIT-licensed";
+  description = "lucena — chess move generation, notation and PGN reading, MIT-licensed";
 
   # The toolchain pin lives in rust-projects, not here. Do not add a
   # rust-toolchain.toml: the dev shell materializes the shared one at the
@@ -45,9 +45,9 @@
         };
 
         project = lib.mkRustProject {
-          name = "judith";
+          name = "lucena";
           src = ./.;
-          pname = "judith";
+          pname = "lucena";
           version = "0.0.0";
 
           # The audit's measuring tools (`just audit`, docs/audit.md):
@@ -76,7 +76,7 @@
         # for the targets of fuzz/; the stable pin stays the project's.
         devShells = project.devShells // {
           fuzz = lib.mkRustShell {
-            name = "judith-fuzz";
+            name = "lucena-fuzz";
             toolchain = nightly;
             extra = [
               pkgs.cargo-fuzz

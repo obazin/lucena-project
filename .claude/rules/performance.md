@@ -1,12 +1,12 @@
 ---
 paths:
-    - 'crates/judith/**'
-    - 'crates/judith-pgn/**'
+    - 'crates/lucena/**'
+    - 'crates/lucena-pgn/**'
 ---
 
 # Performance
 
-judith must be faster than shakmaty on the consumers' work; speed is measured, never assumed.
+lucena must be faster than shakmaty on the consumers' work; speed is measured, never assumed.
 
 ## Mandatory
 

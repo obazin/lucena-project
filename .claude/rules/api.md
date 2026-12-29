@@ -1,7 +1,7 @@
 ---
 paths:
-    - 'crates/judith/**'
-    - 'crates/judith-pgn/**'
+    - 'crates/lucena/**'
+    - 'crates/lucena-pgn/**'
 ---
 
 # The public API
@@ -14,10 +14,10 @@ paths:
 - No public field: invariants (a square below 64, a legal position) hold from construction.
 - Small values (`Square`, `Bitboard`, `Move`, the board) are `Copy`; a pure function returning a value is `#[must_use]`.
 - A function with a precondition (`play_unchecked`) states it under a `# Preconditions` heading of its doc comment, and checks it with `debug_assert!`.
-- A breaking change bumps the minor version while judith is below 1.0, and goes to `CHANGELOG.md`.
+- A breaking change bumps the minor version while lucena is below 1.0, and goes to `CHANGELOG.md`.
 
 ## Forbidden
 
 - `unwrap`, `expect` or `panic!` in library code outside tests; a case the types cannot rule out is an error value or a `debug_assert!`.
 - Exposing internal tables or representation details (magic numbers, bit layouts) as public API.
-- Variants and Chess960: judith is standard chess only.
+- Variants and Chess960: lucena is standard chess only.

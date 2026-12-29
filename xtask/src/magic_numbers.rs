@@ -1,6 +1,6 @@
-//! The magic numbers of judith's slider attack tables: `magics` searches them and writes `crates/judith/src/attacks/magic_numbers.rs`.
+//! The magic numbers of lucena's slider attack tables: `magics` searches them and writes `crates/lucena/src/attacks/magic_numbers.rs`.
 //!
-//! A fancy magic bitboard (Chess Programming Wiki, "Magic Bitboards") turns the occupied squares a rook or a bishop could be blocked by into an index of its attack table, by one multiplication and one shift; the multiplier, the magic number, is found by trial. The search runs here, with a fixed seed, so the numbers judith compiles are reproducible: running `just magics` again rewrites the same file. The masks and rays below are written apart from judith's own, and judith's build checks every number against its own masks: a number that fits only the masks here fails that build.
+//! A fancy magic bitboard (Chess Programming Wiki, "Magic Bitboards") turns the occupied squares a rook or a bishop could be blocked by into an index of its attack table, by one multiplication and one shift; the multiplier, the magic number, is found by trial. The search runs here, with a fixed seed, so the numbers lucena compiles are reproducible: running `just magics` again rewrites the same file. The masks and rays below are written apart from lucena's own, and lucena's build checks every number against its own masks: a number that fits only the masks here fails that build.
 
 use std::process::ExitCode;
 
@@ -10,7 +10,7 @@ use crate::workspace;
 pub(crate) const SEED: u64 = 0x5EED_0F4A_71D1_7001;
 
 /// Where the numbers are written, from the workspace root.
-const OUTPUT: &str = "crates/judith/src/attacks/magic_numbers.rs";
+const OUTPUT: &str = "crates/lucena/src/attacks/magic_numbers.rs";
 
 /// The two pieces that slide along rays: the rook (files and ranks) and the bishop (diagonals). The queen is both.
 #[derive(Clone, Copy, Debug)]

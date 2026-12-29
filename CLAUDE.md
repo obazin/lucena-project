@@ -1,6 +1,6 @@
-# judith
+# lucena
 
-Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`crates/judith`), and a streaming PGN reader (`crates/judith-pgn`). `crates/judith-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). judith is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
+Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`crates/lucena`), and a streaming PGN reader (`crates/lucena-pgn`). `crates/lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
 
 ## Mandatory rules
 
@@ -8,7 +8,7 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 
 | Rule | Governs | Applies to |
 |---|---|---|
-| [`independence.md`](.claude/rules/independence.md) | judith names none of its users; dependencies go one way | everywhere |
+| [`independence.md`](.claude/rules/independence.md) | lucena names none of its users; dependencies go one way | everywhere |
 | [`clean-room.md`](.claude/rules/clean-room.md) | GPL-licensed sources read for research, never included; licences of dependencies | everywhere |
 | [`quality-gates.md`](.claude/rules/quality-gates.md) | The checks a task passes before it is done; no CI while private | everywhere |
 | [`frozen-values.md`](.claude/rules/frozen-values.md) | Hashes and writers' output that users store | everywhere |
@@ -16,8 +16,8 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
 | [`git.md`](.claude/rules/git.md) | Branches, commit titles, squashing, fast-forward merges | everywhere |
 | [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `crates/**`, `xtask/**` |
-| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `crates/judith/**`, `crates/judith-pgn/**` |
-| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `crates/judith/**`, `crates/judith-pgn/**` |
+| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `crates/lucena/**`, `crates/lucena-pgn/**` |
+| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `crates/lucena/**`, `crates/lucena-pgn/**` |
 
 ## Workflows
 
@@ -27,13 +27,13 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 
 | Document | What it holds |
 |---|---|
-| [`docs/scope.md`](docs/scope.md) | What judith provides, and what it leaves out |
+| [`docs/scope.md`](docs/scope.md) | What lucena provides, and what it leaves out |
 | [`docs/design.md`](docs/design.md) | The architecture and the choices behind it |
 | [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
 | [`docs/decisions/`](docs/decisions/) | The decision records |
 | [`docs/performance.md`](docs/performance.md) | How speed is measured, and the figures |
 | [`docs/audit.md`](docs/audit.md) | The deterministic audit (`just audit`) |
-| [`NOTICE.md`](NOTICE.md) | The projects judith takes ideas or code from |
+| [`NOTICE.md`](NOTICE.md) | The projects lucena takes ideas or code from |
 
 ## Commands
 

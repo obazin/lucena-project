@@ -1,10 +1,10 @@
 # 0013: A position is also written with a legal en passant
 
-Date: 2026-12-27. Status: accepted. Supersedes the last consequence of decision 0002, that judith's writers do not offer FEN in the legal-capture form; the rest of 0002 stands for the writers of the standard form and for the readers.
+Date: 2026-12-27. Status: accepted. Supersedes the last consequence of decision 0002, that lucena's writers do not offer FEN in the legal-capture form; the rest of 0002 stands for the writers of the standard form and for the readers.
 
 ## Context
 
-The PGN standard writes the en passant square after every two-square pawn advance, whether or not a pawn can capture there (section 16.1.3.4), and judith's writers follow it (decision 0002). Many programs write the square only when a capture is possible. In the standard's form, two positions the FIDE Laws count as the same (Article 9.2.3) can have different texts, apart only by a square no pawn can use, while their Zobrist hashes are equal (decision 0009). The legal form can be built from `Position::legal_en_passant_square` and `Setup::set_en_passant_square`, but each program then repeats the code, and handles an error that cannot occur.
+The PGN standard writes the en passant square after every two-square pawn advance, whether or not a pawn can capture there (section 16.1.3.4), and lucena's writers follow it (decision 0002). Many programs write the square only when a capture is possible. In the standard's form, two positions the FIDE Laws count as the same (Article 9.2.3) can have different texts, apart only by a square no pawn can use, while their Zobrist hashes are equal (decision 0009). The legal form can be built from `Position::legal_en_passant_square` and `Setup::set_en_passant_square`, but each program then repeats the code, and handles an error that cannot occur.
 
 ## Decision
 

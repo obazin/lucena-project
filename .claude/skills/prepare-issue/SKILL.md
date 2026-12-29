@@ -25,7 +25,7 @@ Ask with `AskUserQuestion`, in rounds of one to four questions, until nothing in
 - Walk every case: each rule edge of chess the capability meets (en passant, castling rights, promotion, check, pins, the fifty-move rule), malformed and hostile input, the largest input, the error returned.
 - Settle every choice a developer would otherwise make silently: the public names, the error variants, what is `Copy`, what the writer outputs exactly.
 - Draw the line: each neighbouring capability is in or out; what is out is a follow-up, written down.
-- Push back when the demand contradicts a rule or a decision record (variants and Chess960 are out for good), duplicates something, or names a user of judith (`.claude/rules/independence.md`): the need is restated as a capability.
+- Push back when the demand contradicts a rule or a decision record (variants and Chess960 are out for good), duplicates something, or names a user of lucena (`.claude/rules/independence.md`): the need is restated as a capability.
 
 The questions end when "Done when" can be written as checks someone else could run.
 
@@ -57,7 +57,7 @@ The body of an issue:
 ```markdown
 ## What it gives
 
-What judith can do once this is done, and what it does today. Paths and identifiers in backticks.
+What lucena can do once this is done, and what it does today. Paths and identifiers in backticks.
 
 ## Decided
 

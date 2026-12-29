@@ -1,0 +1,30 @@
+[package]
+name = "lucena-conformance"
+description = "Conformance suites for lucena: perft and differential tests. Never published."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+lucena.workspace = true
+
+[dev-dependencies]
+lucena-pgn.workspace = true
+
+# GPL-3.0-or-later: compared with in differential tests only, never a dependency of a published crate (.claude/rules/clean-room.md).
+shakmaty = { version = "0.30.3", default-features = false, features = ["std", "magics"] }
+# GPL-3.0-or-later: compared with in differential tests only, through its published API (.claude/rules/clean-room.md).
+pgn-reader = "0.29.2"
+
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+chess = "3.2.0"
+
+[[bench]]
+name = "comparison"
+harness = false
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// Files left out of the coverage measure: the tooling and the conformance crate are not production code.
-const COVERAGE_IGNORED: &str = "(xtask|judith-conformance)/";
+const COVERAGE_IGNORED: &str = "(xtask|lucena-conformance)/";
 
 /// One command of the ledger: what ran, whether it passed, what it found.
 pub(crate) struct LedgerEntry {

@@ -1,10 +1,10 @@
-//! Fuzzes judith-pgn's reader (`just fuzz reader`): each input is read to its end under `Continue`, `Skip` and `Stop`, as `crates/judith-pgn/tests/robustness.rs` reads its inputs. A panic, a hang, a game that takes no byte or events growing faster than the input is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes lucena-pgn's reader (`just fuzz reader`): each input is read to its end under `Continue`, `Skip` and `Stop`, as `crates/lucena-pgn/tests/robustness.rs` reads its inputs. A panic, a hang, a game that takes no byte or events growing faster than the input is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 
-use judith::San;
-use judith_pgn::{Control, GameResult, Nag, PgnError, Reader, Visitor};
 use libfuzzer_sys::fuzz_target;
+use lucena::San;
+use lucena_pgn::{Control, GameResult, Nag, PgnError, Reader, Visitor};
 
 /// A visitor answering every event with the same control, counting the events and failing at the first past its limit.
 struct Answering {

@@ -8,8 +8,8 @@ use std::fmt;
 use crate::workspace::{self, has_extension};
 
 /// The only member allowed to depend on the GPL-licensed crates, for differential tests (`.claude/rules/clean-room.md`).
-const CONFORMANCE_CRATE: &str = "crates/judith-conformance/";
-/// The GPL-licensed crates judith replaces, as manifests and sources name them.
+const CONFORMANCE_CRATE: &str = "crates/lucena-conformance/";
+/// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 
 /// A rule broken at a place in a file.
@@ -266,10 +266,10 @@ mod tests {
     #[test]
     fn a_gpl_crate_is_refused_outside_the_conformance_crate() {
         let manifest = "[dependencies]\nshakmaty = \"0.30\"\n";
-        assert_eq!(clean_room_manifest("crates/judith/Cargo.toml", manifest).len(), 1);
-        assert!(clean_room_manifest("crates/judith-conformance/Cargo.toml", manifest).is_empty());
+        assert_eq!(clean_room_manifest("crates/lucena/Cargo.toml", manifest).len(), 1);
+        assert!(clean_room_manifest("crates/lucena-conformance/Cargo.toml", manifest).is_empty());
         assert_eq!(
-            source_rules("crates/judith/src/lib.rs", "use shakmaty::Chess;\n").len(),
+            source_rules("crates/lucena/src/lib.rs", "use shakmaty::Chess;\n").len(),
             1
         );
     }
@@ -277,23 +277,23 @@ mod tests {
     #[test]
     fn unsafe_needs_a_safety_comment() {
         assert_eq!(
-            source_rules("crates/judith/src/lib.rs", "let x = unsafe { f() };\n").len(),
+            source_rules("crates/lucena/src/lib.rs", "let x = unsafe { f() };\n").len(),
             1
         );
         assert!(
             source_rules(
-                "crates/judith/src/lib.rs",
+                "crates/lucena/src/lib.rs",
                 "// SAFETY: f has no precondition.\nlet x = unsafe { f() };\n"
             )
             .is_empty()
         );
-        assert!(source_rules("crates/judith/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
+        assert!(source_rules("crates/lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
     }
 
     #[test]
     fn a_skipped_test_is_refused() {
         assert_eq!(
-            source_rules("crates/judith/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
+            source_rules("crates/lucena/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
             1
         );
     }
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn the_rule_index_matches_the_rule_files() {
-        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `crates/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`docs/scope.md`](docs/scope.md) | What judith provides |\n";
+        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `crates/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`docs/scope.md`](docs/scope.md) | What lucena provides |\n";
         let rules = vec![
             ("git.md".to_owned(), "# Git\n".to_owned()),
             (

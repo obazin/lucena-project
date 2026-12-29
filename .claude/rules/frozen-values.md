@@ -1,6 +1,6 @@
 # Frozen values
 
-Some of judith's outputs are stored by the programs that use it, and compared later: its Zobrist hashes, and the text of its FEN, EPD, SAN and UCI writers. A change to one of them leaves every build green and the stored data silently wrong.
+Some of lucena's outputs are stored by the programs that use it, and compared later: its Zobrist hashes, and the text of its FEN, EPD, SAN and UCI writers. A change to one of them leaves every build green and the stored data silently wrong.
 
 ## Mandatory
 

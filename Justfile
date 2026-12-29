@@ -1,4 +1,4 @@
-# judith's commands. Run them inside the dev shell (direnv or nix develop).
+# lucena's commands. Run them inside the dev shell (direnv or nix develop).
 
 # List the recipes.
 default:
@@ -28,7 +28,7 @@ test:
 
 # The perft and conformance suites, optimised.
 perft:
-    cargo test --release --package judith-conformance
+    cargo test --release --package lucena-conformance
 
 # The documentation, warnings as errors.
 doc-check:
@@ -43,14 +43,14 @@ deny:
 bench *arguments:
     cargo bench --workspace --bench '*' {{arguments}}
 
-# The magic numbers of the slider attack tables: writes crates/judith/src/attacks/magic_numbers.rs.
+# The magic numbers of the slider attack tables: writes crates/lucena/src/attacks/magic_numbers.rs.
 magics:
     cargo run --quiet --package xtask -- magics
 
 # Fuzzes a target of fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in fuzz/artifacts/<target>.
 fuzz target seconds="600":
     mkdir -p fuzz/corpus/{{target}}
-    nix develop .#fuzz --command cargo fuzz run --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} crates/judith-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
+    nix develop .#fuzz --command cargo fuzz run --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} crates/lucena-pgn/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:

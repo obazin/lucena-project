@@ -1,6 +1,6 @@
 # Quality gates
 
-judith has no CI while its repository is private: every check runs locally, inside the dev shell (`direnv` / `nix develop`).
+lucena has no CI while its repository is private: every check runs locally, inside the dev shell (`direnv` / `nix develop`).
 
 ## Mandatory
 

@@ -54,26 +54,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "judith"
-version = "0.0.0"
-
-[[package]]
-name = "judith-fuzz"
-version = "0.0.0"
-dependencies = [
- "judith",
- "judith-pgn",
- "libfuzzer-sys",
-]
-
-[[package]]
-name = "judith-pgn"
-version = "0.0.0"
-dependencies = [
- "judith",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -87,6 +67,26 @@ checksum = "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
 dependencies = [
  "arbitrary",
  "cc",
+]
+
+[[package]]
+name = "lucena"
+version = "0.0.0"
+
+[[package]]
+name = "lucena-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "lucena",
+ "lucena-pgn",
+]
+
+[[package]]
+name = "lucena-pgn"
+version = "0.0.0"
+dependencies = [
+ "lucena",
 ]
 
 [[package]]

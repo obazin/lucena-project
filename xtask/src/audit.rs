@@ -78,7 +78,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<ExitCode, String> {
         Some(date) => date,
         None => workspace::today()?,
     };
-    let scratch = std::env::temp_dir().join(format!("judith-audit-{}", std::process::id()));
+    let scratch = std::env::temp_dir().join(format!("lucena-audit-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).map_err(|error| format!("cannot create {}: {error}", scratch.display()))?;
     let measured = measure(&files, &scratch, options.skip_advisories);
     // The scratch directory only holds the coverage report: losing it changes nothing.

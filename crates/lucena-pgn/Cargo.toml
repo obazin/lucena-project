@@ -1,0 +1,23 @@
+[package]
+name = "lucena-pgn"
+description = "Streaming PGN reader with a visitor interface, built on lucena."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["chess", "pgn", "parser"]
+categories = ["parser-implementations", "game-engines"]
+
+[dependencies]
+lucena.workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "reading"
+harness = false
+
+[lints]
+workspace = true

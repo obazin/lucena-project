@@ -1,10 +1,10 @@
-//! Fuzzes judith-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `crates/judith-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN judith writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
+//! Fuzzes lucena-pgn's replayer (`just fuzz replay`): each input is replayed to its end with a handler answering tags, moves and faults with `Continue`, `Skip` and `Stop` in turn, as `crates/lucena-pgn/tests/robustness.rs` replays its inputs. Each move given is checked legal in its position, the only legal move its SAN names, and read back to itself from the SAN lucena writes for it, and each game ends once; a panic, a hang or a game that takes no byte is a finding, fixed under a failing test and kept among the robustness tests' fixtures.
 
 #![no_main]
 
-use judith::{Move, Position, Role, San};
-use judith_pgn::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler};
 use libfuzzer_sys::fuzz_target;
+use lucena::{Move, Position, Role, San};
+use lucena_pgn::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler};
 
 /// Whether `chess_move` is a move `san` names: castling to its side, or a move that is not castling, by the role, to the destination and with the promotion written, from the origin's file and rank where the SAN writes them, a pawn's file being the destination's when none is written.
 fn names(san: San, chess_move: Move) -> bool {
@@ -54,7 +54,7 @@ impl ReplayHandler<'_> for CheckingReplay {
         assert!(
             names(san, chess_move) && named == 1,
             "{san} given as {}, one of {named} legal moves it names, in {}",
-            judith::Uci::from_move(chess_move),
+            lucena::Uci::from_move(chess_move),
             position.fen()
         );
         let written = San::from_move(position, chess_move);
