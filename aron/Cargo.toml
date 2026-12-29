@@ -1,0 +1,18 @@
+[package]
+name = "aron"
+description = "Strategic features of a chess position: open files, passed and isolated pawns, weak squares, outposts and material counts, on lucena's board."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["chess", "strategy", "pawn-structure"]
+categories = ["game-engines"]
+# Not part of the first release until it is decided.
+publish = false
+
+[dependencies]
+lucena.workspace = true
+
+[lints]
+workspace = true

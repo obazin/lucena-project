@@ -1,5 +1,5 @@
 [workspace]
-members = ["lucena", "edwards", "lucena-conformance", "xtask"]
+members = ["lucena", "edwards", "aron", "lucena-conformance", "xtask"]
 resolver = "3"
 
 [workspace.package]

@@ -2,6 +2,7 @@
 paths:
     - 'lucena/**'
     - 'edwards/**'
+    - 'aron/**'
 ---
 
 # The public API

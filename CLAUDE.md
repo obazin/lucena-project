@@ -1,6 +1,6 @@
 # lucena-project
 
-The Rust workspace of lucena, one folder per crate at the root. Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`lucena`), and a streaming PGN reader (`edwards`). `lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
+The Rust workspace of lucena, one folder per crate at the root. Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing (`lucena`), a streaming PGN reader (`edwards`), and the strategic features of a position (`aron`). `lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
 
 ## Mandatory rules
 
@@ -15,9 +15,9 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | [`documentation.md`](.claude/rules/documentation.md) | Docs describe the present; decisions; no hard wrap | everywhere |
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
 | [`git.md`](.claude/rules/git.md) | Branches, commit titles, squashing, fast-forward merges | everywhere |
-| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `lucena/**`, `edwards/**`, `lucena-conformance/**`, `xtask/**` |
-| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `edwards/**` |
-| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `lucena/**`, `edwards/**` |
+| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `lucena/**`, `edwards/**`, `aron/**`, `lucena-conformance/**`, `xtask/**` |
+| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `edwards/**`, `aron/**` |
+| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `lucena/**`, `edwards/**`, `aron/**` |
 
 ## Workflows
 

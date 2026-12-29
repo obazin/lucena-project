@@ -2,6 +2,7 @@
 paths:
     - 'lucena/**'
     - 'edwards/**'
+    - 'aron/**'
     - 'lucena-conformance/**'
     - 'xtask/**'
 ---

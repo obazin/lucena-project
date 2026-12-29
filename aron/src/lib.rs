@@ -1,50 +1,28 @@
-pub use crate::geometry::{
-    BitboardOptionChain, ColorZoning, MinMax, OccupationMinMax, SquareZoning,
-};
-pub use crate::material::{BoardMaterial, MaterialCount};
-pub use crate::strategy::StrategicalCharacteristics;
-pub use edwards::{Control, GameResult, PgnError, PgnErrorKind, Reader, Visitor};
-pub use lucena::{Bitboard, Board, Color, File, Piece, Rank, Role, San, Setup, Square};
+//! Strategic features of a chess position, read from lucena's board: the files, the pawn structure, the squares a side can no longer defend, and the material.
+//!
+//! lucena states the rules; this crate names what players see in a position. Each feature is a method that a trait adds to one of lucena's types: [`StrategicalCharacteristics`] to a board, [`MaterialCount`] to a position or its material, [`OccupationMinMax`] to a position, and [`SquareZoning`], [`ColorZoning`], [`MinMax`] and [`BitboardOptionChain`] to squares, colours and bitboards, the geometry the others are built on. Every feature depends on the arrangement of the pieces alone, and nothing is allocated.
+//!
+//! ```
+//! use aron::StrategicalCharacteristics;
+//! use lucena::{Color, File, Position, Square};
+//!
+//! // Sveshnikov Sicilian: Black has given up the d5 square.
+//! let position = Position::from_fen("r1bqkb1r/pp1p1ppp/2n2n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R b KQkq - 1 6")?;
+//! assert!(position.board().is_weak_square(Square::D5, Color::Black));
+//! assert!(position.board().is_semi_open_file(File::C, Color::Black));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod geometry;
 mod material;
 mod strategy;
 
-pub type Chess = lucena::Position;
+pub use geometry::{BitboardOptionChain, ColorZoning, MinMax, OccupationMinMax, SquareZoning};
+pub use material::MaterialCount;
+pub use strategy::StrategicalCharacteristics;
 
-/// The position a FEN describes, or `None` when the text is not a FEN or the
-/// position it describes is illegal (no king, the side not to move in check…).
-#[inline]
-pub fn position_from_str(input: &str) -> Option<Chess> {
-    Chess::from_fen_lenient(input).ok()
-}
-
+/// The position of a test's FEN.
 #[cfg(test)]
-mod tests {
-
-    use crate::*;
-
-    #[test]
-    fn test_position_from_str() {
-        let e4c5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
-        let position = position_from_str(e4c5).unwrap();
-        let c5 = position.board().piece_at(Square::C5).unwrap();
-        let e4 = position.board().piece_at(Square::E4).unwrap();
-        assert!(
-            c5.role() == Role::Pawn
-                && c5.color() == Color::Black
-                && e4.role() == Role::Pawn
-                && e4.color() == Color::White
-        );
-    }
-
-    #[test]
-    fn test_position_from_str_refuses_what_is_not_a_legal_position() {
-        // Not a FEN.
-        assert!(position_from_str("e4 e5").is_none());
-        // Well-formed FENs of positions that cannot occur: no kings, and Black
-        // in check with White to move.
-        assert!(position_from_str("8/8/8/8/8/8/8/8 w - - 0 1").is_none());
-        assert!(position_from_str("4k3/8/8/8/8/8/8/4R1K1 w - - 0 1").is_none());
-    }
+fn position(fen: &str) -> lucena::Position {
+    lucena::Position::from_fen_lenient(fen).unwrap()
 }
