@@ -16,7 +16,7 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
 | [`git.md`](.claude/rules/git.md) | Branches, commit titles, squashing, fast-forward merges | everywhere |
 | [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `lucena/**`, `edwards/**`, `aron/**`, `luigi/**`, `lucena-conformance/**`, `xtask/**` |
-| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `edwards/**`, `aron/**` |
+| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `edwards/**`, `aron/**`, `luigi/**` |
 | [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `lucena/**`, `edwards/**`, `aron/**` |
 
 ## Workflows

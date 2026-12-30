@@ -12,7 +12,7 @@ const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 /// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 /// The sources `.claude/rules/api.md` covers.
-const API_SOURCES: [&str; 3] = ["lucena/src/", "edwards/src/", "aron/src/"];
+const API_SOURCES: [&str; 4] = ["lucena/src/", "edwards/src/", "aron/src/", "luigi/src/"];
 /// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`) and holding the workspace's `LICENSE` (`.claude/rules/clean-room.md`).
 const LIBRARY_CRATES: [&str; 4] = ["lucena", "edwards", "aron", "luigi"];
 
