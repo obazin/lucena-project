@@ -47,8 +47,8 @@ fn main() {
 
     eprintln!("file:   {}", path.display());
     let total_bytes = std::fs::metadata(&path).expect("stat PGN file").len() as usize;
-    let mb = total_bytes as f64 / (1024.0 * 1024.0);
-    eprintln!("size:   {mb:.2} MB ({total_bytes} bytes)");
+    let megabytes = total_bytes as f64 / (1024.0 * 1024.0);
+    eprintln!("size:   {megabytes:.2} MB ({total_bytes} bytes)");
 
     let number = |index: usize| {
         std::env::args()
@@ -70,7 +70,7 @@ fn main() {
     let mut tags: u64 = 0;
     let mut moves_bytes: u64 = 0;
     let mut batches: u64 = 0;
-    let t = Instant::now();
+    let start = Instant::now();
     let mut skipped = 0;
     for batch in import_simplified_games_from_pgn(&path, options).expect("open the PGN file") {
         batches += 1;
@@ -82,19 +82,19 @@ fn main() {
         }
         std::hint::black_box(&batch);
     }
-    let secs = t.elapsed().as_secs_f64();
+    let seconds = start.elapsed().as_secs_f64();
 
     eprintln!(
         "simplified  {:>7.3}s   {:>7.1} MB/s   {:>9.0} games/s",
-        secs,
-        mb / secs,
-        games as f64 / secs,
+        seconds,
+        megabytes / seconds,
+        games as f64 / seconds,
     );
     eprintln!(
         "                games={}, skipped={skipped}, tags={} ({:.2} M tags/s, avg {:.1} tags/game)",
         games,
         tags,
-        tags as f64 / secs / 1.0e6,
+        tags as f64 / seconds / 1.0e6,
         tags as f64 / games.max(1) as f64,
     );
     eprintln!(

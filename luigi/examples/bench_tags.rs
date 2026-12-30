@@ -21,7 +21,6 @@
 #![expect(
     clippy::cast_precision_loss,
     clippy::expect_used,
-    clippy::similar_names,
     reason = "a benchmark run by hand: it prints rates and stops on any failure"
 )]
 
@@ -48,8 +47,7 @@ fn main() {
     let file = PgnFile::open(&path).expect("open the PGN file");
     let bytes = file.as_bytes();
     let total_bytes = bytes.len();
-    let mb = total_bytes as f64 / (1024.0 * 1024.0);
-    eprintln!("size:   {mb:.2} MB ({total_bytes} bytes)");
+    eprintln!("size:   {:.2} MB ({total_bytes} bytes)", megabytes(total_bytes as f64));
 
     let number = |index: usize| {
         std::env::args()
@@ -72,63 +70,54 @@ fn main() {
 
     // ── Phase 1: slice only ──────────────────────────────────────────
     let games = AtomicUsize::new(0);
-    let t = Instant::now();
+    let start = Instant::now();
     dispatcher::dispatch(bytes, options, |_| {
         games.fetch_add(1, Ordering::Relaxed);
     });
-    let slice_secs = t.elapsed().as_secs_f64();
-    let n_games = games.load(Ordering::Relaxed);
-    report("slice ", slice_secs, total_bytes, n_games, n_games, 0);
+    let seconds = start.elapsed().as_secs_f64();
+    report("slice", seconds, total_bytes, games.into_inner());
 
-    // ── Phase 2: slice + extract_tags_in_games per chunk ────────────
-    let accepted = AtomicUsize::new(0);
-    let io_err = AtomicUsize::new(0);
-    let tags_total = AtomicU64::new(0);
-    let tag_bytes_total = AtomicU64::new(0);
-    let t = Instant::now();
-    dispatcher::dispatch(bytes, options, |game_bytes| {
-        for result in extract_tags_in_games(game_bytes) {
-            match result {
-                Ok(g) => {
-                    accepted.fetch_add(1, Ordering::Relaxed);
-                    tags_total.fetch_add(g.pairs().len() as u64, Ordering::Relaxed);
-                    let b: usize = g.pairs().iter().map(|(k, v)| k.len() + v.len()).sum();
-                    tag_bytes_total.fetch_add(b as u64, Ordering::Relaxed);
-                }
-                Err(_) => {
-                    // Tokeniser-level malformation (unterminated comment,
-                    // EOF mid-tag). Count and move on.
-                    io_err.fetch_add(1, Ordering::Relaxed);
-                }
+    // ── Phase 2: slice + extract_tags_in_games per game ─────────────
+    let read = AtomicUsize::new(0);
+    let refused = AtomicUsize::new(0);
+    let tags = AtomicU64::new(0);
+    let tag_bytes = AtomicU64::new(0);
+    let start = Instant::now();
+    dispatcher::dispatch(bytes, options, |game| {
+        for result in extract_tags_in_games(game) {
+            if let Ok(game_tags) = result {
+                let pairs = game_tags.pairs();
+                let length: usize = pairs.iter().map(|(name, value)| name.len() + value.len()).sum();
+                read.fetch_add(1, Ordering::Relaxed);
+                tags.fetch_add(pairs.len() as u64, Ordering::Relaxed);
+                tag_bytes.fetch_add(length as u64, Ordering::Relaxed);
+            } else {
+                // A comment left open: the game is counted and passed over.
+                refused.fetch_add(1, Ordering::Relaxed);
             }
         }
     });
-    let tags_secs = t.elapsed().as_secs_f64();
-    let a = accepted.load(Ordering::Relaxed);
-    let e = io_err.load(Ordering::Relaxed);
-    let t_total = tags_total.load(Ordering::Relaxed);
-    let tb_total = tag_bytes_total.load(Ordering::Relaxed);
-    report("tags  ", tags_secs, total_bytes, a + e, a, 0);
+    let seconds = start.elapsed().as_secs_f64();
+    let (read, refused) = (read.into_inner(), refused.into_inner());
+    let tags = tags.into_inner() as f64;
+    report("tags", seconds, total_bytes, read + refused);
     eprintln!(
-        "                tags={} ({:.2} M tags/s, avg {:.1} tags/game), \
-         tag_bytes={:.2} MB, io_err_games={}",
-        t_total,
-        t_total as f64 / tags_secs / 1.0e6,
-        t_total as f64 / a.max(1) as f64,
-        tb_total as f64 / (1024.0 * 1024.0),
-        e,
+        "        refused={refused}, tags={tags} ({:.2} M tags/s, avg {:.1} tags/game), tag_bytes={:.2} MB",
+        tags / seconds / 1.0e6,
+        tags / read.max(1) as f64,
+        megabytes(tag_bytes.into_inner() as f64),
     );
 }
 
-fn report(label: &str, secs: f64, bytes: usize, games: usize, accepted: usize, rejected: usize) {
-    let mb = bytes as f64 / (1024.0 * 1024.0);
+/// Prints what one phase did, and at what rate.
+fn report(label: &str, seconds: f64, bytes: usize, games: usize) {
     eprintln!(
-        "{label}  {:>7.3}s   {:>7.1} MB/s   {:>9.0} games/s   total={} accepted={} rejected={}",
-        secs,
-        mb / secs,
-        games as f64 / secs,
-        games,
-        accepted,
-        rejected,
+        "{label:<6}  {seconds:>7.3}s   {:>7.1} MB/s   {:>9.0} games/s   games={games}",
+        megabytes(bytes as f64) / seconds,
+        games as f64 / seconds,
     );
+}
+
+fn megabytes(bytes: f64) -> f64 {
+    bytes / (1024.0 * 1024.0)
 }
