@@ -1,5 +1,6 @@
 [package]
-name = "luigi"
+# On crates.io the name `luigi` belongs to another project (docs/decisions/0023-edwards-and-luigi-are-published-under-lucena-s-name.md).
+name = "lucena-luigi"
 description = "Tools around PGN files, built on edwards: files opened as UTF-8 whatever their encoding, a slicer into games, a dispatcher across threads, the tags of each game and a simplified import in batches."
 version.workspace = true
 edition.workspace = true
@@ -8,6 +9,9 @@ license.workspace = true
 repository.workspace = true
 keywords = ["chess", "pgn", "import", "encoding"]
 categories = ["parser-implementations"]
+
+[lib]
+name = "luigi"
 
 [dependencies]
 edwards.workspace = true

@@ -94,14 +94,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "edwards"
-version = "0.1.0"
-dependencies = [
- "lucena",
- "sha2",
-]
-
-[[package]]
 name = "encoding_rs"
 version = "0.8.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -194,24 +186,32 @@ name = "lucena"
 version = "0.1.0"
 
 [[package]]
+name = "lucena-edwards"
+version = "0.1.0"
+dependencies = [
+ "lucena",
+ "sha2",
+]
+
+[[package]]
 name = "lucena-fuzz"
 version = "0.0.0"
 dependencies = [
- "edwards",
  "libfuzzer-sys",
  "lucena",
- "luigi",
+ "lucena-edwards",
+ "lucena-luigi",
  "tempfile",
 ]
 
 [[package]]
-name = "luigi"
+name = "lucena-luigi"
 version = "0.1.0"
 dependencies = [
  "chardetng",
- "edwards",
  "encoding_rs",
  "lucena",
+ "lucena-edwards",
  "memmap2",
  "thiserror",
 ]

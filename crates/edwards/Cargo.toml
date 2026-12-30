@@ -1,5 +1,6 @@
 [package]
-name = "edwards"
+# On crates.io the name `edwards` belongs to another project (docs/decisions/0023-edwards-and-luigi-are-published-under-lucena-s-name.md).
+name = "lucena-edwards"
 description = "Streaming PGN reader with a visitor interface, built on lucena."
 version.workspace = true
 edition.workspace = true
@@ -8,6 +9,9 @@ license.workspace = true
 repository.workspace = true
 keywords = ["chess", "pgn", "parser"]
 categories = ["parser-implementations", "game-engines"]
+
+[lib]
+name = "edwards"
 
 [dependencies]
 lucena.workspace = true

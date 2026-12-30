@@ -21,14 +21,14 @@ fmt-check:
 clippy:
     cargo clippy --workspace --all-targets --features lucena/strategy -- -D warnings
     cargo clippy --package lucena --all-targets -- -D warnings
-    cargo clippy --package edwards --all-targets -- -D warnings
+    cargo clippy --package lucena-edwards --all-targets -- -D warnings
 
 # The tests, then the doc tests, lucena with its feature `strategy`; edwards also alone without its feature, and its doc tests with it.
 test:
     cargo test --workspace --all-targets --features lucena/strategy
     cargo test --workspace --doc --features lucena/strategy
-    cargo test --package edwards --all-targets
-    cargo test --package edwards --features line-hash --doc
+    cargo test --package lucena-edwards --all-targets
+    cargo test --package lucena-edwards --features line-hash --doc
 
 # The perft and conformance suites, optimised.
 perft:
@@ -37,7 +37,7 @@ perft:
 # The documentation, warnings as errors; lucena and edwards also with their features.
 doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features lucena/strategy,edwards/line-hash --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features lucena/strategy,lucena-edwards/line-hash --no-deps
 
 # The licence, ban and source policy of deny.toml, for the workspace and for fuzz/.
 deny:

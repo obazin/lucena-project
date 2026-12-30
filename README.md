@@ -23,13 +23,13 @@ for text in ["e4", "e5", "Nf3"] {
 assert_eq!(position.fen().to_string(), "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
 ```
 
-The crates are used by git, all at the same tag. They ask for Rust 1.101.
+The crates are used by git, all at the same tag. `edwards` and `luigi` are packaged as `lucena-edwards` and `lucena-luigi`, and keep their short names in code: `use edwards::Reader`. They ask for Rust 1.101.
 
 ```toml
 [dependencies]
 lucena = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
-edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
-luigi = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
+lucena-edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
+lucena-luigi = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
 ```
 
 ## Performance

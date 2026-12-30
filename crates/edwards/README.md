@@ -1,6 +1,6 @@
 # edwards
 
-A streaming PGN reader for standard chess, in Rust, built on `lucena`. It reads the games of a byte slice in place, one after the other, and calls a visitor for each tag, move, NAG, comment, variation and result. Nothing is copied and nothing is allocated. MIT-licensed.
+A streaming PGN reader for standard chess, in Rust, built on `lucena`. It reads the games of a byte slice in place, one after the other, and calls a visitor for each tag, move, NAG, comment, variation and result. Nothing is copied and nothing is allocated. MIT-licensed. The package is named `lucena-edwards`, the crate in code `edwards`.
 
 ## Example
 
@@ -49,7 +49,7 @@ assert_eq!(reader.read_game(&mut MainLine::default()), None);
 ## The main line and its hash
 
 ```toml
-edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
+lucena-edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
 ```
 
 ```rust

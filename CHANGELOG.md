@@ -6,7 +6,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## 0.1.0 - 2026-12-30
 
-The first release, of `lucena`, `edwards` and `luigi`. The Zobrist hash, the text of the FEN, EPD, SAN and UCI writers, and the main line of a game with its hash are frozen from this version (`docs/releasing.md`).
+The first release, of `lucena`, `edwards` and `luigi`, the last two packaged as `lucena-edwards` and `lucena-luigi` (decision 0023). The Zobrist hash, the text of the FEN, EPD, SAN and UCI writers, and the main line of a game with its hash are frozen from this version (`docs/releasing.md`).
 
 - Feature `strategy`, off by default: the strategic features of a board as methods of `Board`, `is_open_file`, `is_semi_open_file`, `has_passed_pawn_at`, `has_isolated_pawn_at`, `is_weak_square`, `is_potential_outpost` and `is_guarded_by_pawn` (decision 0019). They take the place of the crate `aron`, never published, and of its traits: `is_guarded_by_pawn` is its `square_is_controlled_by`, and its geometry is internal.
 - `Material::piece_count`, a side's pieces beside its king and pawns; `Material::has_too_few_pawns_for`, whether another material needs a pawn more, which no game gives; and `Material::has_too_few_pieces_for`, whether it needs over three pieces more, which a game is unlikely to give. They are `unreachable_pawns_count` and `unreachable_pieces_count` of `aron`, asked of `Position::board` and `Board::material`.

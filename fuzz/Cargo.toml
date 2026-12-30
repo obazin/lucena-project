@@ -13,8 +13,8 @@ cargo-fuzz = true
 
 [dependencies]
 lucena = { path = "../crates/lucena" }
-edwards = { path = "../crates/edwards", features = ["line-hash"] }
-luigi = { path = "../crates/luigi" }
+edwards = { package = "lucena-edwards", path = "../crates/edwards", features = ["line-hash"] }
+luigi = { package = "lucena-luigi", path = "../crates/luigi" }
 libfuzzer-sys = "0.4"
 # The file the import target opens.
 tempfile = "3"

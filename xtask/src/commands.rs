@@ -179,7 +179,7 @@ pub(crate) fn rustdoc(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
         "--workspace",
         "--no-deps",
         "--features",
-        "lucena/strategy,edwards/line-hash",
+        "lucena/strategy,lucena-edwards/line-hash",
         "--message-format=json",
     ];
     let result = run(&command)?;
@@ -238,7 +238,14 @@ pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
         ),
         (
             "edwards without its feature",
-            &["cargo", "check", "--package", "edwards", "--all-targets", "--quiet"],
+            &[
+                "cargo",
+                "check",
+                "--package",
+                "lucena-edwards",
+                "--all-targets",
+                "--quiet",
+            ],
         ),
     ];
     let mut failing = 0;

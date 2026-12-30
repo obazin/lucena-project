@@ -15,9 +15,9 @@ Then, each with the maintainer's go:
 4. **The merges**: the branch into `develop`, then `develop` into `main`, by fast-forward (`.claude/rules/git.md`), once CI is green on a pull request from `develop` into `main`: `develop` itself has no CI.
 5. **The tag**: `git tag -a v<version> -m "lucena, edwards and luigi <version>"` on `main`.
 6. **The push**: `git push origin develop main v<version>`. A program can depend on the crates by this tag.
-7. **crates.io**: `cargo publish --workspace`, in the order `lucena`, `edwards`, `luigi`. It makes the source of the crates public, and a version published can be yanked, never replaced or deleted at will.
+7. **crates.io**: `cargo publish --workspace`, in the order `lucena`, `lucena-edwards`, `lucena-luigi`. It makes the source of the crates public, and a version published can be yanked, never replaced or deleted at will.
 
-Before step 7 is taken for the first time, the names are to be settled: on crates.io, `edwards` and `luigi` belong to other projects, which the dry run does not say, and `lucena` is free.
+On crates.io the names `edwards` and `luigi` belong to other projects, so the two crates are packaged as `lucena-edwards` and `lucena-luigi` (`docs/decisions/0023-edwards-and-luigi-are-published-under-lucena-s-name.md`). A name is held only once a version is published under it, and the dry run does not say whether it is free: check it before the first publication.
 
 ## What a release freezes
 

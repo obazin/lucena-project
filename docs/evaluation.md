@@ -59,6 +59,6 @@ The comparison bench runs lucena against shakmaty and chess, not against cozy-ch
 
 1. Add cozy-chess to the comparison bench (issue 39), before claiming to lead on speed among the MIT crates.
 2. Measure again against shakmaty 0.31 and pgn-reader 0.30.
-3. Settle the names on crates.io and publish, so that lucena meets more real input (`docs/releasing.md`).
+3. Publish on crates.io, so that lucena meets more real input (`docs/releasing.md`).
 4. Compare the API with 0.1.0 by a semver check before the next release.
 5. Repetition, then PolyGlot books (`docs/roadmap.md`).

@@ -282,17 +282,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "edwards"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "lucena",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -400,21 +389,32 @@ version = "0.1.0"
 dependencies = [
  "chess",
  "criterion",
- "edwards",
  "lucena",
- "luigi",
+ "lucena-edwards",
+ "lucena-luigi",
  "pgn-reader",
  "shakmaty",
 ]
 
 [[package]]
-name = "luigi"
+name = "lucena-edwards"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "lucena",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lucena-luigi"
 version = "0.1.0"
 dependencies = [
  "chardetng",
- "edwards",
  "encoding_rs",
  "lucena",
+ "lucena-edwards",
  "memmap2",
  "thiserror",
 ]

@@ -70,8 +70,8 @@ jobs:
           version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
           rustup toolchain install "$version" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
-      - run: cargo test --locked --package lucena --package edwards --package luigi --all-features --all-targets
-      - run: cargo test --locked --package lucena --package edwards --package luigi --all-features --doc
+      - run: cargo test --locked --package lucena --package lucena-edwards --package lucena-luigi --all-features --all-targets
+      - run: cargo test --locked --package lucena --package lucena-edwards --package lucena-luigi --all-features --doc
 
   conformance:
     name: Perft and differential tests
