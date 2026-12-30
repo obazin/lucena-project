@@ -1,6 +1,6 @@
 # The main line of a game, and its hash
 
-Implementation: `edwards/src/main_line.rs`, behind the feature `line-hash` of edwards. Conformance suite: `edwards/tests/fixtures/main_line_cases.json`.
+Implementation: `edwards/src/main_line.rs` and the modules of `edwards/src/main_line/`, behind the feature `line-hash` of edwards. Conformance suite: `edwards/tests/fixtures/main_line_cases.json`.
 
 The main line of a game is the sequence of moves it was played with, from its start. edwards writes it as one line of text, and hashes that text. Copies of the same game from different sources, written with different notations, comments, variations, clocks or results, give the same text and the same hash.
 
