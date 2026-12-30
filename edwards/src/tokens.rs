@@ -5,6 +5,9 @@
 use crate::{PgnError, PgnErrorKind};
 
 mod skipping;
+mod tag_line;
+
+pub(crate) use tag_line::TagLine;
 
 /// A place in the input.
 #[derive(Clone, Debug)]
@@ -248,37 +251,10 @@ impl<'input> Cursor<'input> {
         }
     }
 
-    /// Whether the token at the cursor is stray text after a tag that ended at `tag_end` on the same line, a tag pair opening the next line.
-    pub(crate) fn strays_after_tag(&self, tag_end: usize) -> bool {
-        let between = self.input.get(tag_end..self.offset).unwrap_or_default();
-        !between.contains(&b'\n') && self.opens_tag(self.line_end(self.offset) + 1)
-    }
-
-    /// The last word of the cursor's line, up to its line feed: the bytes after the line's last whitespace.
-    pub(crate) fn last_word_of_line(&self) -> &'input [u8] {
-        let line = self.slice(self.offset, self.line_end(self.offset)).trim_ascii_end();
-        let start = line
-            .iter()
-            .rposition(|&byte| is_whitespace(byte))
-            .map_or(0, |space| space + 1);
-        line.get(start..).unwrap_or_default()
-    }
-
     /// Moves the cursor to the end of its line.
+    #[cfg(feature = "line-hash")]
     pub(crate) fn skip_line(&mut self) {
         self.offset = self.line_end(self.offset);
-    }
-
-    /// Moves the cursor past stray text in a tag section: to the next comment or tag pair on its line, which are read as anywhere else, or to the line's end. A `[` opening no tag is part of the stray text.
-    pub(crate) fn skip_stray_text(&mut self) {
-        let end = self.line_end(self.offset);
-        while self.offset < end {
-            match self.input.get(self.offset) {
-                Some(b'{' | b';') => break,
-                Some(b'[') if self.opens_tag(self.offset) => break,
-                _ => self.offset += 1,
-            }
-        }
     }
 
     /// Whether a tag pair opens at the cursor.

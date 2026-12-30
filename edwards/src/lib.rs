@@ -50,6 +50,7 @@ mod nag;
 mod reader;
 mod replay;
 mod result;
+mod start_tags;
 mod tokens;
 mod visitor;
 mod words;

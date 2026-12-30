@@ -215,6 +215,38 @@ fn a_run_of_unterminated_tag_values_is_read_in_linear_time() {
     read_to_end(&input);
 }
 
+/// 100,000 pieces of stray text after a tag, a comment, a tag or a game between them, all on one line: the line is judged once, not once a piece, so reading stays linear.
+#[test]
+fn a_line_of_stray_text_after_a_tag_is_judged_once() {
+    for (piece, ending) in [
+        (&b"z{}"[..], &b""[..]),
+        (b"e4{}", b""),
+        (b"e4{}", b"!!!!"),
+        (b"z[C \"x\"]", b""),
+        (b"z[Event \"x\"]", b""),
+        (b"e4 *[Event \"x\"]", b""),
+    ] {
+        let mut input = b"[Event \"x\"] ".to_vec();
+        input.extend(piece.repeat(100_000));
+        input.extend(ending.repeat(25_000));
+        input.extend(b"\n[B \"y\"]\n\n*\n");
+        let mut reader = Reader::new(&input);
+        while reader
+            .read_game(&mut Answering::new(Control::Continue, usize::MAX))
+            .is_some()
+        {}
+    }
+}
+
+/// 100,000 byte-order marks between the words of a skipped movetext, before the `-` a result holds: the scan never goes back past one, so skipping stays linear.
+#[test]
+fn a_skipped_movetext_full_of_byte_order_marks_is_passed_over_once() {
+    let mut input = b"[A \"x\"]\n\n".to_vec();
+    input.extend(b"a\xEF\xBB\xBF".repeat(100_000));
+    input.push(b'-');
+    assert_eq!(tags_of_games(&input, Control::Skip).len(), 1);
+}
+
 /// A xorshift generator from a fixed seed: the inputs are the same at every run.
 struct Generator(u64);
 

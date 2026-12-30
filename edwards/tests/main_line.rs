@@ -2,11 +2,15 @@
 
 #![cfg(feature = "line-hash")]
 
-use edwards::{GameStart, GameStartError, MainLineError, main_line, main_line_hash};
+use edwards::{
+    Control, GameResult, GameStart, GameStartError, MainLineError, Reader, Replay, ReplayHandler, main_line,
+    main_line_hash,
+};
+use lucena::{Move, Position, San};
 use serde::Deserialize;
 
 /// Raised when a case is added; a released case is never removed.
-const CASE_COUNT: usize = 52;
+const CASE_COUNT: usize = 102;
 
 #[derive(Deserialize)]
 struct Case {
@@ -41,6 +45,7 @@ impl Failure {
         match self {
             Failure::Start(GameStartError::Variant { .. }) => "variant",
             Failure::Start(GameStartError::Fen { .. }) => "start_position",
+            Failure::Start(GameStartError::Tag { .. }) => "tags",
             Failure::MainLine(MainLineError::NoMoves) => "no_moves",
             Failure::MainLine(MainLineError::Unreadable { .. }) => "unreadable",
             Failure::MainLine(MainLineError::Illegal { .. }) => "illegal",
@@ -90,6 +95,48 @@ fn every_case_gives_its_expected_text_or_error() {
             _ => panic!("{}: a case has either a text and its hash, or an error", case.name),
         }
     }
+}
+
+/// The position before the first move the replayer plays in a game, if it plays one: a tag starting another game would otherwise end the first before its moves.
+#[derive(Default)]
+struct StartOfReplay {
+    first: Option<Position>,
+}
+
+impl ReplayHandler<'_> for StartOfReplay {
+    type Output = Option<Position>;
+
+    fn chess_move(&mut self, position: &Position, _: Move, _: San) -> Control {
+        self.first = Some(*position);
+        Control::Stop
+    }
+
+    fn end_game(&mut self, _: &Position, _: Option<GameResult>) -> Self::Output {
+        self.first
+    }
+}
+
+/// The four fields of a position that a text starts with.
+fn fields(position: &Position) -> String {
+    position.epd_with_legal_en_passant().to_string()
+}
+
+/// A game that has a text starts from the same position in the replayer, whatever its tags (decision 0017).
+#[test]
+fn the_replayer_starts_a_game_from_the_same_position() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("fixtures/main_line_cases.json"))
+        .expect("the conformance file is valid JSON");
+    let mut compared = 0;
+    for case in cases.iter().filter(|case| case.text.is_some()) {
+        let start = GameStart::of_game(case.pgn.as_bytes()).expect(&case.name).position();
+        let mut replay = Replay::new(StartOfReplay::default());
+        let replayed = Reader::new(case.pgn.as_bytes()).read_game(&mut replay).flatten();
+        if let Some(replayed) = replayed {
+            compared += 1;
+            assert_eq!(fields(&replayed), fields(&start), "{}", case.name);
+        }
+    }
+    assert!(compared > 40, "{compared} games compared");
 }
 
 #[test]

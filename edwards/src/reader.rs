@@ -1,6 +1,6 @@
 //! The reader: the games of a byte slice, one after the other, each part handed to a visitor.
 
-use crate::tokens::{BYTE_ORDER_MARK, Cursor};
+use crate::tokens::{BYTE_ORDER_MARK, Cursor, TagLine};
 use lucena::San;
 
 use crate::movetext::{self, Glyph};
@@ -12,6 +12,8 @@ use crate::{Control, GameResult, Nag, PgnError, PgnErrorKind, Visitor};
 #[derive(Clone, Debug)]
 pub struct Reader<'input> {
     cursor: Cursor<'input>,
+    /// The last line on which text followed a tag, kept so that it is scanned once.
+    tag_line: Option<TagLine<'input>>,
 }
 
 /// What the reader leaves out of the visitor's sight.
@@ -61,6 +63,7 @@ impl<'input> Reader<'input> {
         };
         Reader {
             cursor: Cursor::new(input, start),
+            tag_line: None,
         }
     }
 
@@ -126,7 +129,7 @@ impl<'input> Reader<'input> {
     ///
     /// Variations are counted by `depth`, never by recursion, so no nesting exhausts the stack.
     fn read_events<GameVisitor: Visitor<'input>>(&mut self, visitor: &mut GameVisitor) {
-        let cursor = &mut self.cursor;
+        let Reader { cursor, tag_line } = self;
         let mut skipping = Skipping::after(visitor.begin_tags(), Skipping::Nothing);
         let mut in_movetext = false;
         let mut roster = 0;
@@ -139,12 +142,12 @@ impl<'input> Reader<'input> {
             let start = cursor.offset();
             let Some(byte) = cursor.peek() else { break };
             if !in_movetext && byte != b'[' && start >= tag_comments_end {
-                match next_in_tags(cursor, roster, tag_end) {
+                match next_in_tags(cursor, roster, tag_end, tag_line) {
                     InTags::Comments(tag) => tag_comments_end = tag,
                     InTags::NextGame => break,
-                    InTags::Stray => {
+                    InTags::Stray(line) => {
                         skipping = fault(skipping, visitor, start, PgnErrorKind::MalformedTag);
-                        cursor.skip_stray_text();
+                        line.skip_stray_text(cursor);
                         continue;
                     }
                     InTags::Movetext => {
@@ -228,19 +231,24 @@ impl<'input> Reader<'input> {
 }
 
 /// What a token in the tag section, neither a `[` nor a comment already placed, is.
-enum InTags {
+enum InTags<'input> {
     /// The first of a run of comments followed by a tag, which ends at this offset: the run is the tag section's.
     Comments(usize),
     /// The first of a run of comments followed by a Seven Tag Roster tag the game holds already: the run and the tag start the next game.
     NextGame,
-    /// Stray text after a tag on its line, more tags on the next line, which starts no movetext: the tag section goes on past it.
-    Stray,
+    /// Stray text after a tag on this line, more tags on the next line, which starts no movetext: the tag section goes on past it.
+    Stray(TagLine<'input>),
     /// The movetext's first token.
     Movetext,
 }
 
 /// Places the token at `cursor` in a tag section holding the Seven Tag Roster tags of `roster`, its last tag ending at `tag_end`. Comments followed by a tag, or by stray text, are the tag section's, found by one look ahead for the whole run; the stray text is placed at the next call.
-fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTags {
+fn next_in_tags<'input>(
+    cursor: &Cursor<'input>,
+    roster: u8,
+    tag_end: Option<usize>,
+    tag_line: &mut Option<TagLine<'input>>,
+) -> InTags<'input> {
     let comment = matches!(cursor.peek(), Some(b'{' | b';'));
     let mut past = if comment {
         cursor.past_comments().0
@@ -249,19 +257,21 @@ fn next_in_tags(cursor: &Cursor<'_>, roster: u8, tag_end: Option<usize>) -> InTa
     };
     let offset = past.offset();
     if comment && past.peek() == Some(b'[') {
-        if past.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
+        return if past.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0) {
             InTags::NextGame
         } else {
             InTags::Comments(offset)
+        };
+    }
+    match tag_end.and_then(|end| TagLine::of(tag_line, &past, end)) {
+        Some(line) if line.is_before_tag() && !movetext_on_tag_line(&past, roster, &line) => {
+            if comment {
+                InTags::Comments(offset)
+            } else {
+                InTags::Stray(line)
+            }
         }
-    } else if tag_end.is_some_and(|end| past.strays_after_tag(end)) && !movetext_on_tag_line(&past, roster) {
-        if comment {
-            InTags::Comments(offset)
-        } else {
-            InTags::Stray
-        }
-    } else {
-        InTags::Movetext
+        _ => InTags::Movetext,
     }
 }
 
@@ -345,18 +355,11 @@ fn read_word<'input, GameVisitor: Visitor<'input>>(
     }
 }
 
-/// Whether the token at `cursor`, after a tag on its line, a tag pair opening the next line, starts the movetext: it can start one, and its line ends in a result, or the next line's tag is a Seven Tag Roster tag of `roster`, the game's, which starts the next game. Otherwise it is stray, and the tags after it stay in the game.
-fn movetext_on_tag_line(cursor: &Cursor<'_>, roster: u8) -> bool {
-    if !starts_movetext(cursor) {
-        return false;
-    }
-    if GameResult::from_token(movetext::unannotated(cursor.last_word_of_line())).is_some() {
-        return true;
-    }
-    let mut next = cursor.clone();
-    next.skip_line();
-    next.skip_blanks();
-    next.tag().is_ok_and(|(name, _)| roster & roster_bit(name) != 0)
+/// Whether the token at `cursor`, after a tag on `line`, a tag pair opening the next line, starts the movetext: it can start one, and its line ends in a result, or the next line's tag is a Seven Tag Roster tag of `roster`, the game's, which starts the next game. Otherwise it is stray, and the tags after it stay in the game.
+fn movetext_on_tag_line(cursor: &Cursor<'_>, roster: u8, line: &TagLine<'_>) -> bool {
+    starts_movetext(cursor)
+        && (GameResult::from_token(line.last_word(cursor)).is_some()
+            || line.next_tag().is_some_and(|name| roster & roster_bit(name) != 0))
 }
 
 /// Whether the token at `cursor` can start a movetext: a variation, a NAG, a result, a move number alone, or a word read as SAN past its move number.

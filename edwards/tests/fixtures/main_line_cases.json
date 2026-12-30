@@ -310,5 +310,305 @@
     "pgn": "[FEN \"4k3/8/8/8/8/8/8/8 w - - 0 1\"]\n\n1. Ke2 *",
     "error": "start_position",
     "ply": null
+  },
+  {
+    "name": "space before the name of the FEN tag",
+    "pgn": "[ FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 1\"]\n\n1. e4 e5 *",
+    "text": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - e2e4 e7e5",
+    "sha256": "bb3a86d111fce694f17a31c4385138a9df836482dffd4417d50eed10790017cf"
+  },
+  {
+    "name": "FEN tag after a value ending in a backslash",
+    "pgn": "[Site \"C:\\\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 1\"]\n\n1. e4 e5 *",
+    "text": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - e2e4 e7e5",
+    "sha256": "bb3a86d111fce694f17a31c4385138a9df836482dffd4417d50eed10790017cf"
+  },
+  {
+    "name": "FEN tag after a value left open",
+    "pgn": "[Site \"x]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 1\"]\n\n1. e4 e5 *",
+    "text": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - e2e4 e7e5",
+    "sha256": "bb3a86d111fce694f17a31c4385138a9df836482dffd4417d50eed10790017cf"
+  },
+  {
+    "name": "Variant tag after a value left open",
+    "pgn": "[Site \"x]\n[Variant \"Atomic\"]\n\n1. e4 e5 *",
+    "error": "variant",
+    "ply": null
+  },
+  {
+    "name": "FEN tag left open",
+    "pgn": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 1]\n[Site \"x\"]\n\n1. e4 e5 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "tag whose name is no symbol before the moves",
+    "pgn": "[Site.2 \"x\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "pawn capture with its file written twice",
+    "pgn": "1. e4 d5 2. eexd5 *",
+    "error": "unreadable",
+    "ply": 3
+  },
+  {
+    "name": "pawn capture with its file and sign written twice",
+    "pgn": "1. e4 d5 2. exexd5 *",
+    "error": "unreadable",
+    "ply": 3
+  },
+  {
+    "name": "pawn capture with its square and its file",
+    "pgn": "1. e4 d5 2. e4exd5 *",
+    "error": "unreadable",
+    "ply": 3
+  },
+  {
+    "name": "pawn capture with its letter and its file written twice",
+    "pgn": "1. e4 d5 2. Peexd5 *",
+    "error": "unreadable",
+    "ply": 3
+  },
+  {
+    "name": "pawn advance with its file written twice",
+    "pgn": "1. e4 d5 2. ee5 *",
+    "error": "unreadable",
+    "ply": 3
+  },
+  {
+    "name": "tag closed after its name before the moves",
+    "pgn": "[White \"a\"]\n[Black] \"b\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "Variant From Position",
+    "pgn": "[Variant \"From Position\"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. Ke2 *",
+    "text": "4k3/8/8/8/8/8/8/4K3 w - - e1e2",
+    "sha256": "704da41e2c608ac871e8a9e3d7b4f1647378ea55b79fd9f1cefdbcfbc0ce63bb"
+  },
+  {
+    "name": "Variant Chess",
+    "pgn": "[Variant \"chess\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "Variant Normal",
+    "pgn": "[Variant \"Normal\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "second Variant tag naming another game",
+    "pgn": "[Variant \"Standard\"]\n[Variant \"Atomic\"]\n\n1. e4 *",
+    "error": "variant",
+    "ply": null
+  },
+  {
+    "name": "blank FEN tag before another",
+    "pgn": "[FEN \" \"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. Ke2 *",
+    "text": "4k3/8/8/8/8/8/8/4K3 w - - e1e2",
+    "sha256": "704da41e2c608ac871e8a9e3d7b4f1647378ea55b79fd9f1cefdbcfbc0ce63bb"
+  },
+  {
+    "name": "two FEN tags",
+    "pgn": "[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n[FEN \"8/8/8/4k3/8/8/8/4K3 b - - 0 1\"]\n\n1. Ke2 *",
+    "text": "4k3/8/8/8/8/8/8/4K3 w - - e1e2",
+    "sha256": "704da41e2c608ac871e8a9e3d7b4f1647378ea55b79fd9f1cefdbcfbc0ce63bb"
+  },
+  {
+    "name": "pawn move with its letter",
+    "pgn": "1. Pe4 Pe5 *",
+    "text": "e2e4 e7e5",
+    "sha256": "79b1cff4a7ce3bfa5d598ed6d5ef0a9c5f60a6b6b3915ffedc4e50f7a7c4c3fa"
+  },
+  {
+    "name": "pawn move with its origin",
+    "pgn": "1. e2e4 e7e5 *",
+    "text": "e2e4 e7e5",
+    "sha256": "79b1cff4a7ce3bfa5d598ed6d5ef0a9c5f60a6b6b3915ffedc4e50f7a7c4c3fa"
+  },
+  {
+    "name": "pawn capture with its origin",
+    "pgn": "1. e4 d5 2. e4xd5 *",
+    "text": "e2e4 d7d5 e4d5",
+    "sha256": "2587f564760fc7ff1d943110f99d5f14ccbe04634aa0a4f63f64bf0d5064b5b7"
+  },
+  {
+    "name": "pawn advance written as a capture",
+    "pgn": "1. exe4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "promotion to a piece in lower case",
+    "pgn": "[FEN \"8/4P1k1/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. e8q *",
+    "text": "8/4P1k1/8/8/8/8/8/4K3 w - - e7e8q",
+    "sha256": "54a495fed48d71816a3f3386686727af7cd7a2281b47a4f29a5bc74539346c69"
+  },
+  {
+    "name": "FEN tag on the line of a broken tag",
+    "pgn": "[White] \"a\"] [FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "Variant tag on the line of a broken tag",
+    "pgn": "[Black] \"b\"] [Variant \"Atomic\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "text and a FEN tag on the line of a broken tag",
+    "pgn": "[Site.2 \"x\"] foo [FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "moves on the line of a broken tag",
+    "pgn": "[Site.2 \"x\"] 1. e4 e5 ;[%clk 0:01]\n2. Nf3 Nc6 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "moves after a broken tag's bracket, before a quote",
+    "pgn": "[Site x] 1. e4 {\"a\"]\n1... e5 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "moves after a value left open, before another tag",
+    "pgn": "[Site \"x] 1. e4 e5\n[White \"w\"]\n2. Nf3 Nc6 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag right after a broken tag",
+    "pgn": "[Site.2 \"x\"] [FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "text": "4k3/8/8/8/8/8/4P3/4K3 w - - e2e4",
+    "sha256": "48782d82df0fa7353310cd5d378297a94f48e661fd670208b4bc3555b7d39af2"
+  },
+  {
+    "name": "value that takes the FEN tag after it on its line",
+    "pgn": "[Site \"a\";] [FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "value left open that takes the FEN tag after it on its line",
+    "pgn": "[Site \"x] [FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "value left open that takes the FEN tag after a bare carriage return",
+    "pgn": "[Site \"x]\r[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\r\r1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "value left open that takes moves",
+    "pgn": "[Site \"x] 1. e4 {\"a\"]\n1... e5 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "value holding brackets",
+    "pgn": "[Event \"Open [A]\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "value holding quotes",
+    "pgn": "[Event \"The \"Big\" one\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "FEN tag with its name in quotes",
+    "pgn": "[\"FEN\" \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag with a colon after its name",
+    "pgn": "[FEN: \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "Variant tag with a colon after its name",
+    "pgn": "[Variant: \"Atomic\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag after a comment",
+    "pgn": "{c}\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "broken FEN tag before another",
+    "pgn": "[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag holding an escaped space",
+    "pgn": "[FEN \"\\ \"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "tag name that holds the letters of FEN",
+    "pgn": "[Defence \"French\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "moves on a tag's line before a FEN tag",
+    "pgn": "[Event \"x\"] 1. e4 e5 * 2. d4\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "percent sign on the last tag's line",
+    "pgn": "[Event \"A\"]%1. d4 d5\n1. e4 e5 *",
+    "error": "unreadable",
+    "ply": 1
+  },
+  {
+    "name": "FEN tag with a point after each letter",
+    "pgn": "[F.E.N. \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag with an underscore in its name",
+    "pgn": "[F_EN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "Variant tag with a point in its name",
+    "pgn": "[V.ariant \"Atomic\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "FEN tag with a space after each letter and no quote",
+    "pgn": "[F E N 4k3/8/8/8/8/8/4P3/4K3 w - - 0 1]\n[Event \"A\"]\n\n1. e4 *",
+    "error": "tags",
+    "ply": null
+  },
+  {
+    "name": "tag name that starts with the letters of FEN",
+    "pgn": "[Fenland.Site \"x\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
   }
 ]

@@ -46,14 +46,14 @@ use tokens::{Token, Tokens};
 ///
 /// The reason the main line cannot be read: see [`MainLineError`].
 pub fn main_line(start: GameStart, game: &[u8]) -> Result<String, MainLineError> {
-    let movetext = split_game(game).movetext;
+    let parts = split_game(game);
     let mut position = start.position();
-    let mut text = String::with_capacity(movetext.len() / 2);
+    let mut text = String::with_capacity((parts.game.len() - parts.movetext) / 2);
     if !start.is_standard() {
         text.push_str(&four_fields(&position));
     }
     let mut played: u32 = 0;
-    for token in Tokens::new(movetext) {
+    for token in Tokens::new(parts.game, parts.movetext) {
         let ply = played + 1;
         let token = match token {
             Token::Move(token) => token,
@@ -160,6 +160,19 @@ mod tests {
     #[test]
     fn move_numbers_glued_or_restated_are_skipped() {
         assert_eq!(moves("1.e4 1...e5 2.Nf3 2…Nc6").unwrap(), "e2e4 e7e5 g1f3 b8c6");
+    }
+
+    /// Move numbers glued without end are passed over in one go: on the 2 MiB stack a thread has by default, a call for each would exhaust it, and a scan of the rest for each would take hours.
+    #[test]
+    fn a_million_move_numbers_glued_together_hold_no_move() {
+        let movetext = "1.".repeat(1_000_000);
+        let outcome = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || moves(&movetext))
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(outcome, Err(MainLineError::NoMoves));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use core::fmt::{self, Display, Formatter};
 
 use lucena::{FenError, Move, Position, San, SanError};
 
+use crate::start_tags::StartTags;
 use crate::{Control, GameResult, PgnError, PgnErrorKind, Visitor};
 
 /// What a program does with the games a [`Replay`] plays through.
@@ -73,10 +74,8 @@ pub trait ReplayHandler<'input> {
 #[derive(Clone, Debug)]
 pub struct Replay<'input, Handler> {
     handler: Handler,
-    /// The value of the game's last `FEN` tag, read when its movetext begins.
-    fen: Option<&'input [u8]>,
-    /// Whether a `Variant` tag names a game other than standard chess.
-    variant_refused: bool,
+    /// What the game's tags say of its start, read when its movetext begins.
+    start_tags: StartTags<'input>,
     stage: Stage,
     position: Position,
     /// The number of main-line moves read, the one being converted included.
@@ -103,8 +102,7 @@ impl<Handler> Replay<'_, Handler> {
     pub const fn new(handler: Handler) -> Self {
         Replay {
             handler,
-            fen: None,
-            variant_refused: false,
+            start_tags: StartTags::new(),
             stage: Stage::Tags,
             position: Position::starting(),
             ply: 0,
@@ -126,13 +124,13 @@ impl<Handler> Replay<'_, Handler> {
 
     /// The position the game's main line starts from, its tags read: its `FEN` tag's, else the starting position; a fault when its `Variant` tag names another game or lucena refuses its `FEN` tag.
     fn start(&self) -> Result<Position, ReplayError> {
-        if self.variant_refused {
+        if self.start_tags.refused_variant().is_some() {
             return Err(ReplayError::Variant);
         }
-        let Some(fen) = self.fen else {
+        let Some(fen) = self.start_tags.fen() else {
             return Ok(Position::starting());
         };
-        let fen = core::str::from_utf8(fen).map_err(|_| ReplayError::FenNotUtf8)?;
+        let fen = core::str::from_utf8(&fen).map_err(|_| ReplayError::FenNotUtf8)?;
         Position::from_fen_lenient(fen).map_err(ReplayError::Fen)
     }
 
@@ -147,8 +145,7 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
     type Output = Handler::Output;
 
     fn begin_tags(&mut self) -> Control {
-        self.fen = None;
-        self.variant_refused = false;
+        self.start_tags = StartTags::new();
         self.stage = Stage::Tags;
         self.position = Position::starting();
         self.ply = 0;
@@ -157,11 +154,7 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
     }
 
     fn tag(&mut self, name: &'input [u8], value: &'input [u8]) -> Control {
-        match name {
-            b"FEN" => self.fen = Some(value),
-            b"Variant" => self.variant_refused |= !is_standard_chess(value),
-            _ => {}
-        }
+        self.start_tags.read(name, value);
         if self.stage == Stage::StoppedAmongTags {
             return Control::Continue;
         }
@@ -251,12 +244,6 @@ impl<'input, Handler: ReplayHandler<'input>> Visitor<'input> for Replay<'input, 
     }
 }
 
-/// Whether the value of a `Variant` tag names standard chess: empty, or one of the names exporting programs give it, in any case. The PGN standard defines no such tag.
-fn is_standard_chess(variant: &[u8]) -> bool {
-    const NAMES: [&[u8]; 4] = [b"Standard", b"Chess", b"Normal", b"From Position"];
-    variant.is_empty() || NAMES.iter().any(|name| variant.eq_ignore_ascii_case(name))
-}
-
 /// A fault met while replaying a game: the reader's, or a game the replayer cannot play through.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
@@ -310,7 +297,7 @@ mod tests {
 
     use crate::{PgnError, PgnErrorKind};
 
-    use super::{ReplayError, is_standard_chess};
+    use super::ReplayError;
 
     /// A fault of the reader is written as the reader writes it, and is the source.
     #[test]
@@ -352,31 +339,5 @@ mod tests {
             error.source().map(ToString::to_string),
             Some(SanError::Ambiguous.to_string())
         );
-    }
-
-    /// The names of standard chess, in any case, and an empty value; nothing else, nor a name with spaces around it.
-    #[test]
-    fn standard_chess_is_named_four_ways() {
-        for name in [
-            &b""[..],
-            b"Standard",
-            b"standard",
-            b"CHESS",
-            b"Normal",
-            b"From Position",
-            b"from position",
-        ] {
-            assert!(is_standard_chess(name), "{}", name.escape_ascii());
-        }
-        for name in [
-            &b"Chess960"[..],
-            b"Crazyhouse",
-            b"Fischerandom",
-            b" Standard",
-            b"Standard ",
-            b"From  Position",
-        ] {
-            assert!(!is_standard_chess(name), "{}", name.escape_ascii());
-        }
     }
 }

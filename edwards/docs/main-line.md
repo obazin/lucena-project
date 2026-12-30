@@ -12,9 +12,21 @@ The start is given by the caller, as a `GameStart`: the standard starting positi
 
 `GameStart::of_game` reads it from the tags of a PGN game:
 
-- a `Variant` tag other than `Standard` is an error (the tag name and its value compared without case; an empty or missing tag is standard): the moves are read with the rules of standard chess alone;
-- the first `FEN` tag gives the start; a game without one, or with an empty one, starts from the standard position; `SetUp` is not consulted;
+- a `Variant` tag naming a game other than standard chess is an error, whatever the other tags say: the moves are read with the rules of standard chess alone. `Standard`, `Chess`, `Normal` and `From Position` are standard chess, as is a blank value or no such tag;
+- the first `FEN` tag that is not blank gives the start; a game without one starts from the standard position; `SetUp` is not consulted;
 - a `FEN` tag that cannot be read, or whose position is not legal, is an error.
+
+The names of tags and of variants are compared without case, and the blanks around a value are no part of it. `Replay` starts a game by the same rule.
+
+A tag pair is `[`, a name, a value between quotes and `]`, with spaces or tabs between them or none, as the reader of edwards reads it: the name is a letter then letters, digits and `_+#=:-`; the value ends at the first quote followed by the `]`, so it may hold quotes; a backslash takes the byte after it as it is; and a value open at the end of its line ends at the first quote after it, which the `]` must follow, before any blank line or line starting with `[`.
+
+A tag that may hide the start or a move leaves the game without a start, an error of its own:
+
+- a tag pair whose value holds both a quote and a square bracket, since a value left open or ending in a backslash takes what comes after its tag, up to the end of another;
+- a tag named `FEN` or `Variant` but for what is no letter, such as `[FEN: "…"]` or `[F.E.N. "…"]`;
+- a tag that is no tag pair, unless it is passed over. It is when it stands on one line, does not name `FEN` or `Variant`, is followed by another tag pair or holds a quote and ends with its `]`, and holds no other bracket but a `]` right before its quote: `[Site.2 "x"]`, `[Black] "b"]` and `[Site "x]` before another tag. Its line ends with a line feed, as for the reader, so the last tag before the moves is not passed over where a carriage return alone ends the lines;
+- a tag after a comment;
+- a tag that opens the line after one where text follows a tag.
 
 `GameStart::from_fen` reads a FEN as games write it: fields separated by whitespace or `_`; after the placement, a missing field is White to move, no castling right, no en passant square; castling rights in any order, or by the file of their rook (`HAha`). The counters are read and play no part.
 
@@ -61,9 +73,12 @@ Accepted spellings, beyond standard SAN:
 - castling written with zeros: `0-0`, `0-0-0`;
 - check, mate and annotation marks after the move: `Bb5+`, `Qh4#`, `Nf3!?`;
 - en passant marked `e.p.`, separately or glued (`exd6 e.p.`, `exd6e.p.`);
-- a promotion without `=`: `bxa8Q`;
+- a promotion without `=`, or to a piece in lower case: `bxa8Q`, `e8q`;
+- a pawn move with its letter or its origin: `Pe4`, `e2e4`, `e4xd5`; an origin the pawn does not start from makes the move illegal;
 - unnecessary disambiguation: `Ngf3` when only one knight can go to f3;
-- a capture written without `x` (`Bc6`, `dc6`) or a non-capture written with one (`Nxf3`): tried only when the move as written matches no legal move, and accepted only when exactly one legal move matches once the capture sign is ignored. A pawn capture must still name the file it comes from: `d5` is never read as `exd5`.
+- a capture written without `x` (`Bc6`, `dc6`) or a non-capture written with one (`Nxf3`, `exe4`): tried only when the move as written matches no legal move, and accepted only when exactly one legal move matches once the capture sign is ignored. A pawn capture must still name the file it comes from: `d5` is never read as `exd5`.
+
+A pawn move that names its origin twice (`eexd5`, `e4exd5`), or an advance after its file alone (`ee5`), is no move: it is a slip whose meaning is in doubt.
 
 A move matching several legal moves, or none, stops the replay: an ambiguous move is never guessed. A move that replays unambiguously always gives the same UCI move, so accepting more spellings later can only give a text to games that had none, never change an existing text.
 
@@ -91,4 +106,4 @@ A text or a hash that this definition gives never changes: a different definitio
 | `example-v1:` | `e2e4 e7e5` | `a11533d8f053be47ac6e2b241e9d32c78b4bb3eaa1feb9f3165ee7c908a6d18d` |
 | `example-v1:` | `4k3/8/8/8/8/8/8/4K3 w - - e1e2` | `e575bd4d6b52f8acaee771017923b78519ef7adc34eb7eed2255d0140adf5a5a` |
 
-The conformance suite has 52 cases: a PGN game with its expected text and the SHA-256 of that text without a prefix, or its expected error and ply. The hashes were computed with `sha256sum`, independently of the implementation.
+The conformance suite has 102 cases: a PGN game with its expected text and the SHA-256 of that text without a prefix, or its expected error and ply. The hashes were computed with `sha256sum`, independently of the implementation.

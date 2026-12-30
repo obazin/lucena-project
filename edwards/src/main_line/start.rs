@@ -48,29 +48,34 @@ impl GameStart {
         })
     }
 
-    /// The start the tags of one PGN game give. The first `FEN` tag is read
-    /// with [`GameStart::from_fen`]; a game without one, or with an empty
-    /// one, starts from the standard position. `SetUp` is not consulted. Tag
-    /// names are compared without case.
+    /// The start the tags of one PGN game give. The first `FEN` tag that is
+    /// not blank is read with [`GameStart::from_fen`]; a game without one
+    /// starts from the standard position. `SetUp` is not consulted. Tag names
+    /// are compared without case. [`Replay`](crate::Replay) follows the same rule.
     ///
     /// # Errors
     ///
-    /// [`GameStartError::Variant`] when the `Variant` tag names anything but
-    /// standard chess, whose rules are the only ones the moves are read with;
-    /// [`GameStartError::Fen`] when the `FEN` tag cannot be read.
+    /// [`GameStartError::Variant`] when a `Variant` tag names anything but
+    /// standard chess (`Standard`, `Chess`, `Normal` or `From Position`, in any case), whose rules are the only ones the moves are read with;
+    /// [`GameStartError::Tag`] when a tag pair cannot be read and may hide the
+    /// start, or stands after a comment; [`GameStartError::Fen`] when the `FEN`
+    /// tag is no position.
     pub fn of_game(game: &[u8]) -> Result<GameStart, GameStartError> {
         let parts = split_game(game);
-        if let Some(variant) = &parts.variant {
-            let variant = variant.trim();
-            if !variant.is_empty() && !variant.eq_ignore_ascii_case("standard") {
-                return Err(GameStartError::Variant {
-                    name: variant.to_string(),
-                });
-            }
+        let tags = parts.start;
+        if let Some(variant) = tags.refused_variant() {
+            return Err(GameStartError::Variant {
+                name: String::from_utf8_lossy(&variant).trim().to_string(),
+            });
         }
-        match &parts.start_fen {
-            Some(fen) if !fen.trim().is_empty() => GameStart::from_fen(fen),
-            _ => Ok(GameStart::Standard),
+        if let Some(tag) = parts.doubtful_tag {
+            return Err(GameStartError::Tag {
+                tag: String::from_utf8_lossy(tag).trim().to_string(),
+            });
+        }
+        match tags.fen() {
+            Some(fen) => GameStart::from_fen(&String::from_utf8_lossy(&fen)),
+            None => Ok(GameStart::Standard),
         }
     }
 
@@ -116,6 +121,13 @@ pub enum GameStartError {
         /// What is wrong with it; the error's [`source`](core::error::Error::source).
         error: FenError,
     },
+    /// A tag pair that cannot be read, or may hold more than itself, where it
+    /// could hide the start or a move: a `FEN` tag left open, or a tag whose
+    /// value takes the one after it.
+    Tag {
+        /// The first line of the tag, from its `[`.
+        tag: String,
+    },
 }
 
 impl fmt::Display for GameStartError {
@@ -123,6 +135,7 @@ impl fmt::Display for GameStartError {
         match self {
             GameStartError::Variant { name } => write!(formatter, "variant {name}: only standard chess is read"),
             GameStartError::Fen { fen, error } => write!(formatter, "start position {fen}: {error}"),
+            GameStartError::Tag { tag } => write!(formatter, "tag {tag}: the start of the game is in doubt"),
         }
     }
 }
@@ -130,7 +143,7 @@ impl fmt::Display for GameStartError {
 impl core::error::Error for GameStartError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            GameStartError::Variant { .. } => None,
+            GameStartError::Variant { .. } | GameStartError::Tag { .. } => None,
             GameStartError::Fen { error, .. } => Some(error),
         }
     }

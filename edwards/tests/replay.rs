@@ -371,6 +371,33 @@ fn a_refused_variant_stays_refused() {
     assert_eq!(moves(&games[0]).len(), 0);
 }
 
+/// The first `FEN` tag that is not blank gives the start, whatever the case of its name and the ones after it; blanks around a variant's name change nothing.
+#[test]
+fn the_first_fen_tag_that_is_not_blank_gives_the_start() {
+    let kings = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+    for tags in [
+        "[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n[FEN \"8/8/8/4k3/8/8/8/4K3 w - - 0 1\"]",
+        "[FEN \" \"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]",
+        "[fen \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]",
+        "[variant \" from position \"]\n[Fen \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]",
+    ] {
+        let input = format!("{tags}\n\n1. Kd2 *\n");
+        let games = replay(input.as_bytes());
+        assert_eq!(moves(&games[0]), [(kings, "Kd2", "e1d2")], "{tags}");
+    }
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    assert_eq!(
+        moves(&replay(b"[FEN \"\"]\n\n1. e4 *\n")[0]),
+        [(starting, "e4", "e2e4")]
+    );
+    let refused = replay(b"[variant \"Atomic\"]\n\n1. e4 *\n");
+    assert!(
+        refused[0].contains(&Event::Error(ReplayError::Variant)),
+        "{:?}",
+        refused[0]
+    );
+}
+
 /// After a refused variant, `Skip` and `Stop` end the game, no result read, and `Continue` reads its result.
 #[test]
 fn skip_or_stop_after_a_refused_game_ends_it() {

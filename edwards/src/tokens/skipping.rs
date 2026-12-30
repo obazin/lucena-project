@@ -5,12 +5,12 @@
 use super::{Cursor, ends_word};
 use crate::{GameResult, movetext};
 
-/// Whether each byte may matter in a skipped movetext: the first byte of a comment, a parenthesis, a `[`, which may open the next game's tags, a `*`, the `-` every other result holds, and a `%`, which may escape its line. A byte-order mark is passed over like a move: the token after it stops the scan by itself.
+/// Whether each byte may matter in a skipped movetext: the first byte of a comment, a parenthesis, a `[`, which may open the next game's tags, a `*`, the `-` every other result holds, a `%`, which may escape its line, and the first byte of a byte-order mark, which ends the word before it.
 const MAY_MATTER: [bool; 256] = {
     let mut may_matter = [false; 256];
     let mut byte: u8 = 0;
     loop {
-        may_matter[byte as usize] = matches!(byte, b'{' | b';' | b'(' | b')' | b'[' | b'*' | b'-' | b'%');
+        may_matter[byte as usize] = matches!(byte, b'{' | b';' | b'(' | b')' | b'[' | b'*' | b'-' | b'%' | 0xEF);
         if byte == u8::MAX {
             break may_matter;
         }

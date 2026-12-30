@@ -20,10 +20,11 @@ pub(super) struct Tokens<'a> {
 }
 
 impl<'a> Tokens<'a> {
-    pub(super) fn new(bytes: &'a [u8]) -> Tokens<'a> {
+    /// The tokens of `game` from `movetext` on. What stands before it says whether it starts a line.
+    pub(super) fn new(game: &'a [u8], movetext: usize) -> Tokens<'a> {
         Tokens {
-            bytes,
-            position: 0,
+            bytes: game,
+            position: movetext,
             finished: false,
         }
     }
@@ -177,42 +178,47 @@ enum Classified<'a> {
 }
 
 /// Sorts a raw token into result, move number, annotation or move. A move
-/// number glued to its move (`12.e4`, `12...Nf3`) yields the move.
+/// number glued to its move (`12.e4`, `12...Nf3`) yields the move, and so do
+/// several, passed over one after the other.
 fn classify(token: &[u8]) -> Classified<'_> {
-    if matches!(token, b"1-0" | b"0-1" | b"1/2-1/2" | b"*") || token == "½-½".as_bytes() {
-        return Classified::End;
-    }
-    if token == b"e.p."
-        || (!token.is_empty() && move_number_dots(token) == token.len())
-        || token.iter().all(|byte| matches!(byte, b'!' | b'?' | b'+' | b'#'))
-        || is_evaluation_sign(token)
-    {
-        return Classified::Skip;
-    }
-    let digits = token.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    if digits > 0 {
-        let rest = &token[digits..];
-        let dots = move_number_dots(rest);
-        if rest.is_empty() || dots > 0 {
-            let rest = &rest[dots..];
-            return if rest.is_empty() {
-                Classified::Skip
-            } else {
-                classify(rest)
-            };
+    let mut token = token;
+    loop {
+        if matches!(token, b"1-0" | b"0-1" | b"1/2-1/2" | b"*") || token == "½-½".as_bytes() {
+            return Classified::End;
+        }
+        if token == b"e.p."
+            || (!token.is_empty() && move_number_dots(token) == token.len())
+            || token.iter().all(|byte| matches!(byte, b'!' | b'?' | b'+' | b'#'))
+            || is_evaluation_sign(token)
+        {
+            return Classified::Skip;
+        }
+        let digits = token.iter().take_while(|byte| byte.is_ascii_digit()).count();
+        let after_digits = &token[digits..];
+        let dots = move_number_dots(after_digits);
+        if digits == 0 || (dots == 0 && !after_digits.is_empty()) {
+            return Classified::Move(token);
+        }
+        token = &after_digits[dots..];
+        if token.is_empty() {
+            return Classified::Skip;
         }
     }
-    Classified::Move(token)
 }
 
 /// Evaluation signs written as text after a move (`+/-`, `=`, `∞`, …), as
 /// some sources do instead of NAGs. En dashes and minus signs count as
 /// hyphens. `--` is not one: it is a null move.
 fn is_evaluation_sign(token: &[u8]) -> bool {
+    /// The bytes of the longest sign, three characters of up to three bytes each: a longer token is none, and is not copied to find out.
+    const LONGEST_SIGN: usize = 9;
     const SIGNS: [&str; 20] = [
         "+-", "-+", "+--", "--+", "+/-", "-/+", "+/=", "=/+", "+=", "=+", "=", "∞", "=/∞", "∞/=", "±", "∓", "⩲", "⩱",
         "+-+", "-+-",
     ];
+    if token.len() > LONGEST_SIGN {
+        return false;
+    }
     let text = String::from_utf8_lossy(token).replace(['–', '−'], "-");
     SIGNS.contains(&text.as_str())
 }
