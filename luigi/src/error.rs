@@ -1,18 +1,16 @@
-//! Crate-wide error type.
+//! Why a game cannot be read.
 
-use thiserror::Error;
+use edwards::PgnError;
 
-/// Errors returned by fallible operations in this crate.
-#[derive(Debug, Error)]
+/// Why a game cannot be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
-    /// A brace comment is left open: what follows it cannot be told apart
-    /// from its text. The inner string is edwards's message, with the
-    /// byte offset of the comment.
+    /// A brace comment is left open: what follows it in the game cannot be told apart from its text. The reader's fault holds the offset of the comment in the bytes given.
     ///
-    /// Distinct from a move that is not legal: the game's text cannot be
-    /// read to its end, whatever its moves.
-    #[error("PGN tokeniser error: {0}")]
-    Tokeniser(String),
+    /// Distinct from a move that is not legal: the game's text cannot be read to its end, whatever its moves.
+    #[error("game not read to its end: {0}")]
+    OpenComment(#[source] PgnError),
 }
 
 /// Shorthand for `std::result::Result<T, Error>`.

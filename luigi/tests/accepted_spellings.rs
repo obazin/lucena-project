@@ -2,8 +2,8 @@
 
 use edwards::{GameStart, MainLineError, main_line, main_line_hash, read_fen_tag};
 use lucena::FenError;
-use luigi::dispatcher::DispatchConfig;
-use luigi::iter_simplified_game_batches;
+use luigi::dispatcher::DispatchOptions;
+use luigi::simplified_game_batches;
 
 /// The four-field FEN of the position a `[FEN]` tag gives, or why it is refused.
 fn start_position(fen: &str) -> Result<String, FenError> {
@@ -90,9 +90,9 @@ fn a_start_position_contradicting_its_board_is_rejected() {
 #[test]
 fn a_result_written_twice_leaves_each_movetext_with_its_own_tags() {
     let pgn = b"[Event \"A\"]\n\n1. e4 1-0 1-0\n\n[Event \"B\"]\n\n1. d4 *\n".to_vec();
-    let games: Vec<_> = iter_simplified_game_batches(pgn, DispatchConfig::default())
+    let games: Vec<_> = simplified_game_batches(pgn, DispatchOptions::default())
         .flatten()
-        .map(|game| (game.headers, game.moves_text))
+        .map(|game| (game.tags().pairs().to_vec(), game.movetext().to_vec()))
         .collect();
     let event = |name: &[u8]| vec![(b"Event".to_vec(), name.to_vec())];
     assert_eq!(

@@ -1,290 +1,284 @@
-//! High-level orchestrator yielding **one batch of [`SimplifiedGame`]
-//! values per chunk** processed by the dispatcher.
-//!
-//! Each worker thread (driven by [`crate::dispatcher::dispatch_chunks`])
-//! runs one reader over its chunk via [`crate::extract_tags_in_games`].
-//! The reader gives each game's tags and where the game starts; its raw
-//! movetext bytes are those after its tags, up to the start of the next
-//! game that has tags.
-//!
-//! Every chunk produces exactly one `Vec<SimplifiedGame>`, then the
-//! worker sends that vector through a bounded `mpsc::sync_channel`
-//! sized at `cfg.threads`. Iteration is **pipelined**: the producer
-//! thread keeps parsing while the consumer drains finished batches,
-//! so total wall time is roughly `max(parse, consume)` rather than
-//! `parse + consume`. `.next()` only ever blocks the consumer (when
-//! no batch is ready yet); workers only ever block on `send()` (when
-//! the channel is full because the consumer fell behind by more than
-//! `cfg.threads` batches).
-//!
-//! Batch size is implicitly the chunk's game density (~4 MB by
-//! default → typically a few thousand games per batch). The fixed
-//! granularity matches a natural transaction unit for downstream
-//! storage layers — one batch == one commit.
-//!
-//! Game order across chunks is not preserved; order within a batch
-//! follows the source file. Tokeniser-failed games are silently
-//! skipped.
+//! The import: every game of a text as its tags and its raw movetext, in batches read on several threads.
 
-use crate::dispatcher::{self, DispatchConfig};
-use crate::moves_text::movetext_bytes;
-use crate::{GameTags, extract_tags_in_games};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::ops::ControlFlow;
+use std::panic::resume_unwind;
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::JoinHandle;
 
-/// One game's parsed headers plus raw movetext bytes.
-///
-/// Owned (no borrows of the input buffer) so values can be moved
-/// across threads.
-#[derive(Debug, Clone)]
+use crate::dispatcher::{DispatchOptions, dispatch_chunks_while};
+use crate::slicer::Game;
+use crate::tags::{GameTags, read_game};
+
+/// A game of an import: its tags, and its movetext as it is written.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SimplifiedGame {
-    /// `(name, value)` tag pairs in source order, as raw bytes. Same
-    /// shape as [`crate::GameTags::tags`] — see that type for why
-    /// values are not decoded.
-    pub headers: Vec<(Vec<u8>, Vec<u8>)>,
-    /// Bytes after the blank line separating the `[Tag ...]` block
-    /// from the moves. Variations, comments, and NAGs are preserved
-    /// verbatim; nothing is parsed inside this field.
-    pub moves_text: Vec<u8>,
+    tags: GameTags,
+    movetext: Vec<u8>,
 }
 
-/// Iterator returned by [`iter_simplified_game_batches`].
-///
-/// Each `next()` pulls one batch of games — the full output of one
-/// dispatcher chunk — off a bounded channel fed by the producer
-/// thread. Dropping the iterator early closes the channel; the
-/// producer's sends then fail silently and it exits once the
-/// dispatcher's chunk queue is drained.
-pub struct SimplifiedGameBatchIter {
-    rx: Receiver<Vec<SimplifiedGame>>,
-    /// Held to keep the producer thread alive for the iterator's
-    /// lifetime; never joined explicitly.
-    _producer: JoinHandle<()>,
-}
+impl SimplifiedGame {
+    /// The tags; none for a game that has only moves.
+    #[must_use]
+    pub const fn tags(&self) -> &GameTags {
+        &self.tags
+    }
 
-impl Iterator for SimplifiedGameBatchIter {
-    type Item = Vec<SimplifiedGame>;
+    /// The bytes after the last tag, up to the next game, but for the blanks before them: variations, comments and NAGs as they are.
+    #[must_use]
+    pub fn movetext(&self) -> &[u8] {
+        &self.movetext
+    }
 
-    fn next(&mut self) -> Option<Vec<SimplifiedGame>> {
-        self.rx.recv().ok()
+    /// The tags and the movetext, taken.
+    #[must_use]
+    pub fn into_parts(self) -> (GameTags, Vec<u8>) {
+        (self.tags, self.movetext)
     }
 }
 
-/// Process `bytes` in parallel and return an iterator over batches of
-/// [`SimplifiedGame`] values — one batch per dispatcher chunk
-/// (default chunk size ~4 MB, i.e. a few thousand games per batch).
+/// The games of one chunk of a text, in its order, and how many more it holds that cannot be read.
 ///
-/// Returns immediately; parsing happens on a background producer
-/// thread and overlaps with the consumer's iteration. Each batch is a
-/// complete chunk's worth of games and is a natural unit of work for
-/// downstream consumers: a DB-backed consumer can run one transaction
-/// per batch, a file writer can flush once per batch, etc. To
-/// iterate game-by-game instead, call `.flatten()` on the returned
-/// iterator.
+/// Iterating over a batch gives its games.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SimplifiedGameBatch {
+    games: Vec<SimplifiedGame>,
+    skipped: usize,
+}
+
+impl SimplifiedGameBatch {
+    /// The games read; none when every game of the chunk was skipped.
+    #[must_use]
+    pub fn games(&self) -> &[SimplifiedGame] {
+        &self.games
+    }
+
+    /// The games read, taken.
+    #[must_use]
+    pub fn into_games(self) -> Vec<SimplifiedGame> {
+        self.games
+    }
+
+    /// How many games were skipped, a comment left open in each. [`extract_tags_in_games`](crate::extract_tags_in_games) says where.
+    #[must_use]
+    pub const fn skipped(&self) -> usize {
+        self.skipped
+    }
+
+    /// The batch of the games of `chunk`.
+    fn read(chunk: &[Game<'_>]) -> Self {
+        let mut batch = SimplifiedGameBatch {
+            games: Vec::with_capacity(chunk.len()),
+            skipped: 0,
+        };
+        for game in chunk {
+            match read_game(game) {
+                Ok((tags, movetext)) => batch.games.push(SimplifiedGame {
+                    tags,
+                    movetext: movetext.to_vec(),
+                }),
+                Err(_) => batch.skipped += 1,
+            }
+        }
+        batch
+    }
+}
+
+impl IntoIterator for SimplifiedGameBatch {
+    type Item = SimplifiedGame;
+    type IntoIter = std::vec::IntoIter<SimplifiedGame>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.games.into_iter()
+    }
+}
+
+/// The batches of an import, as [`simplified_game_batches`] gives them.
 ///
-/// Takes ownership of the input buffer via any `B` implementing
-/// `AsRef<[u8]> + Send + Sync + 'static` — typical inputs are an owned
-/// byte vector, a `memmap2::Mmap`, or a shared `Arc` of bytes. The
-/// iterator keeps `bytes` alive until both itself and the producer
-/// thread are done.
+/// Dropped before its end, it stops the import and waits for it: each thread finishes the chunk it reads, or the one it was about to take. The text given to the import is dropped by then. A panic of the import is not raised by the drop.
 ///
-/// Batch order across the input is not preserved (chunks complete on
-/// whichever worker drains them first); order within a batch is the
-/// source order. Tokeniser-failed games are silently skipped; use
-/// [`crate::extract_tags_in_games`] directly if you need error
-/// visibility.
+/// # Panics
 ///
-/// # Example
+/// `next` panics when a thread of the import did, with its panic, once the batches read are given: a program never takes an import cut short for a whole one.
+#[derive(Debug)]
+pub struct SimplifiedGameBatches {
+    /// Where the batches come from, until the iterator is dropped.
+    batches: Option<Receiver<SimplifiedGameBatch>>,
+    /// The thread that runs the import, until its end is seen.
+    import: Option<JoinHandle<()>>,
+}
+
+impl Iterator for SimplifiedGameBatches {
+    type Item = SimplifiedGameBatch;
+
+    fn next(&mut self) -> Option<SimplifiedGameBatch> {
+        if let Some(Ok(batch)) = self.batches.as_ref().map(Receiver::recv) {
+            return Some(batch);
+        }
+        if let Some(Err(payload)) = self.import.take().map(JoinHandle::join) {
+            resume_unwind(payload);
+        }
+        None
+    }
+}
+
+impl Drop for SimplifiedGameBatches {
+    fn drop(&mut self) {
+        // The threads see that nobody takes their batches, and end.
+        drop(self.batches.take());
+        if let Some(import) = self.import.take() {
+            let _ = import.join();
+        }
+    }
+}
+
+/// Every game of `input` as its tags and its raw movetext, one batch per chunk of [`GameChunks`](crate::dispatcher::GameChunks), read on several threads.
+///
+/// It returns at once: the games are read in the background while the program stores the batches, at most two finished batches per thread waiting for it. A batch is a natural unit for a transaction. The batches come in any order, the games of each in that of the text. The games are the same whatever the options, those of [`PerGameSlices`](crate::slicer::PerGameSlices); one with a comment left open is counted by [`SimplifiedGameBatch::skipped`] and not given.
+///
+/// `input` is anything that owns bytes, such as a `Vec<u8>`, a [`PgnFile`](crate::PgnFile) or an `Arc<[u8]>`.
 ///
 /// ```
-/// use luigi::{iter_simplified_game_batches, dispatcher::DispatchConfig};
+/// use luigi::{dispatcher::DispatchOptions, simplified_game_batches};
 ///
-/// let pgn: Vec<u8> = b"[Event \"A\"]\n\n1. e4 e5 *\n\n[Event \"B\"]\n\n1. d4 *\n".to_vec();
-/// let mut events: Vec<Vec<u8>> = iter_simplified_game_batches(pgn, DispatchConfig::default())
-///     .flatten()
-///     .map(|g| g.headers[0].1.clone())
-///     .collect();
-/// events.sort();
-/// assert_eq!(events, vec![b"A".to_vec(), b"B".to_vec()]);
+/// let pgn = b"[Event \"A\"]\n\n1. e4 e5 *\n\n[Event \"B\"]\n\n1. d4 *\n";
+/// let mut skipped = 0;
+/// let mut movetexts = Vec::new();
+/// for batch in simplified_game_batches(pgn.to_vec(), DispatchOptions::default()) {
+///     skipped += batch.skipped();
+///     movetexts.extend(batch.into_iter().map(|game| game.movetext().to_vec()));
+/// }
+/// assert_eq!(movetexts, [&b"1. e4 e5 *\n\n"[..], b"1. d4 *\n"]);
+/// assert_eq!(skipped, 0);
 /// ```
-pub fn iter_simplified_game_batches<B>(bytes: B, cfg: DispatchConfig) -> SimplifiedGameBatchIter
+#[must_use]
+pub fn simplified_game_batches<Input>(input: Input, options: DispatchOptions) -> SimplifiedGameBatches
 where
-    B: AsRef<[u8]> + Send + Sync + 'static,
+    Input: AsRef<[u8]> + Send + 'static,
 {
-    // One batch = one chunk. Capacity = worker count means every
-    // worker can hand off a finished batch without blocking, while
-    // capping in-flight memory at `threads` batches.
-    let cap = cfg.threads.max(1);
-    let (tx, rx) = sync_channel::<Vec<SimplifiedGame>>(cap);
-    let bytes = Arc::new(bytes);
-
-    let producer = std::thread::spawn(move || {
-        let slice: &[u8] = (*bytes).as_ref();
-        run_dispatch(slice, &cfg, &tx);
+    let (sender, batches) = sync_channel(options.threads().get());
+    let import = std::thread::spawn(move || {
+        dispatch_chunks_while(input.as_ref(), options, |chunk| {
+            match sender.send(SimplifiedGameBatch::read(chunk)) {
+                Ok(()) => ControlFlow::Continue(()),
+                Err(_) => ControlFlow::Break(()),
+            }
+        });
     });
-
-    SimplifiedGameBatchIter {
-        rx,
-        _producer: producer,
+    SimplifiedGameBatches {
+        batches: Some(batches),
+        import: Some(import),
     }
-}
-
-/// Drive `dispatcher::dispatch_chunks`, building one
-/// `Vec<SimplifiedGame>` per chunk and forwarding it through `tx`.
-/// Send failures (consumer dropped) are ignored — the dispatch
-/// continues until its chunk queue is empty.
-fn run_dispatch(bytes: &[u8], cfg: &DispatchConfig, tx: &SyncSender<Vec<SimplifiedGame>>) {
-    dispatcher::dispatch_chunks(bytes, cfg, |chunk| {
-        let batch = process_chunk(chunk);
-        if !batch.is_empty() {
-            let _ = tx.send(batch);
-        }
-    });
-}
-
-/// Read every game in `chunk`, pairing each game's tags with its raw
-/// movetext bytes, and return the whole chunk's worth as one
-/// `Vec<SimplifiedGame>`.
-///
-/// A game runs from its first tag to the first tag of the next game, both
-/// found by the reader, so a tag always goes with its own movetext: text the
-/// reader takes for a game without tags (a result written twice) stays in the
-/// movetext before it, and a literal `[Event ` inside a comment ends nothing.
-/// A game with a comment left open is dropped.
-fn process_chunk(chunk: &[u8]) -> Vec<SimplifiedGame> {
-    let mut reader = extract_tags_in_games(chunk);
-    let mut games = Vec::new();
-    // The game whose end is not known yet: it is where the next one starts.
-    let mut open: Option<(usize, GameTags)> = None;
-    let mut close = |open: Option<(usize, GameTags)>, end: usize| {
-        if let Some((start, tags)) = open {
-            games.push(SimplifiedGame {
-                headers: tags.tags,
-                moves_text: movetext_bytes(&chunk[start..end]).to_vec(),
-            });
-        }
-    };
-    while let Some(game) = reader.next_located() {
-        if let Some(start) = game.start {
-            close(open.take(), start);
-            open = game.tags.ok().map(|tags| (start, tags));
-        }
-    }
-    close(open, chunk.len());
-    games
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::num::NonZeroUsize;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    fn collect_games<B>(bytes: B, cfg: DispatchConfig) -> Vec<SimplifiedGame>
-    where
-        B: AsRef<[u8]> + Send + Sync + 'static,
-    {
-        iter_simplified_game_batches(bytes, cfg).flatten().collect()
+    use super::{SimplifiedGame, SimplifiedGameBatch, simplified_game_batches};
+    use crate::dispatcher::DispatchOptions;
+
+    /// One game a batch, on one thread: the batches come in the order of the text.
+    fn one_by_one() -> DispatchOptions {
+        DispatchOptions::default()
+            .with_chunk_bytes(NonZeroUsize::MIN)
+            .with_threads(NonZeroUsize::MIN)
+    }
+
+    /// The value of the first tag of each game, and its movetext.
+    fn read(pgn: &[u8]) -> Vec<(String, String)> {
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        simplified_game_batches(pgn.to_vec(), one_by_one())
+            .flatten()
+            .map(|game: SimplifiedGame| {
+                let first = game.tags().pairs().first().map(|(_, value)| text(value));
+                (first.unwrap_or_default(), text(game.movetext()))
+            })
+            .collect()
+    }
+
+    fn game(first_tag: &str, movetext: &str) -> (String, String) {
+        (first_tag.to_owned(), movetext.to_owned())
     }
 
     #[test]
-    fn two_games_round_trip_through_iterator() {
-        let pgn: Vec<u8> = b"[Event \"A\"]\n\n1. e4 e5 *\n\n[Event \"B\"]\n\n1. d4 d5 *\n".to_vec();
-        let mut games = collect_games(pgn, DispatchConfig::default());
-        assert_eq!(games.len(), 2);
-        // Batch order across chunks is not guaranteed; sort by event
-        // so assertions are deterministic.
-        games.sort_by_key(|g| g.headers[0].1.clone());
-        assert_eq!(games[0].headers[0], (b"Event".to_vec(), b"A".to_vec()));
-        // Game A's slice includes the trailing `\n\n` separator before
-        // `[Event "B"]` — that's how the slicer's per-game boundaries
-        // work, so the movetext field reflects it.
-        assert_eq!(games[0].moves_text, b"1. e4 e5 *\n\n");
-        assert_eq!(games[1].headers[0], (b"Event".to_vec(), b"B".to_vec()));
-        assert_eq!(games[1].moves_text, b"1. d4 d5 *\n");
+    fn each_game_has_its_tags_and_its_movetext() {
+        assert_eq!(
+            read(b"[Event \"A\"]\n\n1. e4 e5 *\n\n[Event \"B\"]\n\n1. d4 d5 *\n"),
+            [game("A", "1. e4 e5 *\n\n"), game("B", "1. d4 d5 *\n")]
+        );
+        assert_eq!(read(b""), []);
     }
 
     #[test]
-    fn iterator_handles_empty_buffer() {
-        let batches: Vec<Vec<SimplifiedGame>> =
-            iter_simplified_game_batches(Vec::<u8>::new(), DispatchConfig::default()).collect();
-        assert!(batches.is_empty());
+    fn a_comment_left_open_drops_its_game_alone_and_is_counted() {
+        let pgn = b"[Event \"A\"]\n\n1. e4 { open\n\n[Event \"B\"]\n\n1. d4 *\n";
+        assert_eq!(read(pgn), [game("B", "1. d4 *\n")]);
+        let batches: Vec<SimplifiedGameBatch> = simplified_game_batches(pgn.to_vec(), one_by_one()).collect();
+        let counts: Vec<(usize, usize)> = batches
+            .iter()
+            .map(|batch| (batch.games().len(), batch.skipped()))
+            .collect();
+        assert_eq!(counts, [(0, 1), (1, 0)]);
     }
 
-    #[test]
-    fn malformed_game_is_skipped_not_panicked() {
-        // Unterminated `{ comment` — the tokeniser fails. The iterator
-        // must skip the game, not panic.
-        let pgn: Vec<u8> = b"[Event \"A\"]\n\n1. e4 { never closed *\n".to_vec();
-        let games = collect_games(pgn, DispatchConfig::default());
-        assert!(games.len() <= 1);
-    }
-
-    #[test]
-    fn a_comment_left_open_drops_its_game_alone() {
-        let pgn = b"[Event \"A\"]\n\n1. e4 { open\n\n[Event \"B\"]\n\n1. d4 *\n".to_vec();
-        let games = collect_games(pgn, DispatchConfig::default());
-        assert_eq!(games.len(), 1);
-        assert_eq!(games[0].headers, vec![(b"Event".to_vec(), b"B".to_vec())]);
-        assert_eq!(games[0].moves_text, b"1. d4 *\n");
-    }
-
+    /// A forfeited game as some files write it, a comment, a blank line, the result; and a result written twice.
     #[test]
     fn a_result_after_a_blank_line_leaves_the_next_games_their_own_moves() {
-        // A forfeited game as TWIC writes it: a comment, a blank line, the
-        // result.
-        let pgn = b"[Event \"A\"]\n\n{ defaulted }\n\n0-1\n\n[Event \"B\"]\n\n1. d4 *\n";
-        let games = process_chunk(pgn);
-        assert_eq!(games.len(), 2);
-        assert_eq!(games[0].moves_text, b"{ defaulted }\n\n0-1\n\n");
-        assert_eq!(games[1].headers, vec![(b"Event".to_vec(), b"B".to_vec())]);
-        assert_eq!(games[1].moves_text, b"1. d4 *\n");
-    }
-
-    #[test]
-    fn a_tag_quoted_in_a_comment_starts_no_game() {
-        let pgn = b"[Event \"A\"]\n\n1. e4 {see [Event \"X\"]} e5 *\n\n[Event \"B\"]\n\n1. d4 *\n";
-        let games = process_chunk(pgn);
-        let movetexts: Vec<&[u8]> = games.iter().map(|game| game.moves_text.as_slice()).collect();
         assert_eq!(
-            movetexts,
-            [
-                b"1. e4 {see [Event \"X\"]} e5 *\n\n".as_slice(),
-                b"1. d4 *\n".as_slice()
-            ]
+            read(b"[Event \"A\"]\n\n{ defaulted }\n\n0-1\n\n0-1\n\n[Event \"B\"]\n\n1. d4 *\n"),
+            [game("A", "{ defaulted }\n\n0-1\n\n0-1\n\n"), game("B", "1. d4 *\n")]
         );
     }
 
-    #[test]
-    fn moves_text_preserves_comments_and_variations() {
-        let pgn: Vec<u8> = b"[Event \"A\"]\n\n1. e4 {best by test} e5 (1... c5) 2. Nf3 *\n".to_vec();
-        let games = collect_games(pgn, DispatchConfig::default());
-        assert_eq!(games.len(), 1);
-        assert!(
-            games[0]
-                .moves_text
-                .windows(b"{best by test}".len())
-                .any(|w| w == b"{best by test}")
-        );
-        assert!(
-            games[0]
-                .moves_text
-                .windows(b"(1... c5)".len())
-                .any(|w| w == b"(1... c5)")
-        );
-    }
+    /// An input that panics when it is read, in the import's own thread.
+    struct Unreadable;
 
-    #[test]
-    fn one_batch_per_chunk() {
-        // Two tiny games + tiny chunk cap == two chunks == two batches.
-        let pgn: Vec<u8> = b"[Event \"A\"]\n\n1. e4 *\n\n[Event \"B\"]\n\n1. d4 *\n".to_vec();
-        let cfg = DispatchConfig {
-            chunk_bytes: 1,
-            threads: 2,
-        };
-        let batches: Vec<Vec<SimplifiedGame>> = iter_simplified_game_batches(pgn, cfg).collect();
-        assert_eq!(batches.len(), 2);
-        for b in &batches {
-            assert_eq!(b.len(), 1, "tiny-chunk config yields one game per batch");
+    impl AsRef<[u8]> for Unreadable {
+        fn as_ref(&self) -> &[u8] {
+            panic!("unreadable input")
         }
+    }
+
+    #[test]
+    fn a_panic_of_the_import_is_no_end_of_the_games() {
+        let mut batches = simplified_game_batches(Unreadable, one_by_one());
+        let payload = catch_unwind(AssertUnwindSafe(|| batches.next())).unwrap_err();
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"unreadable input"));
+        assert_eq!(batches.next(), None);
+    }
+
+    /// Bytes that say when they are given up.
+    struct Watched {
+        bytes: Vec<u8>,
+        dropped: Arc<AtomicBool>,
+    }
+
+    impl AsRef<[u8]> for Watched {
+        fn as_ref(&self) -> &[u8] {
+            &self.bytes
+        }
+    }
+
+    impl Drop for Watched {
+        fn drop(&mut self) {
+            self.dropped.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// The import has given up the input when the drop of the iterator returns, most of the games unread: a mapped file may change from then on.
+    #[test]
+    fn an_import_dropped_early_has_stopped() {
+        let dropped = Arc::new(AtomicBool::new(false));
+        let input = Watched {
+            bytes: b"[Event \"A\"]\n\n1. e4 *\n\n".repeat(10_000),
+            dropped: Arc::clone(&dropped),
+        };
+        let mut batches = simplified_game_batches(input, one_by_one());
+        assert!(batches.next().is_some());
+        drop(batches);
+        assert!(dropped.load(Ordering::SeqCst));
     }
 }

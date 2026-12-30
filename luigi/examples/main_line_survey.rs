@@ -65,6 +65,7 @@ fn survey_game(game: &[u8]) -> Result<([u8; 32], usize), (&'static str, String)>
         let name = match error {
             GameStartError::Variant { .. } => "variant",
             GameStartError::Fen { .. } => "start position",
+            GameStartError::Tag { .. } => "broken tag",
             _ => "start",
         };
         (name, error.to_string())

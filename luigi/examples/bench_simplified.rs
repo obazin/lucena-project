@@ -9,16 +9,10 @@
 //! cargo run --release --example bench_simplified -- ~/Documents/BigDB.pgn 10 4096
 //! ```
 //!
-//! Optional second positional argument overrides `DispatchConfig::threads`.
-//! Optional third overrides `chunk_bytes` (in KB; `4096` = 4 MB).
+//! Optional second positional argument: the number of threads, 8 by default.
+//! Optional third: the size of a chunk (in KB; `4096` = 4 MB).
 //!
-//! Measures one phase: drain the iterator returned by
-//! `import_simplified_games_from_pgn` to completion. The convenience
-//! call mmaps the file and hands the bytes to
-//! `iter_simplified_game_batches`, which combines slice + dispatch +
-//! per-chunk tag-extraction + movetext-bytes split, then funnels one
-//! batch (≈ one chunk's worth of games) per send through a bounded
-//! mpsc channel.
+//! Measures one phase: the file opened, its encoding found, and every batch of the import taken.
 //!
 //! Reports throughput in three units: bytes/s (raw PGN throughput),
 //! games/s, and tags/s (the per-game allocator load). The first run
@@ -31,9 +25,16 @@
     reason = "a benchmark run by hand: it prints rates and stops on any failure"
 )]
 
+use luigi::dispatcher::DispatchOptions;
 use luigi::import_simplified_games_from_pgn;
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::time::Instant;
+
+/// The bytes of a kilobyte.
+const KILOBYTE: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1023);
+/// The number of threads when none is given.
+const THREADS: NonZeroUsize = NonZeroUsize::MIN.saturating_add(7);
 
 fn main() {
     let path: PathBuf = std::env::args().nth(1).map_or_else(
@@ -49,13 +50,19 @@ fn main() {
     let mb = total_bytes as f64 / (1024.0 * 1024.0);
     eprintln!("size:   {mb:.2} MB ({total_bytes} bytes)");
 
-    let threads_override: Option<usize> = std::env::args().nth(2).and_then(|s| s.parse().ok()).or(Some(8));
-    let chunk_kb_override: Option<usize> = std::env::args().nth(3).and_then(|s| s.parse().ok());
-    let chunk_bytes_override = chunk_kb_override.map(|kb| kb * 1024);
+    let number = |index: usize| {
+        std::env::args()
+            .nth(index)
+            .and_then(|text| text.parse::<NonZeroUsize>().ok())
+    };
+    let mut options = DispatchOptions::default().with_threads(number(2).unwrap_or(THREADS));
+    if let Some(kilobytes) = number(3) {
+        options = options.with_chunk_bytes(kilobytes.saturating_mul(KILOBYTE));
+    }
     eprintln!(
         "config: chunk_bytes={}, threads={}",
-        chunk_bytes_override.map_or_else(|| "default".into(), |n| format!("{} ({} KB)", n, n / 1024)),
-        threads_override.map_or_else(|| "default".into(), |n| n.to_string()),
+        options.chunk_bytes(),
+        options.threads()
     );
     eprintln!();
 
@@ -64,14 +71,14 @@ fn main() {
     let mut moves_bytes: u64 = 0;
     let mut batches: u64 = 0;
     let t = Instant::now();
-    let iter =
-        import_simplified_games_from_pgn(&path, chunk_bytes_override, threads_override).expect("open + mmap PGN file");
-    for batch in iter {
+    let mut skipped = 0;
+    for batch in import_simplified_games_from_pgn(&path, options).expect("open the PGN file") {
         batches += 1;
-        for game in &batch {
+        skipped += batch.skipped();
+        for game in batch.games() {
             games += 1;
-            tags += game.headers.len() as u64;
-            moves_bytes += game.moves_text.len() as u64;
+            tags += game.tags().pairs().len() as u64;
+            moves_bytes += game.movetext().len() as u64;
         }
         std::hint::black_box(&batch);
     }
@@ -84,7 +91,7 @@ fn main() {
         games as f64 / secs,
     );
     eprintln!(
-        "                games={}, tags={} ({:.2} M tags/s, avg {:.1} tags/game)",
+        "                games={}, skipped={skipped}, tags={} ({:.2} M tags/s, avg {:.1} tags/game)",
         games,
         tags,
         tags as f64 / secs / 1.0e6,

@@ -1,19 +1,8 @@
-//! Helpers operating on the movetext portion of a per-game PGN byte
-//! slice.
+//! The movetext of a game's slice.
 
-use bstr::ByteSlice;
+use edwards::{Control, Reader, Visitor};
 
-/// Return the bytes after the blank line separating the `[Tag "value"]`
-/// block from the moves.
-///
-/// Recognises both LF (`\n\n`) and CRLF (`\r\n\r\n`) separators;
-/// whichever appears first wins (handles mixed-ending files). Returns
-/// an empty slice if no separator is found (headers-only games and
-/// non-PGN slices alike).
-///
-/// The returned slice borrows from `game_bytes`.
-///
-/// # Example
+/// The movetext of `game`, a slice of [`PerGameSlices`](crate::slicer::PerGameSlices): the bytes after its last tag, as they are, but for the blanks before them. A blank line between the tags and the moves is not required, and one inside a comment ends nothing. Empty when nothing follows the tags; the whole slice when it has no tag.
 ///
 /// ```
 /// use luigi::moves_text::movetext_bytes;
@@ -22,57 +11,71 @@ use bstr::ByteSlice;
 /// assert_eq!(movetext_bytes(game), b"1. e4 e5 *\n");
 /// ```
 #[must_use]
-pub fn movetext_bytes(game_bytes: &[u8]) -> &[u8] {
-    let lf = game_bytes.find(b"\n\n");
-    let crlf = game_bytes.find(b"\r\n\r\n");
-    match (lf, crlf) {
-        (Some(a), Some(b)) if a <= b => &game_bytes[a + 2..],
-        (_, Some(b)) => &game_bytes[b + 4..],
-        (Some(a), None) => &game_bytes[a + 2..],
-        (None, None) => &[],
+pub fn movetext_bytes(game: &[u8]) -> &[u8] {
+    let mut reader = Reader::new(game);
+    reader.read_game(&mut SkippingMovetext);
+    game.get(reader.movetext_offset()..)
+        .unwrap_or_default()
+        .trim_ascii_start()
+}
+
+/// Reads the tags of a game, for the reader to find where they end.
+struct SkippingMovetext;
+
+impl Visitor<'_> for SkippingMovetext {
+    type Output = ();
+
+    fn begin_movetext(&mut self) -> Control {
+        Control::Skip
     }
+
+    fn end_game(&mut self) {}
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::movetext_bytes;
 
     #[test]
-    fn lf_separator_yields_movetext() {
-        let game = b"[Event \"A\"]\n[White \"W\"]\n\n1. e4 e5 *\n";
-        assert_eq!(movetext_bytes(game), b"1. e4 e5 *\n");
+    fn the_movetext_follows_a_blank_line_of_any_ending() {
+        assert_eq!(
+            movetext_bytes(b"[Event \"A\"]\n[White \"W\"]\n\n1. e4 *\n"),
+            b"1. e4 *\n"
+        );
+        assert_eq!(movetext_bytes(b"[Event \"A\"]\r\n\r\n1. e4 *\r\n"), b"1. e4 *\r\n");
+        assert_eq!(movetext_bytes(b"[Event \"A\"]\r\r1. e4 *\r"), b"1. e4 *\r");
+        assert_eq!(
+            movetext_bytes(b"[Event \"A\"]\n\n1. e4\r\n\r\ne5\n"),
+            b"1. e4\r\n\r\ne5\n"
+        );
     }
 
     #[test]
-    fn crlf_separator_yields_movetext() {
-        let game = b"[Event \"A\"]\r\n[White \"W\"]\r\n\r\n1. e4 e5 *\r\n";
-        assert_eq!(movetext_bytes(game), b"1. e4 e5 *\r\n");
+    fn the_movetext_needs_no_blank_line() {
+        assert_eq!(movetext_bytes(b"[Event \"A\"]\n1. e4 *\n"), b"1. e4 *\n");
+        assert_eq!(movetext_bytes(b"[Event \"A\"] 1. e4 *\n"), b"1. e4 *\n");
     }
 
     #[test]
-    fn no_blank_line_yields_empty_slice() {
-        let game = b"[Event \"A\"]\n[White \"W\"]\n";
-        assert_eq!(movetext_bytes(game), b"");
+    fn a_blank_line_in_a_comment_ends_nothing() {
+        assert_eq!(
+            movetext_bytes(b"[Event \"A\"]\n{first\n\nsecond} 1. e4 *\n"),
+            b"{first\n\nsecond} 1. e4 *\n"
+        );
     }
 
     #[test]
-    fn empty_input_yields_empty_slice() {
+    fn a_game_without_moves_or_tags() {
+        assert_eq!(movetext_bytes(b"[Event \"A\"]\n[White \"W\"]\n"), b"");
         assert_eq!(movetext_bytes(b""), b"");
+        assert_eq!(movetext_bytes(b"1. e4 *\n"), b"1. e4 *\n");
     }
 
     #[test]
-    fn movetext_with_comments_and_variations_is_returned_verbatim() {
-        // Comments and variations are inside the movetext portion; the
-        // helper doesn't parse them.
-        let game = b"[Event \"A\"]\n\n1. e4 {best by test} e5 (1... c5) 2. Nf3 *\n";
-        assert_eq!(movetext_bytes(game), b"1. e4 {best by test} e5 (1... c5) 2. Nf3 *\n");
-    }
-
-    #[test]
-    fn earliest_separator_wins_on_mixed_endings() {
-        // LF blank line appears before a stray CRLF inside the
-        // movetext content — the first separator is the structural one.
-        let game = b"[Event \"A\"]\n\nmovetext_with_crlf\r\n\r\nstuff\n";
-        assert_eq!(movetext_bytes(game), b"movetext_with_crlf\r\n\r\nstuff\n");
+    fn comments_and_variations_are_kept_as_they_are() {
+        assert_eq!(
+            movetext_bytes(b"[Event \"A\"]\n\n1. e4 {best by test} e5 (1... c5) 2. Nf3 *\n"),
+            b"1. e4 {best by test} e5 (1... c5) 2. Nf3 *\n"
+        );
     }
 }

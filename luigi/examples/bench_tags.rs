@@ -8,36 +8,32 @@
 //! cargo run --release --example bench_tags -- ~/Documents/BigDB.pgn 10 4096
 //! ```
 //!
-//! Optional second positional argument overrides `DispatchConfig::threads`.
-//! Optional third overrides `chunk_bytes` (in KB; `4096` = 4 MB).
+//! Optional second positional argument: the number of threads.
+//! Optional third: the size of a chunk (in KB; `4096` = 4 MB).
 //!
 //! Times two phases:
 //!
-//! 1. **slice** — `dispatch` with a no-op callback. The bytewise
-//!    baseline; isolates the chunker + slicer.
-//! 2. **tags** — `dispatch` + `extract_tags_in_games` per chunk. Adds
-//!    PGN tokenisation + per-game tag copying, but **no SAN replay**
-//!    and **no Zobrist/FEN compute** — that's the headline difference
-//!    versus `examples/bench.rs`'s parse phase, which does both.
+//! 1. **slice**: `dispatch` with a callback that does nothing, the cost of finding the games.
+//! 2. **tags**: `dispatch` with `extract_tags_in_game` on each game, which reads it whole and copies its tags, its moves neither converted nor played.
 //!
-//! Mirrors the positions bench's mmap + warm-touch pattern so the
-//! timed region is just the pipeline.
+//! The file is read into memory before the first phase, so the timed region is the pipeline alone.
 
 #![expect(
-    unsafe_code,
     clippy::cast_precision_loss,
     clippy::expect_used,
     clippy::similar_names,
-    reason = "a benchmark run by hand: it maps a file, prints rates and stops on any failure"
+    reason = "a benchmark run by hand: it prints rates and stops on any failure"
 )]
 
-use luigi::dispatcher::{self, DispatchConfig};
-use luigi::extract_tags_in_games;
-use memmap2::Mmap;
-use std::fs::File;
+use luigi::dispatcher::{self, DispatchOptions};
+use luigi::{PgnFile, extract_tags_in_games};
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
+
+/// The bytes of a kilobyte.
+const KILOBYTE: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1023);
 
 fn main() {
     let path: PathBuf = std::env::args().nth(1).map_or_else(
@@ -49,44 +45,35 @@ fn main() {
     );
 
     eprintln!("file:   {}", path.display());
-    let file = File::open(&path).expect("open PGN file");
-    // SAFETY: the file is only read, and nothing else writes to it during the run.
-    let mmap = unsafe { Mmap::map(&file).expect("mmap PGN file") };
-    let bytes: &[u8] = &mmap;
+    let file = PgnFile::open(&path).expect("open the PGN file");
+    let bytes = file.as_bytes();
     let total_bytes = bytes.len();
     let mb = total_bytes as f64 / (1024.0 * 1024.0);
     eprintln!("size:   {mb:.2} MB ({total_bytes} bytes)");
 
-    let threads_override: Option<usize> = std::env::args().nth(2).and_then(|s| s.parse().ok());
-    let chunk_kb_override: Option<usize> = std::env::args().nth(3).and_then(|s| s.parse().ok());
-    let mut cfg = DispatchConfig::default();
-    if let Some(t) = threads_override {
-        cfg.threads = t;
+    let number = |index: usize| {
+        std::env::args()
+            .nth(index)
+            .and_then(|text| text.parse::<NonZeroUsize>().ok())
+    };
+    let mut options = DispatchOptions::default();
+    if let Some(threads) = number(2) {
+        options = options.with_threads(threads);
     }
-    if let Some(kb) = chunk_kb_override {
-        cfg.chunk_bytes = kb * 1024;
+    if let Some(kilobytes) = number(3) {
+        options = options.with_chunk_bytes(kilobytes.saturating_mul(KILOBYTE));
     }
     eprintln!(
-        "config: chunk_bytes={} ({} KB), threads={}",
-        cfg.chunk_bytes,
-        cfg.chunk_bytes / 1024,
-        cfg.threads,
+        "config: chunk_bytes={}, threads={}",
+        options.chunk_bytes(),
+        options.threads()
     );
     eprintln!();
-
-    // Touch every page once so the mmap is resident before the first
-    // timed phase. Otherwise phase 1 also pays for OS page faults and
-    // skews the comparison with phase 2.
-    let mut touch_sum: u64 = 0;
-    for &b in bytes.iter().step_by(4096) {
-        touch_sum = touch_sum.wrapping_add(u64::from(b));
-    }
-    std::hint::black_box(touch_sum);
 
     // ── Phase 1: slice only ──────────────────────────────────────────
     let games = AtomicUsize::new(0);
     let t = Instant::now();
-    dispatcher::dispatch(bytes, &cfg, |_| {
+    dispatcher::dispatch(bytes, options, |_| {
         games.fetch_add(1, Ordering::Relaxed);
     });
     let slice_secs = t.elapsed().as_secs_f64();
@@ -99,13 +86,13 @@ fn main() {
     let tags_total = AtomicU64::new(0);
     let tag_bytes_total = AtomicU64::new(0);
     let t = Instant::now();
-    dispatcher::dispatch(bytes, &cfg, |game_bytes| {
+    dispatcher::dispatch(bytes, options, |game_bytes| {
         for result in extract_tags_in_games(game_bytes) {
             match result {
                 Ok(g) => {
                     accepted.fetch_add(1, Ordering::Relaxed);
-                    tags_total.fetch_add(g.tags.len() as u64, Ordering::Relaxed);
-                    let b: usize = g.tags.iter().map(|(k, v)| k.len() + v.len()).sum();
+                    tags_total.fetch_add(g.pairs().len() as u64, Ordering::Relaxed);
+                    let b: usize = g.pairs().iter().map(|(k, v)| k.len() + v.len()).sum();
                     tag_bytes_total.fetch_add(b as u64, Ordering::Relaxed);
                 }
                 Err(_) => {
