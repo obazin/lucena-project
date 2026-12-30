@@ -2,39 +2,61 @@
 
 ## What is measured
 
-The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena, shakmaty and chess on the same machine (lucena and shakmaty alone for the hash, chess's hash being another), and on edwards and pgn-reader for PGN reading. The import of a PGN file by `luigi`, no hot path of the rule, is timed by one of its examples.
+The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena and other libraries on the same machine: shakmaty, chess and cozy-chess for perft, the legal moves and checked play; shakmaty and chess for SAN and UCI, cozy-chess having no SAN and writing castling in its moves as the king taking its rook; shakmaty alone for the hash, chess's being another and cozy-chess's not compared; and, on edwards, pgn-reader for PGN reading. The import of a PGN file by `luigi`, no hot path of the rule, is timed by one of its examples.
 
 ## How
 
-`just bench` runs every benchmark in release mode with fat LTO. A figure is recorded with the machine, the commit and the toolchain; a comparison is only made between figures of one machine.
+`just bench` runs every benchmark in release mode with fat LTO. A figure is recorded with the machine, the commit and the toolchain; a comparison is only made between figures of one machine. Each library is built with the features `lucena-conformance/Cargo.toml` gives it and no `target-cpu` flag, since the speed must hold on every build and CPU; cozy-chess runs with its default features, so without PEXT.
+
+`just bench-v3` runs the comparison bench with every library built for x86-64-v3 (AVX2, BMI2), in a target directory of its own. Its figures are information, not the measure.
 
 Between two revisions, `just performance <revision>` counts the instructions each hot path runs (`lucena-conformance/examples/workloads.rs`), builds the earlier revision beside the working tree, and fails when one runs over 5 % more. CI does it on every change to `main`. It counts instructions, with valgrind on Linux and the processor's counter on macOS, because the time of one build on a shared machine moves by more than the slowdown looked for. An instruction count is no time: it does not see a cache miss or a mispredicted branch, so a figure of this page comes from `just bench`, and so does the proof of an optimisation.
 
 ## Figures
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 1266366, rustc 1.99.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3 and chess 3.2.0. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked; in checked play each legal move is played by the call that checks it first, lucena's `play` (`lucena-conformance/benches/comparison.rs`).
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 2dcbdf6, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3, chess 3.2.0 and cozy-chess 0.3.4; the figures are the mean of two runs' medians, which agree within 3.4 %. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked; in checked play each legal move is played after a legality check, by lucena's `play`, which checks the move it plays, and by cozy-chess's `is_legal` then `play_unchecked` on a copy of the board. The counts of every library are checked against the published ones before timing (`lucena-conformance/benches/comparison.rs`).
 
-| Work | lucena | shakmaty | chess |
+| Work | lucena | shakmaty | chess | cozy-chess |
+|---|---|---|---|---|
+| Perft, starting position, depth 5 (4,865,609 leaves) | 10.29 ms | 12.84 ms | 13.75 ms | 14.48 ms |
+| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.67 ms | 11.36 ms | 8.46 ms | 8.94 ms |
+| Legal moves of the wiki's six positions, every move walked | 483 ns | 524 ns | 487 ns | 264 ns |
+| Every legal move of the wiki's six positions, played checked | 4.57 µs | 5.03 µs | 16.41 µs | 2.53 µs |
+
+lucena's time over each library's:
+
+| Work | over shakmaty's | over chess's | over cozy-chess's |
 |---|---|---|---|
-| Perft, starting position, depth 5 (4,865,609 leaves) | 10.27 ms | 12.81 ms | 13.64 ms |
-| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.68 ms | 11.35 ms | 8.43 ms |
-| Legal moves of the wiki's six positions, every move walked | 482 ns | 517 ns | 484 ns |
-| Every legal move of the wiki's six positions, played checked | 3.79 µs | 4.87 µs | 13.76 µs |
+| Perft, starting position, depth 5 | 0.80 | 0.75 | 0.71 |
+| Perft, position 2, depth 4 | 0.67 | 0.91 | 0.86 |
+| Legal moves, every move walked | 0.92 | 0.99 | 1.83 |
+| Every legal move played checked | 0.91 | 0.28 | 1.81 |
 
-lucena takes 0.80 times shakmaty's time on the starting position's perft, 0.68 times on position 2's, 0.93 times on the legal moves, and 0.78 times on checked play, where `play` generates only the moves of the piece played. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
+cozy-chess is the faster on two of the four works: it walks the legal moves and plays them checked in a little over half of lucena's time. lucena is the faster on both perfts, where the last level is counted and not walked. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
 
 lucena alone (`crates/lucena/benches/moves.rs`), same machine and build:
 
 | Position | `legal_moves`, no move built | every legal move built and played with `play_unchecked` | every legal move played with `play` |
 |---|---|---|---|
-| Initial | 34.9 ns | 223 ns | 505 ns |
-| Position 2 (Kiwipete) | 58.0 ns | 562 ns | 1.28 µs |
-| Position 3 | 38.8 ns | 166 ns | 370 ns |
-| Position 4 | 38.7 ns | 78.0 ns | 159 ns |
-| Position 5 | 53.9 ns | 520 ns | 1.16 µs |
-| Position 6 | 42.9 ns | 542 ns | 1.14 µs |
+| Initial | 34.2 ns | 229 ns | 530 ns |
+| Position 2 (Kiwipete) | 56.3 ns | 590 ns | 1.34 µs |
+| Position 3 | 38.9 ns | 167 ns | 393 ns |
+| Position 4 | 37.9 ns | 81.2 ns | 164 ns |
+| Position 5 | 53.4 ns | 562 ns | 1.24 µs |
+| Position 6 | 41.0 ns | 565 ns | 1.21 µs |
 
-Perft alone: 9.98 ms for the starting position at depth 5, 7.42 ms for position 2 at depth 4.
+Perft alone: 10.04 ms for the starting position at depth 5, 7.50 ms for position 2 at depth 4.
+
+### Built for x86-64-v3
+
+Information, not the measure: a program built for every CPU does not run at these speeds. Criterion medians from `just bench-v3`, every library built with `-C target-cpu=x86-64-v3`, on the same machine, commit, toolchain and versions as above, the four works alone; the mean of two runs' medians, which agree within 1.8 %.
+
+| Work | lucena | shakmaty | chess | cozy-chess | lucena's time over cozy-chess's |
+|---|---|---|---|---|---|
+| Perft, starting position, depth 5 | 9.28 ms | 12.44 ms | 12.35 ms | 12.53 ms | 0.74 |
+| Perft, position 2, depth 4 | 6.69 ms | 10.95 ms | 7.62 ms | 7.51 ms | 0.89 |
+| Legal moves of the six positions, every move walked | 471 ns | 517 ns | 496 ns | 261 ns | 1.81 |
+| Every legal move of the six positions, played checked | 4.43 µs | 4.56 µs | 16.52 µs | 2.32 µs | 1.92 |
 
 ### The Zobrist hash kept in the position
 

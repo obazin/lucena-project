@@ -35,6 +35,7 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 | [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
 | [`docs/decisions/`](docs/decisions/) | The decision records |
 | [`docs/performance.md`](docs/performance.md) | How speed is measured, and the figures |
+| [`docs/evaluation.md`](docs/evaluation.md) | How lucena, edwards and luigi compare with the other Rust chess libraries, weak points included, at a release |
 | [`docs/releasing.md`](docs/releasing.md) | How a release is made, and what it freezes |
 | [`crates/edwards/docs/main-line.md`](crates/edwards/docs/main-line.md) | The main line of a game as text, and its hash: frozen |
 | [`CHANGELOG.md`](CHANGELOG.md) | The changes of the published crates' behaviour and API |
