@@ -3,9 +3,10 @@
 //! Legality is settled while generating, never by playing a move and testing it (`docs/design.md`). Two masks do it, from what the position caches: under a single check, a piece other than the king may only capture the checker or step between it and the king; a pinned piece may only move along the line through its king and its pinner. Under a double check only the king moves. The king's own destinations are tested with the king taken off the board, so it cannot step away along the line of a slider that checks it.
 
 use crate::attacks::{
-    attackers, attackers_through, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks,
-    queen_attacks, rook_attacks,
+    attackers, attackers_through, between, bishop_attacks, bishop_rays, king_attacks, knight_attacks, line,
+    pawn_attacks, queen_attacks, rook_attacks, rook_rays,
 };
+use crate::moves::PROMOTIONS;
 use crate::{Bitboard, Board, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Square};
 
 impl Position {
@@ -51,7 +52,7 @@ impl Position {
 
     /// Whether `chess_move` is one of the legal moves of this position: equal to one of them in every part, its captured role and its kind included, so a move of another position with the same squares but a different capture is not legal here.
     ///
-    /// Only the moves of the piece on the move's origin are generated, under the same check and pin masks as [`Position::legal_moves`].
+    /// The move is judged alone, under the same check and pin masks as [`Position::legal_moves`]: no other move is generated.
     ///
     /// ```
     /// use lucena::{Position, Uci};
@@ -64,14 +65,48 @@ impl Position {
     /// ```
     #[must_use]
     pub fn is_legal(&self, chess_move: Move) -> bool {
-        let origin = chess_move.origin();
-        let piece = Piece::new(self.side_to_move(), chess_move.role());
-        if !self.board_reference().by_piece(piece).contains(origin) {
+        let board = self.board_reference();
+        let mover = self.side_to_move();
+        let (origin, destination, role) = (chess_move.origin(), chess_move.destination(), chess_move.role());
+        if !board.by_piece(Piece::new(mover, role)).contains(origin) {
             return false;
         }
-        let mut moves = MoveList::new(self.board());
-        generate_from(self, origin, &mut moves);
-        moves.contains(chess_move)
+        if role == Role::King {
+            return self.is_legal_for_king(chess_move);
+        }
+        let Some(masks) = Masks::of(self) else {
+            return false;
+        };
+        if chess_move.is_en_passant() {
+            return self.en_passant_square() == Some(destination)
+                && legal_en_passant_origins(self, board, masks.king, mover).contains(origin);
+        }
+        // Under a double check only the king moves.
+        if masks.checkers.count() > 1
+            || !masks.allowed(origin).contains(destination)
+            || !captures_what_stands_there(board, chess_move)
+        {
+            return false;
+        }
+        if role == Role::Pawn {
+            return one_pawn_reach(board, mover, origin).contains(destination)
+                && promotes_as_it_must(mover, destination, chess_move.promotion());
+        }
+        !chess_move.is_promotion() && reaches(role, origin, destination, masks.occupied)
+    }
+
+    /// [`Position::is_legal`] for a move of the king that stands on its origin: only its destination is tested, or its castling.
+    fn is_legal_for_king(&self, chess_move: Move) -> bool {
+        let board = self.board_reference();
+        let mover = self.side_to_move();
+        let (king, destination) = (chess_move.origin(), chess_move.destination());
+        if chess_move.is_castling() {
+            return self.checkers().is_empty() && castling_destinations(self, board, king, mover).contains(destination);
+        }
+        (king_attacks(king) & !board.by_color(mover)).contains(destination)
+            && !chess_move.is_promotion()
+            && captures_what_stands_there(board, chess_move)
+            && attackers_through(board, destination, !mover, board.occupied().without(king)).is_empty()
     }
 
     /// The legal moves of the piece of the side to move on `origin`, the same as [`Position::legal_moves`] gives from that square: none when the square holds no such piece.
@@ -121,24 +156,40 @@ impl Position {
         {
             return None;
         }
-        let last_rank = if mover == Color::White {
-            Rank::Eighth
-        } else {
-            Rank::First
-        };
-        let promotes = destination.rank() == last_rank;
-        match promotion {
-            None if !promotes => {}
-            Some(Role::Queen | Role::Rook | Role::Bishop | Role::Knight) if promotes => {}
-            _ => return None,
-        }
-        Some(Move::normal(
-            origin,
-            destination,
-            Role::Pawn,
-            board.role_at(destination),
-            promotion,
-        ))
+        promotes_as_it_must(mover, destination, promotion)
+            .then(|| Move::normal(origin, destination, Role::Pawn, board.role_at(destination), promotion))
+    }
+}
+
+/// Whether a knight, a bishop, a rook or a queen on `origin` attacks `destination` past the `occupied` squares: the knight by its jumps, the others when they reach it on an empty board and nothing stands between.
+fn reaches(role: Role, origin: Square, destination: Square, occupied: Bitboard) -> bool {
+    let lines = match role {
+        Role::Knight => return knight_attacks(origin).contains(destination),
+        Role::Bishop => bishop_rays(origin),
+        Role::Rook => rook_rays(origin),
+        _ => bishop_rays(origin) | rook_rays(origin),
+    };
+    lines.contains(destination) && (between(origin, destination) & occupied).is_empty()
+}
+
+/// Whether the role `chess_move` captures is the one standing on its destination, or nothing on an empty square; en passant, whose pawn stands elsewhere, aside.
+fn captures_what_stands_there(board: &Board, chess_move: Move) -> bool {
+    match chess_move.capture() {
+        Some(role) => board.by_role(role).contains(chess_move.destination()),
+        None => !board.occupied().contains(chess_move.destination()),
+    }
+}
+
+/// Whether a pawn of `mover` going to `destination` promotes to `promotion` as it must: to a queen, a rook, a bishop or a knight on the last rank, to nothing elsewhere (FIDE Laws, Article 3.7.5.1).
+fn promotes_as_it_must(mover: Color, destination: Square, promotion: Option<Role>) -> bool {
+    let last_rank = if mover == Color::White {
+        Rank::Eighth
+    } else {
+        Rank::First
+    };
+    match promotion {
+        None => destination.rank() != last_rank,
+        Some(role) => destination.rank() == last_rank && PROMOTIONS.contains(&role),
     }
 }
 
@@ -230,6 +281,8 @@ impl Masks {
 }
 
 /// Adds the legal moves of the piece of the side to move on `origin` to `list`, the same as those [`generate`] gives from that square: nothing when the square holds no piece of the side to move.
+// Out of line: inlined, its list and its boards enlarge the stack frame of its callers, which a UCI move of a pawn, judged without a list, would pay for.
+#[inline(never)]
 fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
     let board = position.board_reference();
     let mover = position.side_to_move();
@@ -397,7 +450,7 @@ fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinn
     }
 }
 
-/// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's in a full generation, along its pin line, and any pawn's when one move is judged.
+/// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's in a full generation, along its pin line, and any pawn's when the moves of one square are generated.
 fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard, list: &mut MoveList) {
     let last_but_one = if mover == Color::White {
         Rank::Seventh
@@ -810,6 +863,35 @@ mod tests {
             }
         }
         assert!(accepted > 1_000, "the candidates hold legal moves: {accepted}");
+    }
+
+    /// No move is legal from a square where no piece of the side to move and of the move's role stands: an empty square, a piece of the other side, a piece of another role.
+    #[test]
+    fn is_legal_refuses_a_move_of_a_piece_that_is_not_there() {
+        for position in legality_positions() {
+            let board = position.board();
+            for origin in Square::ALL {
+                let own = board
+                    .piece_at(origin)
+                    .filter(|piece| piece.color() == position.side_to_move());
+                for destination in Square::ALL {
+                    let capture = board.piece_at(destination).map(Piece::role);
+                    let normal = Role::ALL
+                        .into_iter()
+                        .flat_map(|role| [None, Some(Role::Queen)].map(|promotion| (role, promotion)))
+                        .map(|(role, promotion)| Move::normal(origin, destination, role, capture, promotion));
+                    let special = [
+                        Move::en_passant(origin, destination),
+                        Move::castling(origin, destination),
+                    ];
+                    for chess_move in normal.chain(special) {
+                        if own.map(Piece::role) != Some(chess_move.role()) {
+                            assert!(!position.is_legal(chess_move), "{chess_move:?} in {}", position.fen());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
