@@ -22,13 +22,13 @@ pub trait StrategicalCharacteristics {
     #[must_use]
     fn has_isolated_pawn_at(&self, square: Square, color: Color) -> bool;
 
-    /// Whether `square`, in `pov`'s half, can no longer be guarded by a pawn of `pov` still in that half; `false` for a square of the other half.
+    /// Whether `square`, in `side`'s half, can no longer be guarded by a pawn of `side` still in that half; `false` for a square of the other half.
     #[must_use]
-    fn is_weak_square(&self, square: Square, pov: Color) -> bool;
+    fn is_weak_square(&self, square: Square, side: Color) -> bool;
 
-    /// Whether `square` is weak for `pov`'s opponent and guarded by a pawn of `pov`, whatever stands on it.
+    /// Whether `square` is weak for `side`'s opponent and guarded by a pawn of `side`, whatever stands on it.
     #[must_use]
-    fn is_potential_outpost(&self, square: Square, pov: Color) -> bool;
+    fn is_potential_outpost(&self, square: Square, side: Color) -> bool;
 
     /// Whether a pawn of `side` guards `square`.
     #[must_use]
@@ -68,16 +68,16 @@ impl StrategicalCharacteristics for Board {
     }
 
     #[inline]
-    fn is_weak_square(&self, square: Square, pov: Color) -> bool {
-        if square.territory() != pov.territory() {
+    fn is_weak_square(&self, square: Square, side: Color) -> bool {
+        if square.territory() != side.territory() {
             return false;
         }
-        let adjacent_pawns_in_territory = pov.territory()
+        let adjacent_pawns_in_territory = side.territory()
             & Bitboard::from_adjacent_files(square.file())
             & self.by_role(Role::Pawn)
-            & self.by_color(pov);
+            & self.by_color(side);
         adjacent_pawns_in_territory.is_empty()
-            || (if pov == Color::White {
+            || (if side == Color::White {
                 adjacent_pawns_in_territory.min_rank() >= square.rank().index()
             } else {
                 adjacent_pawns_in_territory.max_rank() <= square.rank().index()
@@ -85,8 +85,8 @@ impl StrategicalCharacteristics for Board {
     }
 
     #[inline]
-    fn is_potential_outpost(&self, square: Square, pov: Color) -> bool {
-        self.is_weak_square(square, pov.opposite()) && self.square_is_controlled_by(square, pov)
+    fn is_potential_outpost(&self, square: Square, side: Color) -> bool {
+        self.is_weak_square(square, side.opposite()) && self.square_is_controlled_by(square, side)
     }
 
     #[inline]

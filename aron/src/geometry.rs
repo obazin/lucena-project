@@ -46,7 +46,7 @@ pub trait BitboardOptionChain {
 
 impl BitboardOptionChain for Bitboard {
     fn merge_with(self, other: Option<Bitboard>) -> Bitboard {
-        other.map_or(self, |b| self | b)
+        other.map_or(self, |other| self | other)
     }
 
     fn from_adjacent_files(file: File) -> Bitboard {
@@ -91,9 +91,9 @@ impl OccupationMinMax for Position {
 
 /// Where a square stands for each side.
 pub trait SquareZoning {
-    /// The squares ahead of this one for the side `pov`, on its file and the files beside it: where an opposing pawn stops a pawn here from being passed.
+    /// The squares ahead of this one for `side`, on its file and the files beside it: where an opposing pawn stops a pawn here from being passed.
     #[must_use]
-    fn squares_ahead_including_adjacent(&self, pov: Color) -> Bitboard;
+    fn squares_ahead_including_adjacent(&self, side: Color) -> Bitboard;
 
     /// The half of the board the square is in.
     #[must_use]
@@ -110,13 +110,13 @@ pub trait SquareZoning {
 
 impl SquareZoning for Square {
     #[inline]
-    fn squares_ahead_including_adjacent(&self, pov: Color) -> Bitboard {
+    fn squares_ahead_including_adjacent(&self, side: Color) -> Bitboard {
         Bitboard::from_iter(
             (Bitboard::from_file(self.file()) | Bitboard::from_adjacent_files(self.file()))
                 .into_iter()
-                .filter(|sq| match pov {
-                    Color::White => sq.rank() > self.rank(),
-                    Color::Black => sq.rank() < self.rank(),
+                .filter(|square| match side {
+                    Color::White => square.rank() > self.rank(),
+                    Color::Black => square.rank() < self.rank(),
                 }),
         )
     }
