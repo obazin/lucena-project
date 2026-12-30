@@ -16,6 +16,7 @@ Then, each with the maintainer's go:
 5. **The tag**: `git tag -a v<version> -m "lucena, edwards and luigi <version>"` on `main`.
 6. **The push**: `git push origin develop main v<version>`. A program can depend on the crates by this tag.
 7. **crates.io**: `cargo publish --workspace`, in the order `lucena`, `lucena-edwards`, `lucena-luigi`. It makes the source of the crates public, and a version published can be yanked, never replaced or deleted at will.
+8. **The GitHub release**: one for the three crates, on the tag they share, once they are on crates.io: `gh release create v<version> --verify-tag --title "lucena, edwards and luigi <version>" --notes-file <notes>`. The notes give the main changes, what breaks and how to adapt, and link to the changelog at the tag.
 
 On crates.io the names `edwards` and `luigi` belong to other projects, so the two crates are packaged as `lucena-edwards` and `lucena-luigi` (`docs/decisions/0023-edwards-and-luigi-are-published-under-lucena-s-name.md`).
 
