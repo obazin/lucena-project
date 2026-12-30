@@ -15,7 +15,7 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 | cozy-chess | MIT | 0.3.4, April 2024, first released 2021 | 104k | Standard chess and Chess960 move generation, built for speed; FEN, UCI, a Zobrist hash, checkmate, stalemate and the 50-move rule |
 | chess | MIT | 3.2.0, March 2021, first released 2016 | 24k | Standard chess move generation, Zobrist, the state of a game with repetition; SAN read, not written; no release since 2021 |
 | pleco | MIT | 0.5.0, April 2019, first released 2017 | 3k | Move generation and an engine; no release since 2019 |
-| lucena, edwards, luigi | MIT | 0.1.0, not on crates.io | none | Standard chess: rules, FEN, EPD, SAN, UCI, PolyGlot Zobrist; PGN reading and replay; PGN files imported on several threads |
+| lucena, edwards, luigi | MIT | 0.1.0, December 2026 | just published | Standard chess: rules, FEN, EPD, SAN, UCI, PolyGlot Zobrist; PGN reading and replay; PGN files imported on several threads |
 
 ## Where lucena is ahead
 
@@ -44,7 +44,6 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 ## Where lucena is behind
 
 - **Maturity and adoption.** shakmaty has nine years of use and 635,000 downloads. Few programs use lucena, and real input finds the bugs that tests do not.
-- **Not on crates.io.** A program depends on lucena by git tag, so a crate published on crates.io cannot depend on it.
 - **Standard chess only, by design.** A program that needs Chess960 or variants must choose shakmaty, or cozy-chess for Chess960; `docs/decisions/0001-scope-and-licence.md` keeps both out for good.
 - **Missing capabilities.** Repetition over a game and PolyGlot books (`docs/roadmap.md`); PGN writing, tablebases and engine features are out of scope (`docs/scope.md`).
 - **Thin margins in places.** Legal moves take 0.93 of shakmaty's time and as long as chess's, and tags alone 0.96 of pgn-reader's; on the AMD Ryzen 7 7840HS, reading and replaying PGN take 0.93 and 0.92 of pgn-reader's. The ratios move by a few hundredths from one build to the next, and shakmaty and pgn-reader have each had a release since they were measured.
@@ -59,6 +58,5 @@ The comparison bench runs lucena against shakmaty and chess, not against cozy-ch
 
 1. Add cozy-chess to the comparison bench (issue 39), before claiming to lead on speed among the MIT crates.
 2. Measure again against shakmaty 0.31 and pgn-reader 0.30.
-3. Publish on crates.io, so that lucena meets more real input (`docs/releasing.md`).
-4. Compare the API with 0.1.0 by a semver check before the next release.
-5. Repetition, then PolyGlot books (`docs/roadmap.md`).
+3. Compare the API with 0.1.0 by a semver check before the next release.
+4. Repetition, then PolyGlot books (`docs/roadmap.md`).

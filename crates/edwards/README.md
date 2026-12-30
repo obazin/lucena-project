@@ -49,7 +49,7 @@ assert_eq!(reader.read_game(&mut MainLine::default()), None);
 ## The main line and its hash
 
 ```toml
-lucena-edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
+lucena-edwards = { version = "0.1", features = ["line-hash"] }
 ```
 
 ```rust
