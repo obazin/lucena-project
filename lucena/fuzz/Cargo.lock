@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "edwards"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "lucena",
  "sha2",
@@ -191,7 +191,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "lucena"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "lucena-fuzz"
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "luigi"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "chardetng",
  "edwards",

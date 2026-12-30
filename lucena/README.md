@@ -50,6 +50,7 @@ It takes 0.80 times shakmaty's time on the starting position's perft and 0.61 ti
 | `lucena/docs/roadmap.md` | The milestones |
 | `lucena/docs/decisions/` | The decisions that shape lucena, one file each |
 | `lucena/docs/performance.md` | How speed is measured, and the figures |
+| `lucena/docs/releasing.md` | How a release is made, and what it freezes |
 | `lucena/CHANGELOG.md` | The changes of each version |
 | `lucena/NOTICE.md` | The projects lucena takes ideas or code from |
 

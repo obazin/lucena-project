@@ -65,6 +65,10 @@ fuzz target seconds="600":
 audit *arguments:
     cargo run --quiet --release --package xtask -- audit {{arguments}}
 
+# A dry run of publishing the three library crates: each packaged, and built from its package. Not a gate; it wants a clean tree (lucena/docs/releasing.md).
+publish-check:
+    cargo publish --workspace --dry-run
+
 # The rule checks alone, on the given files or on every file.
 rules *files:
     cargo run --quiet --package xtask -- audit --rules-only {{ if files == "" { "" } else { "--files " + files } }}

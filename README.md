@@ -4,13 +4,13 @@ Chess libraries in Rust, MIT-licensed, for standard chess: the rules (`lucena`),
 
 ## Status
 
-No crate is released yet: every version is `0.0.0`, and the first release, 0.1.0 of `lucena` and `edwards`, is the next milestone (`lucena/docs/roadmap.md`).
+The three library crates are released together, at one version: 0.1.0, the first (`lucena/CHANGELOG.md`).
 
 | Crate | State |
 |---|---|
-| [`lucena`](lucena/README.md) | Complete for its first release: the board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`lucena/docs/performance.md`). |
-| [`edwards`](edwards/README.md) | Complete for its first release: the reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`edwards/docs/main-line.md`). |
-| [`luigi`](luigi/README.md) | Working, not published: files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
+| [`lucena`](lucena/README.md) | The board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`lucena/docs/performance.md`). |
+| [`edwards`](edwards/README.md) | The reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`edwards/docs/main-line.md`). |
+| [`luigi`](luigi/README.md) | Files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
 
 Outside its scope, for good: chess variants and Chess960 (`lucena/docs/scope.md`).
 
@@ -26,12 +26,13 @@ Outside its scope, for good: chess variants and Chess960 (`lucena/docs/scope.md`
 
 ## Using the crates
 
-Until the first release, a program depends on them by git, every crate at the same revision:
+A program depends on them by git, every crate at the same tag:
 
 ```toml
 [dependencies]
-lucena = { git = "https://github.com/obazin/lucena-project", rev = "<commit>" }
-edwards = { git = "https://github.com/obazin/lucena-project", rev = "<commit>", features = ["line-hash"] }
+lucena = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
+edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", features = ["line-hash"] }
+luigi = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
 ```
 
 Each crate's README shows it at work, and its examples run as doc tests.
@@ -46,6 +47,7 @@ just perft             # the perft and conformance suites, optimised
 just bench             # the benchmarks (lucena/docs/performance.md)
 just audit             # the deterministic audit: writes audit/<date>-audit.md and .json
 just rules             # the rule checks alone
+just publish-check     # a dry run of publishing the three crates
 just fuzz reader       # fuzz a target of lucena/fuzz/ for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
 ```
 
@@ -67,7 +69,7 @@ lucena/                  # the rules
 ├── src/                 # one module per notion: square, bitboard, board, position, generation, play, fen, san, uci, zobrist, strategy…
 ├── benches/             # criterion benchmarks
 ├── fuzz/                # fuzz targets, a workspace of their own
-└── docs/                # scope, design, roadmap, performance, decisions/
+└── docs/                # scope, design, roadmap, performance, releasing, decisions/
 edwards/                 # the PGN reader
 ├── src/                 # tokens, reader, visitor, replay, words, start_tags, fen_tag, main_line
 ├── tests/fixtures/      # PGN files and the main line's conformance cases
@@ -86,6 +88,7 @@ docs/audit.md            # how the audit scores
 - **`lucena/docs/scope.md`**: what lucena provides and what it leaves out.
 - **`lucena/docs/design.md`**: the architecture and the choices behind it; `lucena/docs/decisions/` holds one record per decision.
 - **`CLAUDE.md`**: the index of the mandatory rules in `.claude/rules/`, of the skills and agents, and of the documents. Read it before changing anything, with an agent or without.
+- **`lucena/docs/releasing.md`**: how a release is made, and what it freezes.
 - **`lucena/CHANGELOG.md`**: every change of the published crates' behaviour or API.
 - **`lucena/NOTICE.md`**: the projects lucena takes ideas or code from.
 

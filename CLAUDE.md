@@ -35,6 +35,7 @@ Each crate's documents live in its folder, lucena's in `lucena/`, which also hol
 | [`lucena/docs/roadmap.md`](lucena/docs/roadmap.md) | The milestones |
 | [`lucena/docs/decisions/`](lucena/docs/decisions/) | The decision records |
 | [`lucena/docs/performance.md`](lucena/docs/performance.md) | How speed is measured, and the figures |
+| [`lucena/docs/releasing.md`](lucena/docs/releasing.md) | How a release is made, and what it freezes |
 | [`edwards/docs/main-line.md`](edwards/docs/main-line.md) | The main line of a game as text, and its hash: frozen |
 | [`lucena/CHANGELOG.md`](lucena/CHANGELOG.md) | The changes of the published crates' behaviour and API |
 | [`docs/audit.md`](docs/audit.md) | The deterministic audit (`just audit`) |
