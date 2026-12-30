@@ -41,7 +41,7 @@ assert_eq!(reader.read_game(&mut MainLine::default()), None);
 
 ## What it provides
 
-- **`Reader` and `Visitor`**: the tokens of each game as slices of the input, each move as lucena's `San`. A fault goes to `Visitor::error` and never stops the reading.
+- **`Reader` and `Visitor`**: the tokens of each game as slices of the input, each move as lucena's `San`. A fault goes to `Visitor::error` and never stops the reading. `Reader::offset` and `Reader::movetext_offset` give where a game and its movetext start.
 - **`Replay`**: a visitor that plays a game's main line through lucena, from its `FEN` tag when it has one, and hands each move with the position before it.
 - **Moves and `FEN` tags as stored games write them**: `read_word`, `read_refused_word` and `read_fen_tag` read the spellings the standards refuse and real files contain, such as `e2e4`, `Pe4` or a FEN with `_` for spaces.
 - **The main line of a game and its hash**, behind the feature `line-hash`, the only one that brings a dependency (`sha2`).

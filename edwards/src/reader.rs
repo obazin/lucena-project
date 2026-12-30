@@ -14,6 +14,8 @@ pub struct Reader<'input> {
     cursor: Cursor<'input>,
     /// The last line on which text followed a tag, kept so that it is scanned once.
     tag_line: Option<TagLine<'input>>,
+    /// Where the tags of the last game read end.
+    movetext: usize,
 }
 
 /// What the reader leaves out of the visitor's sight.
@@ -64,6 +66,7 @@ impl<'input> Reader<'input> {
         Reader {
             cursor: Cursor::new(input, start),
             tag_line: None,
+            movetext: start,
         }
     }
 
@@ -121,15 +124,51 @@ impl<'input> Reader<'input> {
                 return None;
             }
         }
+        self.movetext = self.cursor.offset();
         self.read_events(visitor);
         Some(visitor.end_game())
+    }
+
+    /// The offset in the input of the next token to read, where the next game starts: past the blanks, the byte-order marks and the escaped lines before it, or the input's end.
+    ///
+    /// Read before each game, it cuts the input into its games:
+    ///
+    /// ```
+    /// use edwards::{Reader, Visitor};
+    ///
+    /// struct Ignoring;
+    ///
+    /// impl Visitor<'_> for Ignoring {
+    ///     type Output = ();
+    ///
+    ///     fn end_game(&mut self) {}
+    /// }
+    ///
+    /// let pgn = b"[Event \"A\"]\n\n1. e4 *\n\n[Event \"B\"]\n\n1. d4 *\n";
+    /// let mut reader = Reader::new(pgn);
+    /// assert_eq!(reader.offset(), 0);
+    /// reader.read_game(&mut Ignoring);
+    /// assert_eq!(&pgn[reader.offset()..], b"[Event \"B\"]\n\n1. d4 *\n");
+    /// assert_eq!(&pgn[reader.movetext_offset()..reader.offset()], b"\n\n1. e4 *\n\n");
+    /// ```
+    #[must_use]
+    pub fn offset(&self) -> usize {
+        let mut next = self.cursor.clone();
+        next.skip_blanks();
+        next.offset()
+    }
+
+    /// The offset in the input where the tags of the last game read end, its movetext after it: past the last tag's `]`, or past what the reader skipped of a broken one; the start of the game when it has no tag, and that of the input before any game is read.
+    #[must_use]
+    pub const fn movetext_offset(&self) -> usize {
+        self.movetext
     }
 
     /// Reads one game's tokens, from its first byte to its end, calling `visitor` for each but those skipped.
     ///
     /// Variations are counted by `depth`, never by recursion, so no nesting exhausts the stack.
     fn read_events<GameVisitor: Visitor<'input>>(&mut self, visitor: &mut GameVisitor) {
-        let Reader { cursor, tag_line } = self;
+        let (cursor, tag_line) = (&mut self.cursor, &mut self.tag_line);
         let mut skipping = Skipping::after(visitor.begin_tags(), Skipping::Nothing);
         let mut in_movetext = false;
         let mut roster = 0;
@@ -175,6 +214,7 @@ impl<'input> Reader<'input> {
                         roster |= bit;
                     }
                     tag_end = Some(cursor.offset());
+                    self.movetext = cursor.offset();
                     skipping = report(skipping, visitor, tag, |visitor, (name, value)| {
                         visitor.tag(name, value)
                     });

@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `edwards`: `Reader::offset`, where the next game starts in the input, and `Reader::movetext_offset`, where the tags of the last game read end.
 - `edwards`: `Replay` and `GameStart::of_game` start a game by one rule (decision 0017): the first `FEN` tag that is not blank gives the start, where `Replay` took the last; the names of tags are compared without case, and blanks around a variant's name left out, by `Replay` too; `Chess`, `Normal` and `From Position` are standard chess for `GameStart` too, and one `Variant` tag naming another game is enough for it to refuse the game.
 - `edwards`: `read_refused_word` ends the word where the reader ends it, at a `[`, a `*` or a byte-order mark too, and drops its `e.p.`.
 - `edwards`: `Reader` takes a time proportional to its input on a line of many pieces of text after a tag, and on a skipped movetext full of byte-order marks.

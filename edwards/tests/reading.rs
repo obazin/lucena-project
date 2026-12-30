@@ -1537,3 +1537,49 @@ fn a_trailing_end_of_file_byte_holds_no_game() {
         ]]
     );
 }
+
+/// The offsets of the reader before each game, and of the movetext of the game read after it, as the text from each.
+fn cuts(input: &[u8]) -> Vec<(String, String)> {
+    let mut reader = Reader::new(input);
+    let mut cuts = Vec::new();
+    let text = |from: usize| String::from_utf8_lossy(&input[from..]).into_owned();
+    loop {
+        let start = reader.offset();
+        if reader.read_game(&mut Ending).is_none() {
+            assert_eq!(reader.offset(), input.len(), "nothing is left after the last game");
+            return cuts;
+        }
+        cuts.push((text(start), text(reader.movetext_offset())));
+    }
+}
+
+/// A visitor that keeps nothing.
+struct Ending;
+
+impl Visitor<'_> for Ending {
+    type Output = ();
+
+    fn end_game(&mut self) {}
+}
+
+/// The reader's offset is where the next game starts, blanks, marks and escaped lines before it passed over, and its movetext's where its last tag ends, broken or not.
+#[test]
+fn the_reader_gives_where_games_and_movetexts_start() {
+    let of = |start: &str, movetext: &str| (start.to_owned(), movetext.to_owned());
+    assert_eq!(
+        cuts(b"\xEF\xBB\xBF% escaped\n[A \"a\"]\n{c} [B \"b\"] 1. e4 *"),
+        [of("[A \"a\"]\n{c} [B \"b\"] 1. e4 *", " 1. e4 *")]
+    );
+    assert_eq!(cuts(b" 1. e4 *"), [of("1. e4 *", "1. e4 *")]);
+    assert_eq!(
+        cuts(b"[A \"a\"]\n[B.2 \"b\"] 1. e4"),
+        [of("[A \"a\"]\n[B.2 \"b\"] 1. e4", " 1. e4")]
+    );
+    assert_eq!(
+        cuts(b"[A \"a\"]\n\n* \n\n{c}\n[B \"b\"]"),
+        [
+            of("[A \"a\"]\n\n* \n\n{c}\n[B \"b\"]", "\n\n* \n\n{c}\n[B \"b\"]"),
+            of("{c}\n[B \"b\"]", "")
+        ]
+    );
+}
