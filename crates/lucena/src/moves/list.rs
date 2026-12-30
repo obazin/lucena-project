@@ -2,7 +2,7 @@
 //!
 //! A [`MoveList`] holds sets of destinations and not moves (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): move generation fills it, counting it builds no move, and [`Moves`] builds each [`Move`] as it is walked.
 
-use super::{Move, PROMOTIONS};
+use super::{Move, PROMOTIONS, role_bits};
 use crate::{Bitboard, Board, Role, Square};
 use core::fmt::{self, Debug, Formatter};
 use core::iter::FusedIterator;
@@ -194,28 +194,108 @@ impl MoveList {
         }
     }
 
-    /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes.
+    /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes, its captured role read from the board.
     fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
-        let capture = self.board.role_at(destination);
-        match entry.kind {
-            PLAIN
-                if entry.role == Role::King
-                    && entry.origin.file().index().abs_diff(destination.file().index()) == 2 =>
-            {
-                Move::castling(entry.origin, destination)
+        build(
+            entry,
+            destination,
+            role_bits(self.board.role_at(destination)),
+            promotion,
+        )
+    }
+}
+
+/// The role standing on each square of a board, as three sets: a square is in the set of each bit its role has in [`role_bits`], and in none when it is empty.
+///
+/// Reading a role takes no branch, where [`Board::role_at`] tests the role sets one after the other: which role stands on the next destination of a walk cannot be foreseen. The sets cost their unions first, so they serve a walk to its end; one move alone reads its captured role from the board.
+#[derive(Clone, Copy)]
+struct RoleSets([Bitboard; 3]);
+
+impl RoleSets {
+    /// The roles standing on `board`.
+    fn of(board: &Board) -> RoleSets {
+        let [pawns, knights, bishops, rooks, queens, kings] = [
+            board.by_role(Role::Pawn),
+            board.by_role(Role::Knight),
+            board.by_role(Role::Bishop),
+            board.by_role(Role::Rook),
+            board.by_role(Role::Queen),
+            board.by_role(Role::King),
+        ];
+        RoleSets([
+            pawns | bishops | queens,
+            knights | bishops | kings,
+            rooks | queens | kings,
+        ])
+    }
+
+    /// The bits, as [`role_bits`] gives them, of the role standing on `square`.
+    const fn bits_at(self, square: Square) -> u8 {
+        let [low, middle, high] = self.0;
+        low.contains(square) as u8 | ((middle.contains(square) as u8) << 1) | ((high.contains(square) as u8) << 2)
+    }
+}
+
+/// The move of `entry` to `destination`, capturing the role `captured` gives the bits of, promoting to `promotion` when the entry promotes.
+fn build(entry: &Entry, destination: Square, captured: u8, promotion: Role) -> Move {
+    match entry.kind {
+        PLAIN if entry.role == Role::King && entry.origin.file().index().abs_diff(destination.file().index()) == 2 => {
+            Move::castling(entry.origin, destination)
+        }
+        PLAIN => Move::capturing_bits(entry.origin, destination, entry.role, captured, None),
+        STEPPING => Move::capturing_bits(origin(entry, destination), destination, Role::Pawn, captured, None),
+        TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
+        _ => Move::capturing_bits(
+            origin(entry, destination),
+            destination,
+            Role::Pawn,
+            captured,
+            Some(promotion),
+        ),
+    }
+}
+
+/// `each` applied to the moves of `entry` in the order of [`Moves::next`], the entry's kind looked at once.
+#[inline]
+fn fold_entry<Accumulated>(
+    roles: RoleSets,
+    entry: Entry,
+    mut accumulated: Accumulated,
+    each: &mut impl FnMut(Accumulated, Move) -> Accumulated,
+) -> Accumulated {
+    match entry.kind {
+        STEPPING => {
+            for destination in entry.destinations {
+                let captured = roles.bits_at(destination);
+                let chess_move =
+                    Move::capturing_bits(origin(&entry, destination), destination, Role::Pawn, captured, None);
+                accumulated = each(accumulated, chess_move);
             }
-            PLAIN => Move::normal(entry.origin, destination, entry.role, capture, None),
-            STEPPING => Move::normal(origin(entry, destination), destination, Role::Pawn, capture, None),
-            TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
-            _ => Move::normal(
-                origin(entry, destination),
-                destination,
-                Role::Pawn,
-                capture,
-                Some(promotion),
-            ),
+        }
+        PLAIN if entry.role != Role::King => {
+            for destination in entry.destinations {
+                let captured = roles.bits_at(destination);
+                let chess_move = Move::capturing_bits(entry.origin, destination, entry.role, captured, None);
+                accumulated = each(accumulated, chess_move);
+            }
+        }
+        // The king's moves, whose castlings are told apart one by one, and an en passant capture.
+        PLAIN | TAKING_EN_PASSANT => {
+            for destination in entry.destinations {
+                let captured = roles.bits_at(destination);
+                accumulated = each(accumulated, build(&entry, destination, captured, Role::Queen));
+            }
+        }
+        _ => {
+            for destination in entry.destinations {
+                let captured = roles.bits_at(destination);
+                for promotion in PROMOTIONS {
+                    accumulated = each(accumulated, build(&entry, destination, captured, promotion));
+                }
+            }
         }
     }
+    accumulated
 }
 
 /// The square the move of `entry` to `destination` starts from.
@@ -277,6 +357,40 @@ impl Iterator for Moves<'_> {
             .map_or(0, |rest| rest.iter().map(move_count).sum());
         (current + after, Some(current + after))
     }
+
+    /// The moves `next` would give, the kind of each entry looked at once and not at every move: `for_each`, `sum`, `count` and `last` go through here; a `for` loop, and collecting into a `Vec`, do not.
+    fn fold<Accumulated, Each>(self, initial: Accumulated, mut each: Each) -> Accumulated
+    where
+        Each: FnMut(Accumulated, Move) -> Accumulated,
+    {
+        let Moves {
+            list,
+            next_entry,
+            mut current,
+            promotion,
+        } = self;
+        let roles = RoleSets::of(&list.board);
+        let mut accumulated = initial;
+        // The promotions left to the square `next` stopped at.
+        if promotion > 0
+            && let Some(destination) = current.destinations.first()
+        {
+            let captured = roles.bits_at(destination);
+            for role in PROMOTIONS.into_iter().skip(promotion) {
+                accumulated = each(accumulated, build(&current, destination, captured, role));
+            }
+            current.destinations.remove(destination);
+        }
+        // One call for every entry, the one `next` stopped at included, so that the compiler inlines it.
+        let mut following = list.entries().iter().skip(next_entry);
+        loop {
+            accumulated = fold_entry(roles, current, accumulated, &mut each);
+            match following.next() {
+                Some(entry) => current = *entry,
+                None => return accumulated,
+            }
+        }
+    }
 }
 
 impl ExactSizeIterator for Moves<'_> {}
@@ -300,9 +414,30 @@ impl Debug for MoveList {
 
 #[cfg(test)]
 mod tests {
-    use super::MoveList;
-    use crate::moves::{Move, PROMOTIONS};
-    use crate::{Bitboard, Role, Square};
+    use super::{MoveList, RoleSets};
+    use crate::moves::{Move, PROMOTIONS, role_from_bits};
+    use crate::random::{Xorshift, random_setup};
+    use crate::{Bitboard, Piece, Role, Square};
+
+    /// On random boards, the three sets give on every square the role of the piece the board gives there.
+    #[test]
+    fn the_role_sets_give_the_role_on_every_square() {
+        let mut generator = Xorshift::new(0x05E7_0000_0000_0056);
+        let mut met = [0; 7];
+        for _ in 0..1_000 {
+            let board = random_setup(&mut generator).board();
+            let sets = RoleSets::of(&board);
+            for square in Square::ALL {
+                let expected = board.piece_at(square).map(Piece::role);
+                assert_eq!(role_from_bits(sets.bits_at(square)), expected, "{square} on {board:?}");
+                met[expected.map_or(6, Role::index)] += 1;
+            }
+        }
+        assert!(
+            met.iter().all(|count| *count > 0),
+            "every role and an empty square: {met:?}"
+        );
+    }
 
     #[test]
     #[cfg(target_pointer_width = "64")]

@@ -894,6 +894,35 @@ mod tests {
         }
     }
 
+    /// Folding an iterator gives the moves `next` gives, in the same order, wherever it was stopped: at its start, inside an entry, between two promotions to one square, at its end.
+    #[test]
+    fn folding_gives_the_moves_next_gives() {
+        let mut stops_between_promotions = 0;
+        for position in legality_positions() {
+            let list = position.legal_moves();
+            let mut iterator = list.iter();
+            let expected: Vec<Move> = std::iter::from_fn(|| iterator.next()).collect();
+            for stop in 0..=expected.len() {
+                let mut iterator = list.iter();
+                for _ in 0..stop {
+                    iterator.next();
+                }
+                let folded = iterator.fold(Vec::new(), |mut found, chess_move| {
+                    found.push(chess_move);
+                    found
+                });
+                assert_eq!(folded, expected[stop..], "after {stop} moves of {}", position.fen());
+                stops_between_promotions += usize::from(
+                    stop > 0
+                        && expected.get(stop).is_some_and(|following| {
+                            following.is_promotion() && following.destination() == expected[stop - 1].destination()
+                        }),
+                );
+            }
+        }
+        assert!(stops_between_promotions > 10, "{stops_between_promotions}");
+    }
+
     #[test]
     fn is_legal_accepts_exactly_the_legal_moves() {
         let start = Position::starting();

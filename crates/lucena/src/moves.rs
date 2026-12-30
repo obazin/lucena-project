@@ -78,11 +78,23 @@ impl Move {
         capture: Option<Role>,
         promotion: Option<Role>,
     ) -> Move {
+        Move::capturing_bits(origin, destination, role, role_bits(capture), promotion)
+    }
+
+    /// [`Move::normal`], the captured role given as its bits, as [`role_bits`] gives them.
+    #[must_use]
+    const fn capturing_bits(
+        origin: Square,
+        destination: Square,
+        role: Role,
+        captured: u8,
+        promotion: Option<Role>,
+    ) -> Move {
         Move {
             origin,
             destination,
             role,
-            detail: role_bits(capture) | (role_bits(promotion) << PROMOTION_SHIFT) | (NORMAL << KIND_SHIFT),
+            detail: captured | (role_bits(promotion) << PROMOTION_SHIFT) | (NORMAL << KIND_SHIFT),
         }
     }
 
