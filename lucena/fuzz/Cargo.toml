@@ -43,8 +43,29 @@ doc = false
 bench = false
 
 [[bin]]
-name = "notation"
-path = "fuzz_targets/notation.rs"
+name = "fen"
+path = "fuzz_targets/fen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epd"
+path = "fuzz_targets/epd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "san"
+path = "fuzz_targets/san.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uci"
+path = "fuzz_targets/uci.rs"
 test = false
 doc = false
 bench = false

@@ -56,10 +56,10 @@ magics:
 fuzz-check:
     cargo check --manifest-path lucena/fuzz/Cargo.toml --locked
 
-# Fuzzes a target of lucena/fuzz/ (reader, replay, main_line, notation or import) for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in lucena/fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and calls no unsafe code of ours.
+# Fuzzes a target of lucena/fuzz/ (reader, replay, main_line, import, fen, epd, san or uci) for the given seconds with the nightly of the fuzz dev shell; not a gate. The seeds of the target in lucena/fuzz/seeds/ start the corpus, or edwards's fixtures when it has none; a finding lands in lucena/fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and calls no unsafe code of ours.
 fuzz target seconds="600":
     mkdir -p lucena/fuzz/corpus/{{target}}
-    nix develop .#fuzz --command cargo fuzz run --sanitizer {{ if target == "import" { "none" } else { "address" } }} --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} edwards/tests/fixtures -- -max_total_time={{seconds}} -timeout=10
+    nix develop .#fuzz --command cargo fuzz run --sanitizer {{ if target == "import" { "none" } else { "address" } }} --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} {{ if path_exists("lucena/fuzz/seeds/" + target) == "true" { "lucena/fuzz/seeds/" + target } else { "edwards/tests/fixtures" } }} -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:
