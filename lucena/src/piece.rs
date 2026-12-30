@@ -58,6 +58,30 @@ impl Piece {
         Some(Piece { color, role })
     }
 
+    /// The place of the piece's letter among the twelve FEN letters, White's then Black's, each from the pawn to the king as PGN standard §16.1.3.1 gives them, "PNBRQKpnbrqk": from 0 (the white pawn) to 11 (the black king).
+    ///
+    /// ```
+    /// use lucena::{Color, Piece, Role};
+    ///
+    /// assert_eq!(Piece::new(Color::White, Role::Pawn).fen_index(), 0);
+    /// assert_eq!(Piece::new(Color::Black, Role::King).fen_index(), 11);
+    /// ```
+    #[must_use]
+    pub const fn fen_index(self) -> u8 {
+        let role = match self.role {
+            Role::Pawn => 0,
+            Role::Knight => 1,
+            Role::Bishop => 2,
+            Role::Rook => 3,
+            Role::Queen => 4,
+            Role::King => 5,
+        };
+        match self.color {
+            Color::White => role,
+            Color::Black => role + 6,
+        }
+    }
+
     /// The piece's FEN letter: uppercase for White, lowercase for Black.
     #[must_use]
     pub const fn fen_letter(self) -> char {
@@ -96,6 +120,15 @@ mod tests {
         ('q', Color::Black, Role::Queen),
         ('k', Color::Black, Role::King),
     ];
+
+    #[test]
+    fn the_fen_index_of_a_piece_is_the_place_of_its_letter() {
+        // The order in which PGN standard §16.1.3.1 gives the letters, White's then Black's.
+        for (index, letter) in (0u8..).zip("PNBRQKpnbrqk".chars()) {
+            let piece = Piece::from_fen_letter(letter).unwrap();
+            assert_eq!(piece.fen_index(), index, "{letter}");
+        }
+    }
 
     #[test]
     fn a_piece_keeps_its_color_and_role() {

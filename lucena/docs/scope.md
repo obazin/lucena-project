@@ -4,7 +4,7 @@
 
 The capabilities below bound lucena's public API: an item outside them is proposed to the user before it is added (`.claude/rules/api.md`). Names are lucena's own, in full words.
 
-**Squares and sets.** Colours, roles (pawn to king), pieces; squares, files and ranks, with their named constants, offsets and conversions; bitboards with the usual constants (empty, full, a file, a rank, each half of the board), membership, iteration over their squares, collection from squares and the bit operators.
+**Squares and sets.** Colours, roles (pawn to king), pieces; squares, files and ranks, with their named constants, offsets and conversions; the place of a square in the piece placement of a FEN, and of a piece among the FEN letters; bitboards with the usual constants (empty, full, a file, a rank, each half of the board), membership, iteration over their squares, collection from squares and the bit operators.
 
 **The board.** The empty board and the starting arrangement; placing and removing pieces, any arrangement accepted; the piece on a square, the squares of a colour, of a role, of a piece, all occupied squares, and the material of each side.
 

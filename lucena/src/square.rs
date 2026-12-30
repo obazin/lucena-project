@@ -275,6 +275,20 @@ impl Square {
         self.0
     }
 
+    /// The square's place in the piece placement of a FEN, which goes from the eighth rank to the first and along each rank from the a-file to the h-file (PGN standard §16.1.3.1): from 0 (a8) to 63 (h1).
+    ///
+    /// ```
+    /// use lucena::Square;
+    ///
+    /// assert_eq!(Square::A8.fen_index(), 0);
+    /// assert_eq!(Square::E5.fen_index(), 28);
+    /// assert_eq!(Square::H1.fen_index(), 63);
+    /// ```
+    #[must_use]
+    pub const fn fen_index(self) -> u8 {
+        (7 - self.0 / 8) * 8 + self.0 % 8
+    }
+
     /// The square's file.
     #[must_use]
     pub const fn file(self) -> File {
@@ -374,6 +388,22 @@ impl core::error::Error for SquareSyntaxError {}
 #[cfg(test)]
 mod tests {
     use super::{File, Rank, Square, SquareSyntaxError};
+
+    /// The squares as a FEN's piece placement goes through them (PGN standard §16.1.3.1): the eighth rank first, each rank from the a-file to the h-file.
+    const FEN_ORDER: [&str; 64] = [
+        "a8", "b8", "c8", "d8", "e8", "f8", "g8", "h8", "a7", "b7", "c7", "d7", "e7", "f7", "g7", "h7", "a6", "b6",
+        "c6", "d6", "e6", "f6", "g6", "h6", "a5", "b5", "c5", "d5", "e5", "f5", "g5", "h5", "a4", "b4", "c4", "d4",
+        "e4", "f4", "g4", "h4", "a3", "b3", "c3", "d3", "e3", "f3", "g3", "h3", "a2", "b2", "c2", "d2", "e2", "f2",
+        "g2", "h2", "a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1",
+    ];
+
+    #[test]
+    fn the_fen_index_of_a_square_is_its_place_in_a_piece_placement() {
+        for (index, name) in (0u8..).zip(FEN_ORDER) {
+            let square: Square = name.parse().unwrap();
+            assert_eq!(square.fen_index(), index, "{name}");
+        }
+    }
 
     const FILES: [(File, u8, char); 8] = [
         (File::A, 0, 'a'),
