@@ -84,7 +84,7 @@ lucena is meant as a base any program can stand on, whatever its own licence. Th
 - **Fast**: a change that makes a hot path run over 5 % more instructions fails.
 - **Stable**: hashes and written notations are stored by programs, so they are frozen: a released value never changes ([what a release freezes](docs/releasing.md)).
 
-CI runs these gates on every pull request and push, and fuzzes longer every week ([decision 0022](docs/decisions/0022-ci-runs-the-gates-and-counts-instructions.md)).
+CI runs these gates on every pull request into `main` and every push to it, and fuzzes longer every week ([decision 0022](docs/decisions/0022-ci-runs-the-gates-and-counts-instructions.md)).
 
 ## Working on it
 

@@ -8,7 +8,7 @@ The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, 
 
 `just bench` runs every benchmark in release mode with fat LTO. A figure is recorded with the machine, the commit and the toolchain; a comparison is only made between figures of one machine.
 
-Between two revisions, `just performance <revision>` counts the instructions each hot path runs (`lucena-conformance/examples/workloads.rs`), builds the earlier revision beside the working tree, and fails when one runs over 5 % more. CI does it on every change. It counts instructions, with valgrind on Linux and the processor's counter on macOS, because the time of one build on a shared machine moves by more than the slowdown looked for. An instruction count is no time: it does not see a cache miss or a mispredicted branch, so a figure of this page comes from `just bench`, and so does the proof of an optimisation.
+Between two revisions, `just performance <revision>` counts the instructions each hot path runs (`lucena-conformance/examples/workloads.rs`), builds the earlier revision beside the working tree, and fails when one runs over 5 % more. CI does it on every change to `main`. It counts instructions, with valgrind on Linux and the processor's counter on macOS, because the time of one build on a shared machine moves by more than the slowdown looked for. An instruction count is no time: it does not see a cache miss or a mispredicted branch, so a figure of this page comes from `just bench`, and so does the proof of an optimisation.
 
 ## Figures
 

@@ -12,7 +12,7 @@ On a branch from `develop`:
 
 Then, each with the maintainer's go:
 
-4. **The merges**: the branch into `develop`, then `develop` into `main`, by fast-forward (`.claude/rules/git.md`), CI green on the commit.
+4. **The merges**: the branch into `develop`, then `develop` into `main`, by fast-forward (`.claude/rules/git.md`), once CI is green on a pull request from `develop` into `main`: `develop` itself has no CI.
 5. **The tag**: `git tag -a v<version> -m "lucena, edwards and luigi <version>"` on `main`.
 6. **The push**: `git push origin develop main v<version>`. A program can depend on the crates by this tag.
 7. **crates.io**: `cargo publish --workspace`, in the order `lucena`, `edwards`, `luigi`. It makes the source of the crates public, and a version published can be yanked, never replaced or deleted at will.

@@ -1,13 +1,14 @@
-# The quality gates (.claude/rules/quality-gates.md), on every pull request and
-# every push to develop and main. Each job runs a recipe of the Justfile in the
+# The quality gates (.claude/rules/quality-gates.md), on every pull request
+# into main and every push to it; develop has no CI. Each job runs a recipe of the Justfile in the
 # flake's `ci` shell, so that a failure is reproduced with the same command and
 # the same tools. Actions are pinned by commit.
 name: CI
 
 on:
   pull_request:
+    branches: [main]
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
