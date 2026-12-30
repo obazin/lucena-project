@@ -71,7 +71,7 @@ lucena/                  # the rules
 ├── fuzz/                # fuzz targets, a workspace of their own
 └── docs/                # scope, design, roadmap, performance, decisions/
 edwards/                 # the PGN reader
-├── src/                 # tokens, reader, visitor, replay, words, fen_tag, main_line
+├── src/                 # tokens, reader, visitor, replay, words, start_tags, fen_tag, main_line
 ├── tests/fixtures/      # PGN files and the main line's conformance cases
 └── docs/main-line.md    # the main line of a game and its hash
 luigi/                   # tools around PGN files
