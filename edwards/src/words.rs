@@ -3,7 +3,11 @@
 //! lucena reads SAN close to the standard, and the [`Reader`](crate::Reader) reports any other word as a fault. Games written by hand or by older programs also hold `e2e4`, `Pe4`, `e4xd5`, `exe4`, `Z0` and `--`: [`read_word`] reads such a word, and [`read_refused_word`] the one a fault of the reader points to, so that a visitor can play it.
 
 use core::fmt;
+
 use lucena::{File, Move, Position, Rank, San, SanError, SanSyntaxError};
+
+use crate::movetext;
+use crate::tokens::Cursor;
 
 /// A word of a movetext that stands for a move.
 #[derive(Clone, Copy, Debug)]
@@ -96,7 +100,7 @@ pub fn read_word(word: &[u8]) -> Option<Word> {
     }
 }
 
-/// Reads the word the [`Reader`](crate::Reader) refused as SAN at `offset` of `input`, the offset of its [`PgnError`](crate::PgnError): the word ends at a blank, a brace, a parenthesis, `;` or `$`, and the `!`, `?`, `.` and `,` that end it are left out. `None` when it stands for no move.
+/// Reads the word the [`Reader`](crate::Reader) refused as SAN at `offset` of `input`, the offset of its [`PgnError`](crate::PgnError): the word ends where the reader ends it, and the `!`, `?`, `.` and `,` that end it are left out, as is an `e.p.`. `None` when it stands for no move.
 ///
 /// ```
 /// use edwards::{Word, read_refused_word};
@@ -107,12 +111,8 @@ pub fn read_word(word: &[u8]) -> Option<Word> {
 /// ```
 #[must_use]
 pub fn read_refused_word(input: &[u8], offset: usize) -> Option<Word> {
-    let rest = input.get(offset..)?;
-    let end = rest
-        .iter()
-        .position(|&byte| byte.is_ascii_whitespace() || matches!(byte, b'{' | b'}' | b'(' | b')' | b';' | b'$'))
-        .unwrap_or(rest.len());
-    let mut word = &rest[..end];
+    input.get(offset)?;
+    let (_, mut word) = movetext::parts(Cursor::new(input, offset).word()).san?;
     while let [before @ .., b'!' | b'?' | b'.' | b','] = word {
         word = before;
     }
@@ -120,7 +120,8 @@ pub fn read_refused_word(input: &[u8], offset: usize) -> Option<Word> {
 }
 
 /// Reads a pawn move written with its letter or its origin: `Pe4`, `e2e4`,
-/// `e4xd5`, and `exe4` for an advance.
+/// `e4xd5`, and `exe4` for an advance. An origin written twice (`eexd5`) is
+/// refused, and so is a file alone before an advance (`ee5`).
 fn read_pawn_move(word: &[u8]) -> Option<WrittenMove> {
     let word = word.strip_prefix(b"P").unwrap_or(word);
     let (&file, rest) = word.split_first()?;
@@ -141,9 +142,13 @@ fn read_pawn_move(word: &[u8]) -> Option<WrittenMove> {
         San::parse_bytes_lenient(destination)
     } else {
         San::parse_bytes_lenient(&[&[file, b'x'], destination].concat())
-    };
+    }
+    .ok()?;
+    if advance && (san.origin_file().is_some() || (pawn_origin.is_none() && !capture)) {
+        return None;
+    }
     Some(WrittenMove {
-        san: san.ok()?,
+        san,
         pawn_origin,
         superfluous_capture: advance && capture,
     })
@@ -152,6 +157,7 @@ fn read_pawn_move(word: &[u8]) -> Option<WrittenMove> {
 #[cfg(test)]
 mod tests {
     use super::{Word, read_refused_word, read_word};
+    use crate::{Control, PgnError, PgnErrorKind, Reader, Visitor};
     use lucena::{Position, SanError, Square};
 
     /// The origin and destination of the move `word` names in `fen`, its capture sign checked.
@@ -213,6 +219,10 @@ mod tests {
         for word in ["", "hello", "P", "e", "Pz4", "e2e", "1.", "+-", "\u{e9}4"] {
             assert!(read_word(word.as_bytes()).is_none(), "{word}");
         }
+        // A pawn's origin written twice, or its file alone before an advance, is a slip of the pen, not a spelling.
+        for word in ["eexd5", "exexd5", "e4exd5", "e4ed5", "Peexd5", "ee5", "Pdd4"] {
+            assert!(read_word(word.as_bytes()).is_none(), "{word}");
+        }
         assert!(read_word(&[0xff, 0xfe]).is_none());
         assert!(read_word(&[b'e'; 4096]).is_none());
     }
@@ -226,6 +236,53 @@ mod tests {
             assert!(word.is_some(), "offset {offset}");
         }
         assert!(matches!(read_refused_word(movetext, 32), Some(Word::NullMove)));
+    }
+
+    /// Whatever the reader ends a word at ends the refused one, and its `e.p.` is dropped as the reader drops it.
+    #[test]
+    fn a_refused_word_ends_where_the_reader_ends_it() {
+        for ending in [
+            &b"[%clk 1]"[..],
+            b"]",
+            b"<",
+            b">",
+            b"*",
+            b"\x0B",
+            b"\x0C",
+            b"\xEF\xBB\xBF[A \"b\"]",
+            b"e.p.",
+            b"e.p. e5",
+            b"!!,",
+            b"?!.",
+            b".,!",
+        ] {
+            let movetext = [&b"1. e4xd5"[..], ending].concat();
+            let mut refused = Refused::default();
+            let _ = Reader::new(&movetext).read_game(&mut refused);
+            assert_eq!(refused.0.first(), Some(&3), "{}", movetext.escape_ascii());
+            assert!(
+                matches!(read_refused_word(&movetext, 3), Some(Word::Move(_))),
+                "{}",
+                movetext.escape_ascii()
+            );
+        }
+    }
+
+    /// The offsets of the words the reader refuses as SAN.
+    #[derive(Default)]
+    struct Refused(Vec<usize>);
+
+    impl Visitor<'_> for Refused {
+        type Output = ();
+
+        fn error(&mut self, error: PgnError) -> Control {
+            if matches!(error.kind(), PgnErrorKind::InvalidSan(_)) {
+                self.0.push(error.offset());
+            }
+            Control::Continue
+        }
+
+        fn end_game(&mut self) {}
     }
 
     #[test]
