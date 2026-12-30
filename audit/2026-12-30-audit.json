@@ -1,13 +1,13 @@
 {
   "clean": true,
-  "commit": "b49a888",
+  "commit": "fe4c52c",
   "date": "2026-12-30",
   "dimensions": {
     "correctness": 10.0,
-    "isolation": 9.808795411089866,
+    "isolation": 9.82905982905983,
     "readability": 10.0,
     "robustness": 10.0,
-    "simplicity": 9.617590822179732
+    "simplicity": 9.82905982905983
   },
   "metrics": {
     "broken_doc_references": {
@@ -19,8 +19,8 @@
       "value": 0.0
     },
     "complex_functions_percent": {
-      "score": 9.235181644359464,
-      "value": 0.3824091778202677
+      "score": 9.658119658119658,
+      "value": 0.17094017094017094
     },
     "consistency_gates_failing": {
       "score": 10.0,
@@ -28,7 +28,7 @@
     },
     "duplicated_lines_percent": {
       "score": 10.0,
-      "value": 0.8242566970856637
+      "value": 0.7649228247507172
     },
     "failing_suites": {
       "score": 10.0,
@@ -39,8 +39,8 @@
       "value": 0.0
     },
     "long_functions_percent": {
-      "score": 9.617590822179732,
-      "value": 0.19120458891013384
+      "score": 9.658119658119658,
+      "value": 0.17094017094017094
     },
     "panics_per_10k": {
       "score": 10.0,
@@ -52,7 +52,7 @@
     },
     "rust_line_coverage": {
       "score": 10.0,
-      "value": 98.39936765141785
+      "value": 98.51531666979892
     },
     "rustdoc_warnings": {
       "score": 10.0,
@@ -63,5 +63,5 @@
       "value": 0.0
     }
   },
-  "total": 99.04397705544933
+  "total": 99.40170940170941
 }
