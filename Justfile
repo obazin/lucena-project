@@ -52,6 +52,11 @@ advisories:
 bench *arguments:
     cargo bench --workspace --bench '*' {{arguments}}
 
+# The comparison bench with every library built for x86-64-v3 (AVX2, BMI2), in a target directory of its own, so that the default build and criterion's baselines stay as they are. Information, not the measure (docs/performance.md); it wants an x86-64 machine that has these instructions.
+bench-v3 *arguments:
+    @{{ if arch() == "x86_64" { "true" } else { error("bench-v3 wants an x86-64 machine; this one is " + arch()) } }}
+    CARGO_TARGET_DIR="{{justfile_directory()}}/target/x86-64-v3" RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=x86-64-v3" cargo bench --package lucena-conformance --bench comparison {{arguments}}
+
 # The instructions of the hot paths against those of an earlier revision, on this machine: fails past 5 % more (docs/performance.md).
 performance revision:
     cargo run --quiet --release --package xtask -- performance {{revision}}
