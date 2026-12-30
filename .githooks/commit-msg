@@ -1,0 +1,20 @@
+#!/bin/sh
+# The form of a commit's title (.claude/rules/git.md): `type(domain): summary`,
+# with one of the rule's types. `fixup!` and `squash!` commits are folded before
+# a branch is merged, so their titles pass as they are.
+#
+# Enabled by the dev shell (`git config core.hooksPath .githooks`).
+# Bypass a single commit with `git commit --no-verify`.
+
+title=$(sed -n '1p' "$1")
+
+case "$title" in
+    'fixup! '* | 'squash! '* | 'amend! '*) exit 0 ;;
+esac
+
+if ! printf '%s\n' "$title" | grep -qE '^(feat|fix|refactor|perf|test|docs|build|chore|style|spike)\([a-z0-9-]+\)!?: [^ ].*[^. ]$'; then
+    echo "✗ the commit's title is not \`type(domain): summary\`: see .claude/rules/git.md."
+    echo "  $title"
+    echo "  (bypass this one commit with: git commit --no-verify)"
+    exit 1
+fi

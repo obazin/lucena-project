@@ -21,22 +21,25 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 
 ## Workflows
 
-Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until its scope and impacts are clear, then proposes the issue in plan mode and creates it once approved, as an epic with ordered sub-issues when it is large; `/implement-issue <#number>` takes an issue from branch to reviewed, tested commits, and an epic's children wave by wave on one integration branch; `/audit` runs the deterministic audit and an unscored review; `/debug <symptom>` finds a bug's cause before fixing it under a failing test. The `chess-rules-reviewer` agent (`.claude/agents/`) reviews the rules code adversarially after it changes. The context7 MCP server (`.mcp.json`) gives current documentation of crates and tools.
+Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until its scope and impacts are clear, then proposes the issue in plan mode and creates it once approved, as an epic with ordered sub-issues when it is large; `/implement-issue <#number>` takes an issue from branch to reviewed, tested commits, and an epic's children wave by wave on one integration branch; `/audit` runs the deterministic audit and an unscored review; `/debug <symptom>` finds a bug's cause before fixing it under a failing test. Two agents (`.claude/agents/`) review adversarially after a change: `chess-rules-reviewer` the rules code (move generation, legality, notation, hashing), and `input-reviewer` what reads bytes from outside (the PGN reader, the loose readings, the main line, the file tools). The context7 MCP server (`.mcp.json`) gives current documentation of crates and tools.
 
 ## Where the knowledge lives
 
-lucena's documents live in `lucena/`; the root holds what serves the whole workspace. A path in a document or a comment is written from the repository's root.
+Each crate's documents live in its folder, lucena's in `lucena/`, which also holds those every crate shares (the design, the decisions, the changelog); the root holds what serves the whole workspace. A path in a document or a comment is written from the repository's root.
 
 | Document | What it holds |
 |---|---|
+| [`README.md`](README.md) | The workspace: the state of each crate, the commands, the gates, the layout; each crate has its own `README.md` |
 | [`lucena/docs/scope.md`](lucena/docs/scope.md) | What lucena provides, and what it leaves out |
 | [`lucena/docs/design.md`](lucena/docs/design.md) | The architecture and the choices behind it |
 | [`lucena/docs/roadmap.md`](lucena/docs/roadmap.md) | The milestones |
 | [`lucena/docs/decisions/`](lucena/docs/decisions/) | The decision records |
 | [`lucena/docs/performance.md`](lucena/docs/performance.md) | How speed is measured, and the figures |
+| [`edwards/docs/main-line.md`](edwards/docs/main-line.md) | The main line of a game as text, and its hash: frozen |
+| [`lucena/CHANGELOG.md`](lucena/CHANGELOG.md) | The changes of the published crates' behaviour and API |
 | [`docs/audit.md`](docs/audit.md) | The deterministic audit (`just audit`) |
 | [`lucena/NOTICE.md`](lucena/NOTICE.md) | The projects lucena takes ideas or code from |
 
 ## Commands
 
-Run everything inside the dev shell (`direnv` / `nix develop`), which pins the toolchain and installs the commit hook. `just --list` lists the commands: `just check` runs every gate, `just perft` the conformance suites, `just audit` scores the codebase.
+Run everything inside the dev shell (`direnv` / `nix develop`), which pins the toolchain and installs the commit hooks (`.githooks/`). `just --list` lists the commands: `just check` runs every gate, `just perft` the conformance suites, `just audit` scores the codebase.

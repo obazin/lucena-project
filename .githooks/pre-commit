@@ -27,6 +27,17 @@ if printf '%s\n' "$staged" | grep -qE '\.rs$'; then
     fi
 fi
 
+# A doc comment linking to an item that is not there sends its reader looking
+# for it. The READMEs are part of each crate's documentation, so a change to
+# one is checked too.
+if printf '%s\n' "$staged" | grep -qE '\.rs$|(^|/)README\.md$'; then
+    echo "→ cargo doc, warnings denied, edwards with its feature"
+    if ! RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features edwards/line-hash --quiet; then
+        echo "✗ rustdoc reported warnings: run \`just doc-check\` to see them."
+        exit 1
+    fi
+fi
+
 if printf '%s\n' "$staged" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$'; then
     echo "→ cargo deny check licenses bans sources, the workspace and lucena/fuzz/"
     if ! cargo deny check licenses bans sources || ! cargo deny --manifest-path lucena/fuzz/Cargo.toml check licenses bans sources; then
