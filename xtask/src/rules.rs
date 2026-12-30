@@ -1,6 +1,6 @@
 //! The rule checks: what the rules of `.claude/rules/` state that a search of the files can verify.
 //!
-//! The source checks read every crate but the tooling, `xtask`, whose own checks name what they search for; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files.
+//! The source checks read every crate but the tooling, `xtask`, whose own checks name what they search for; the checks of the public API read the crates `.claude/rules/api.md` covers; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files; the README check looks for one in each library crate.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -11,6 +11,10 @@ use crate::workspace::{self, has_extension};
 const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 /// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
+/// The sources `.claude/rules/api.md` covers.
+const API_SOURCES: [&str; 3] = ["lucena/src/", "edwards/src/", "aron/src/"];
+/// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`).
+const LIBRARY_CRATES: [&str; 4] = ["lucena", "edwards", "aron", "luigi"];
 
 /// A rule broken at a place in a file.
 pub(crate) struct Violation {
@@ -51,9 +55,15 @@ pub(crate) fn check(files: &[String], only: Option<&[String]>) -> Result<Vec<Vio
         if has_extension(path, "rs") && !path.starts_with("xtask/") {
             violations.extend(source_rules(path, &text));
         }
+        if has_extension(path, "rs") && API_SOURCES.iter().any(|root| path.starts_with(root)) {
+            violations.extend(api_rules(path, &text));
+        }
         if has_extension(path, "md") && !path.starts_with("audit/") {
             violations.extend(hard_wrap(path, &text));
         }
+    }
+    if only.is_none() {
+        violations.extend(missing_readmes(files));
     }
     let index_touched = |path: &String| path == "CLAUDE.md" || path.starts_with(".claude/rules/");
     if only.is_none_or(|only| only.iter().any(index_touched)) {
@@ -89,7 +99,7 @@ fn clean_room_manifest(path: &str, text: &str) -> Vec<Violation> {
     found
 }
 
-/// The source rules: no GPL-licensed crate outside the conformance crate, every `unsafe` under a `SAFETY:` comment, no skipped test.
+/// The source rules: no GPL-licensed crate outside the conformance crate, every `unsafe` under a `SAFETY:` comment, no skipped test, no lint silenced with `allow`.
 fn source_rules(path: &str, text: &str) -> Vec<Violation> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
@@ -107,6 +117,10 @@ fn source_rules(path: &str, text: &str) -> Vec<Violation> {
             let message = "`unsafe` without a `// SAFETY:` comment on the three lines before it".to_owned();
             found.push(violation("performance", path, number, message));
         }
+        if code.contains("#[allow(") || code.contains("#![allow(") {
+            let message = "a lint is silenced with `allow`: use `#[expect(lint, reason = \"…\")]`".to_owned();
+            found.push(violation("quality-gates", path, number, message));
+        }
         if code.contains("#[ignore") {
             found.push(violation(
                 "testing",
@@ -114,6 +128,66 @@ fn source_rules(path: &str, text: &str) -> Vec<Violation> {
                 number,
                 "a test is skipped with `#[ignore]`".to_owned(),
             ));
+        }
+    }
+    found
+}
+
+/// The rules of the public API a search can verify: no public field, and every public error enum `#[non_exhaustive]`.
+fn api_rules(path: &str, text: &str) -> Vec<Violation> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut found = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let code = line.find("//").map_or(*line, |start| &line[..start]);
+        if is_public_field(code) {
+            let message = "a public field: invariants hold from construction, give a method instead".to_owned();
+            found.push(violation("api", path, index + 1, message));
+        }
+        if let Some(name) = public_error_enum(code) {
+            let attributes = lines[..index]
+                .iter()
+                .rev()
+                .take_while(|previous| previous.trim_start().starts_with(['#', '/']));
+            if !attributes
+                .into_iter()
+                .any(|previous| previous.contains("#[non_exhaustive]"))
+            {
+                let message = format!("the error enum `{name}` is not `#[non_exhaustive]`");
+                found.push(violation("api", path, index + 1, message));
+            }
+        }
+    }
+    found
+}
+
+/// A line declaring a field every crate can read: `pub name: Type`, indented inside its struct.
+fn is_public_field(code: &str) -> bool {
+    let Some(rest) = code.trim_start().strip_prefix("pub ") else {
+        return false;
+    };
+    let name: String = rest
+        .chars()
+        .take_while(|character| character.is_alphanumeric() || *character == '_')
+        .collect();
+    code.starts_with(char::is_whitespace) && !name.is_empty() && rest[name.len()..].starts_with(": ")
+}
+
+/// The name of the public enum a line declares, when it ends with `Error`.
+fn public_error_enum(code: &str) -> Option<&str> {
+    let rest = code.strip_prefix("pub enum ")?;
+    let end = rest
+        .find(|character: char| !(character.is_alphanumeric() || character == '_'))
+        .unwrap_or(rest.len());
+    Some(&rest[..end]).filter(|name| name.ends_with("Error"))
+}
+
+/// A library crate without a `README.md` in its folder.
+fn missing_readmes(files: &[String]) -> Vec<Violation> {
+    let mut found = Vec::new();
+    for name in LIBRARY_CRATES {
+        if !files.contains(&format!("{name}/README.md")) {
+            let message = format!("the crate `{name}` has no `{name}/README.md`");
+            found.push(violation("documentation", &format!("{name}/Cargo.toml"), 1, message));
         }
     }
     found
@@ -282,6 +356,56 @@ mod tests {
             .is_empty()
         );
         assert!(source_rules("lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
+    }
+
+    #[test]
+    fn a_lint_is_silenced_with_expect_only() {
+        let rules: Vec<&str> = source_rules("lucena/src/lib.rs", "#[allow(dead_code)]\nfn unused() {}\n")
+            .iter()
+            .map(|found| found.rule)
+            .collect();
+        assert_eq!(rules, vec!["quality-gates"]);
+        let expected = "#[expect(dead_code, reason = \"kept for the next step\")]\nfn unused() {}\n";
+        assert_eq!(source_rules("lucena/src/lib.rs", expected).len(), 0);
+    }
+
+    #[test]
+    fn a_public_field_is_refused() {
+        let text = "pub struct Square {\n    pub index: u8,\n    pub(crate) mask: u64,\n    file: u8,\n}\npub fn index(square: Square) -> u8 {\n    square.index\n}\n";
+        let lines: Vec<usize> = api_rules("lucena/src/square.rs", text)
+            .iter()
+            .map(|found| found.line)
+            .collect();
+        assert_eq!(lines, vec![2]);
+    }
+
+    #[test]
+    fn a_public_error_enum_is_non_exhaustive() {
+        let open = "/// Why a square is refused.\n#[derive(Debug)]\n#[non_exhaustive]\npub enum SquareSyntaxError {\n    Length,\n}\n";
+        assert_eq!(api_rules("lucena/src/square.rs", open).len(), 0);
+        let closed = "/// Why a square is refused.\n#[derive(Debug)]\npub enum SquareSyntaxError {\n    Length,\n}\n\n#[non_exhaustive]\npub enum Color {\n    White,\n}\npub enum Role {\n    Pawn,\n}\n";
+        let messages: Vec<String> = api_rules("lucena/src/square.rs", closed)
+            .into_iter()
+            .map(|found| found.message)
+            .collect();
+        assert_eq!(
+            messages,
+            vec!["the error enum `SquareSyntaxError` is not `#[non_exhaustive]`"]
+        );
+    }
+
+    #[test]
+    fn every_library_crate_has_a_readme() {
+        let files: Vec<String> = [
+            "lucena/README.md",
+            "edwards/README.md",
+            "luigi/README.md",
+            "aron/src/lib.rs",
+        ]
+        .map(String::from)
+        .to_vec();
+        let paths: Vec<String> = missing_readmes(&files).into_iter().map(|found| found.path).collect();
+        assert_eq!(paths, vec!["aron/Cargo.toml"]);
     }
 
     #[test]

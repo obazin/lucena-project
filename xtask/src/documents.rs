@@ -1,6 +1,6 @@
 //! Paths named in the docs that do not exist.
 //!
-//! A path is a code span of a Markdown file (outside code blocks) that contains a `/` or ends with a known extension, and holds no space or shell or Rust punctuation. It exists when it resolves from the repository root or from the document's directory. The generated audit reports are not read.
+//! A path is a code span of a Markdown file (outside code blocks) that contains a `/` or ends with a known extension, holds a letter, and holds no space or shell or Rust punctuation: `1/2-1/2` is a result, not a path. It exists when it resolves from the repository root or from the document's directory. The generated audit reports are not read.
 
 use std::path::Path;
 
@@ -66,7 +66,11 @@ fn references(text: &str) -> Vec<(usize, &str)> {
 fn is_path_like(span: &str) -> bool {
     let forbidden = |character: char| character.is_whitespace() || NOT_IN_A_PATH.contains(character);
     let shaped = span.contains('/') || EXTENSIONS.iter().any(|extension| has_extension(span, extension));
-    !span.is_empty() && shaped && !span.contains(forbidden) && !span.starts_with(['-', '/']) && !span.contains("//")
+    span.contains(char::is_alphabetic)
+        && shaped
+        && !span.contains(forbidden)
+        && !span.starts_with(['-', '/'])
+        && !span.contains("//")
 }
 
 fn resolves(directory: &Path, reference: &str) -> bool {
@@ -80,7 +84,7 @@ mod tests {
 
     #[test]
     fn path_like_spans_are_kept_and_code_is_not() {
-        let text = "See `docs/audit.md`, `Cargo.toml` and `lucena/docs/`.\nNot `cargo test`, `serde_json::Value`, `lucena/*/tests`, `<date>.md`, `--files`, `/audit` or [`label.md`](label.md).\n```\n`inside/a/block.rs`\n```\n";
+        let text = "See `docs/audit.md`, `Cargo.toml` and `lucena/docs/`.\nNot `cargo test`, `serde_json::Value`, `lucena/*/tests`, `<date>.md`, `--files`, `/audit`, `1/2-1/2` or [`label.md`](label.md).\n```\n`inside/a/block.rs`\n```\n";
         let spans: Vec<&str> = references(text).into_iter().map(|(_, span)| span).collect();
         assert_eq!(spans, vec!["docs/audit.md", "Cargo.toml", "lucena/docs/"]);
     }

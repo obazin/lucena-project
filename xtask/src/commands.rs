@@ -157,9 +157,17 @@ pub(crate) fn clippy(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
     Ok(warnings)
 }
 
-/// rustdoc warnings over the workspace's documentation.
+/// rustdoc warnings over the workspace's documentation, edwards with its feature `line-hash`, which no other member turns on in a documentation build.
 pub(crate) fn rustdoc(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
-    let command = ["cargo", "doc", "--workspace", "--no-deps", "--message-format=json"];
+    let command = [
+        "cargo",
+        "doc",
+        "--workspace",
+        "--no-deps",
+        "--features",
+        "edwards/line-hash",
+        "--message-format=json",
+    ];
     let result = run(&command)?;
     let warnings = compiler_messages(&result.stdout);
     record(
@@ -192,16 +200,33 @@ pub(crate) fn unformatted(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
     Ok(files)
 }
 
-/// The consistency gates: the licence, ban and source policy of `deny.toml`, and `Cargo.lock` matching the manifests.
+/// The consistency gates: the licence, ban and source policy of `deny.toml`, for the workspace and for the fuzz targets, `Cargo.lock` matching the manifests, and edwards building alone, without the feature `line-hash` that the workspace turns on.
 pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
-    let gates: [(&'static str, &[&str]); 2] = [
+    let gates: [(&'static str, &[&str]); 4] = [
         (
             "Dependency policy",
             &["cargo", "deny", "check", "licenses", "bans", "sources"],
         ),
         (
+            "Dependency policy of the fuzz targets",
+            &[
+                "cargo",
+                "deny",
+                "--manifest-path",
+                "lucena/fuzz/Cargo.toml",
+                "check",
+                "licenses",
+                "bans",
+                "sources",
+            ],
+        ),
+        (
             "Lock file current",
             &["cargo", "metadata", "--locked", "--format-version", "1", "--no-deps"],
+        ),
+        (
+            "edwards without its feature",
+            &["cargo", "check", "--package", "edwards", "--all-targets", "--quiet"],
         ),
     ];
     let mut failing = 0;
