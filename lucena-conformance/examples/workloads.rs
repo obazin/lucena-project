@@ -30,9 +30,13 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 11] = [
+const WORKLOADS: [Workload; 13] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
+    ("legal-moves", || {
+        over_moves(|_, chess_move| usize::from(black_box(chess_move).is_capture()))
+    }),
+    ("legal-moves-for-each", legal_moves_for_each),
     ("play-checked", || {
         over_moves(|position, chess_move| {
             usize::from(position.play(chess_move).is_ok_and(|next| next.halfmove_clock() == 0))
@@ -107,6 +111,20 @@ fn over_moves(work: impl Fn(&Position, Move) -> usize) -> usize {
         }
     }
     total
+}
+
+/// Every legal move of the six positions, taken by an iterator's method and not by a `for` loop.
+fn legal_moves_for_each() -> usize {
+    let positions: Vec<Position> = (0..POSITIONS.len()).map(position).collect();
+    let mut captures = 0;
+    for _ in 0..ROUNDS {
+        for position in &positions {
+            black_box(position).legal_moves().iter().for_each(|chess_move| {
+                captures += usize::from(black_box(chess_move).is_capture());
+            });
+        }
+    }
+    captures
 }
 
 fn san_write() -> usize {

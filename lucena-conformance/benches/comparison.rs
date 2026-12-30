@@ -1,4 +1,4 @@
-//! The same work on lucena and other libraries, on the same machine (`docs/performance.md`): on lucena, shakmaty, chess and cozy-chess, perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check; on lucena, shakmaty and chess, those moves written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
+//! The same work on lucena and other libraries, on the same machine (`docs/performance.md`): on lucena, shakmaty, chess and cozy-chess, perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check, then both on thousands of distinct positions, whose branches a processor cannot learn by heart as it does those of six; on lucena, shakmaty and chess, those moves written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list, or of the sets of moves cozy-chess gives. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -8,6 +8,7 @@
 )]
 
 use core::ops::ControlFlow;
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::hint::black_box;
 use std::str::FromStr;
@@ -156,7 +157,7 @@ fn perfts(criterion: &mut Criterion) {
     }
 }
 
-/// Every legal move of the six positions, produced in full: lucena's and shakmaty's lists, and every move of chess's and cozy-chess's generators. Each library's counts are checked before timing.
+/// Every legal move of the six positions, produced in full: lucena's list, walked by a `for` loop and by `for_each`, shakmaty's, and every move of chess's and cozy-chess's generators. Each library's counts are checked before timing.
 fn legal_moves(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("legal_moves/six-positions");
     let lucena: Vec<Position> = POSITIONS.iter().map(|fen| lucena_position(fen)).collect();
@@ -176,6 +177,15 @@ fn legal_moves(criterion: &mut Criterion) {
                 for chess_move in &position.legal_moves() {
                     black_box(chess_move);
                 }
+            }
+        });
+    });
+    group.bench_function("lucena-for-each", |bencher| {
+        bencher.iter(|| {
+            for position in black_box(&lucena) {
+                position.legal_moves().iter().for_each(|chess_move| {
+                    black_box(chess_move);
+                });
             }
         });
     });
@@ -288,6 +298,218 @@ fn play_checked(criterion: &mut Criterion) {
         });
     });
     group.finish();
+}
+
+/// The number of distinct positions compared.
+const DISTINCT_POSITIONS: usize = 8_192;
+
+/// The most plies played in a random game the distinct positions are taken from.
+const PLIES: usize = 60;
+
+/// A xorshift generator from a fixed seed: the games are the same at every run.
+struct Generator(u64);
+
+impl Generator {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % count(bound)).unwrap_or_default()
+    }
+
+    fn shuffle<Item>(&mut self, items: &mut [Item]) {
+        for last in (1..items.len()).rev() {
+            items.swap(last, self.below(last + 1));
+        }
+    }
+}
+
+/// Positions of one library, each with its legal moves.
+type WithMoves<Position, Move> = Vec<(Position, Vec<Move>)>;
+
+/// The same distinct positions in each library, each with the same legal moves in the same shuffled order, as a program meets moves from outside.
+#[derive(Default)]
+struct Distinct {
+    lucena: WithMoves<Position, lucena::Move>,
+    shakmaty: WithMoves<Chess, shakmaty::Move>,
+    chess: WithMoves<Board, ChessMove>,
+    cozy_chess: WithMoves<cozy_chess::Board, cozy_chess::Move>,
+    moves: usize,
+}
+
+/// The positions of random games from the wiki's six, each kept once. Every library reads each position from lucena's FEN and each move from its UCI; it is checked to count as many legal moves as lucena and to accept each of them.
+fn distinct() -> Distinct {
+    let mut generator = Generator(0x9E37_79B9_7F4A_7C15);
+    let mut seen = HashSet::new();
+    let mut distinct = Distinct::default();
+    for start in POSITIONS.iter().cycle() {
+        let mut position = lucena_position(start);
+        for _ in 0..PLIES {
+            let mut moves: Vec<lucena::Move> = position.legal_moves().iter().collect();
+            if moves.is_empty() {
+                break;
+            }
+            generator.shuffle(&mut moves);
+            let next = position.play_unchecked(moves[generator.below(moves.len())]);
+            if seen.insert(position.zobrist().value()) {
+                distinct.push(position, moves);
+                if distinct.lucena.len() == DISTINCT_POSITIONS {
+                    return distinct;
+                }
+            }
+            position = next;
+        }
+    }
+    distinct
+}
+
+impl Distinct {
+    fn push(&mut self, position: Position, moves: Vec<lucena::Move>) {
+        let fen = position.fen().to_string();
+        let shakmaty = shakmaty_position(&fen);
+        let chess = chess_board(&fen);
+        let cozy_chess = cozy_board(&fen);
+        assert_eq!(shakmaty.legal_moves().len(), moves.len(), "shakmaty, {fen}");
+        assert_eq!(MoveGen::new_legal(&chess).count(), moves.len(), "chess, {fen}");
+        assert_eq!(cozy_moves(&cozy_chess).len(), moves.len(), "cozy-chess, {fen}");
+        let (mut shakmaty_moves, mut chess_moves, mut cozy_moves) = (Vec::new(), Vec::new(), Vec::new());
+        for chess_move in &moves {
+            let uci = Uci::from_move(*chess_move).to_string();
+            shakmaty_moves.push(
+                UciMove::from_ascii(uci.as_bytes())
+                    .ok()
+                    .and_then(|read| read.to_move(&shakmaty).ok())
+                    .unwrap_or_else(|| panic!("shakmaty refuses {uci} at {fen}")),
+            );
+            chess_moves.push(
+                ChessMove::from_str(&uci)
+                    .ok()
+                    .filter(|read| chess.legal(*read))
+                    .unwrap_or_else(|| panic!("chess refuses {uci} at {fen}")),
+            );
+            cozy_moves.push(
+                cozy_chess::util::parse_uci_move(&cozy_chess, &uci)
+                    .ok()
+                    .filter(|read| cozy_chess.is_legal(*read))
+                    .unwrap_or_else(|| panic!("cozy-chess refuses {uci} at {fen}")),
+            );
+        }
+        self.moves += moves.len();
+        self.lucena.push((position, moves));
+        self.shakmaty.push((shakmaty, shakmaty_moves));
+        self.chess.push((chess, chess_moves));
+        self.cozy_chess.push((cozy_chess, cozy_moves));
+    }
+}
+
+/// Every legal move of the distinct positions, produced in full as on the six; lucena's list walked by a `for` loop, and by `for_each`. The throughput counts positions.
+fn legal_moves_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
+    let mut group = criterion.benchmark_group("legal_moves/distinct-positions");
+    group.sample_size(30);
+    group.throughput(Throughput::Elements(count(distinct.lucena.len())));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                for chess_move in &position.legal_moves() {
+                    black_box(chess_move);
+                }
+            }
+        });
+    });
+    group.bench_function("lucena-for-each", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                position.legal_moves().iter().for_each(|chess_move| {
+                    black_box(chess_move);
+                });
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.shakmaty) {
+                black_box(position.legal_moves());
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.chess) {
+                for chess_move in MoveGen::new_legal(board) {
+                    black_box(chess_move);
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.cozy_chess) {
+                board.generate_moves(|moves| {
+                    for chess_move in moves {
+                        black_box(chess_move);
+                    }
+                    false
+                });
+            }
+        });
+    });
+    group.finish();
+}
+
+/// Every legal move of the distinct positions played after a legality check, as on the six. The throughput counts moves.
+fn play_checked_on_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
+    let mut group = criterion.benchmark_group("play_checked/distinct-positions");
+    group.sample_size(20);
+    group.throughput(Throughput::Elements(count(distinct.moves)));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&distinct.lucena) {
+                for chess_move in moves {
+                    black_box(position.play(*chess_move)).ok();
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&distinct.shakmaty) {
+                for chess_move in moves {
+                    black_box(position.clone().play(*chess_move)).ok();
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&distinct.chess) {
+                for chess_move in moves {
+                    if board.legal(*chess_move) {
+                        black_box(board.make_move_new(*chess_move));
+                    }
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&distinct.cozy_chess) {
+                for chess_move in moves {
+                    if board.is_legal(*chess_move) {
+                        let mut next = board.clone();
+                        next.play_unchecked(*chess_move);
+                        black_box(next);
+                    }
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+fn distinct_positions(criterion: &mut Criterion) {
+    let distinct = distinct();
+    legal_moves_of_distinct_positions(criterion, &distinct);
+    play_checked_on_distinct_positions(criterion, &distinct);
 }
 
 /// Each legal move of a position as one library's move, with its SAN and its UCI.
@@ -991,6 +1213,7 @@ criterion_group!(
     perfts,
     legal_moves,
     play_checked,
+    distinct_positions,
     san_from_move,
     san_to_move,
     uci_to_move,
