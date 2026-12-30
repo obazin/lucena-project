@@ -5,7 +5,7 @@ default:
     @just --list
 
 # Every gate of .claude/rules/quality-gates.md.
-check: fmt-check clippy test doc-check deny
+check: fmt-check clippy test fuzz-check doc-check deny
 
 # Format every member, and the fuzz targets.
 fmt:
@@ -51,7 +51,11 @@ bench *arguments:
 magics:
     cargo run --quiet --package xtask -- magics
 
-# Fuzzes a target of lucena/fuzz/, reader or replay, for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in lucena/fuzz/artifacts/<target>.
+# Compile the fuzz targets, with the stable toolchain: a change of the API they call shows here and not at the next `just fuzz`.
+fuzz-check:
+    cargo check --manifest-path lucena/fuzz/Cargo.toml --locked
+
+# Fuzzes a target of lucena/fuzz/ (reader, replay, main_line or notation) for the given seconds with the nightly of the fuzz dev shell; not a gate. The fixtures seed the corpus; a finding lands in lucena/fuzz/artifacts/<target>.
 fuzz target seconds="600":
     mkdir -p lucena/fuzz/corpus/{{target}}
     nix develop .#fuzz --command cargo fuzz run --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} edwards/tests/fixtures -- -max_total_time={{seconds}} -timeout=10

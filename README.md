@@ -48,7 +48,7 @@ just perft             # the perft and conformance suites, optimised
 just bench             # the benchmarks (lucena/docs/performance.md)
 just audit             # the deterministic audit: writes audit/<date>-audit.md and .json
 just rules             # the rule checks alone
-just fuzz reader       # fuzz a target of lucena/fuzz/ for ten minutes
+just fuzz reader       # fuzz a target of lucena/fuzz/ for ten minutes: reader, replay, main_line or notation
 ```
 
 `just --list` lists them all.

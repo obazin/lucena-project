@@ -1,6 +1,6 @@
 //! The rule checks: what the rules of `.claude/rules/` state that a search of the files can verify.
 //!
-//! The source checks read every crate but the tooling, `xtask`, whose own checks name what they search for; the checks of the public API read the crates `.claude/rules/api.md` covers; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files; the README check looks for one in each library crate.
+//! The source checks read every crate but the tooling, `xtask`, whose own checks name what they search for; the checks of the public API read the crates `.claude/rules/api.md` covers; the Markdown check reads every Markdown file but the generated audit reports; the index check compares `CLAUDE.md` with the rule files; the README check looks for one in each library crate, and the licence check for a copy of the root's `LICENSE`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -13,7 +13,7 @@ const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 /// The sources `.claude/rules/api.md` covers.
 const API_SOURCES: [&str; 3] = ["lucena/src/", "edwards/src/", "aron/src/"];
-/// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`).
+/// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`) and holding the workspace's `LICENSE` (`.claude/rules/clean-room.md`).
 const LIBRARY_CRATES: [&str; 4] = ["lucena", "edwards", "aron", "luigi"];
 
 /// A rule broken at a place in a file.
@@ -64,6 +64,15 @@ pub(crate) fn check(files: &[String], only: Option<&[String]>) -> Result<Vec<Vio
     }
     if only.is_none() {
         violations.extend(missing_readmes(files));
+        let copies: Vec<(String, Option<String>)> = LIBRARY_CRATES
+            .iter()
+            .map(|name| {
+                let path = format!("{name}/LICENSE");
+                let copy = files.contains(&path).then(|| workspace::read(&path)).transpose()?;
+                Ok(((*name).to_owned(), copy))
+            })
+            .collect::<Result<_, String>>()?;
+        violations.extend(licences(&workspace::read("LICENSE")?, &copies));
     }
     let index_touched = |path: &String| path == "CLAUDE.md" || path.starts_with(".claude/rules/");
     if only.is_none_or(|only| only.iter().any(index_touched)) {
@@ -188,6 +197,25 @@ fn missing_readmes(files: &[String]) -> Vec<Violation> {
         if !files.contains(&format!("{name}/README.md")) {
             let message = format!("the crate `{name}` has no `{name}/README.md`");
             found.push(violation("documentation", &format!("{name}/Cargo.toml"), 1, message));
+        }
+    }
+    found
+}
+
+/// A library crate without the workspace's licence in its folder: each of `copies` is a crate and the text of its `LICENSE`, when it has one.
+fn licences(licence: &str, copies: &[(String, Option<String>)]) -> Vec<Violation> {
+    let mut found = Vec::new();
+    for (name, copy) in copies {
+        match copy {
+            None => {
+                let message = format!("the crate `{name}` has no `{name}/LICENSE`");
+                found.push(violation("clean-room", &format!("{name}/Cargo.toml"), 1, message));
+            }
+            Some(copy) if copy != licence => {
+                let message = "it is not the `LICENSE` of the workspace's root".to_owned();
+                found.push(violation("clean-room", &format!("{name}/LICENSE"), 1, message));
+            }
+            Some(_) => {}
         }
     }
     found
@@ -406,6 +434,19 @@ mod tests {
         .to_vec();
         let paths: Vec<String> = missing_readmes(&files).into_iter().map(|found| found.path).collect();
         assert_eq!(paths, vec!["aron/Cargo.toml"]);
+    }
+
+    /// A published crate holds its own licence, which `cargo package` takes from its folder alone, and the same one.
+    #[test]
+    fn every_library_crate_has_the_licence_of_the_workspace() {
+        let copy = |name: &str, text: Option<&str>| (name.to_owned(), text.map(str::to_owned));
+        let copies = [
+            copy("lucena", Some("MIT\n")),
+            copy("edwards", Some("MIT, changed\n")),
+            copy("aron", None),
+        ];
+        let paths: Vec<String> = licences("MIT\n", &copies).into_iter().map(|found| found.path).collect();
+        assert_eq!(paths, vec!["edwards/LICENSE", "aron/Cargo.toml"]);
     }
 
     #[test]
