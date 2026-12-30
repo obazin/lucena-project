@@ -6,10 +6,9 @@ A Rust library of the rules of standard chess and of its notations, MIT-licensed
 
 ## Crates
 
-- `lucena`: the core, with no dependency. Squares, files, ranks, colours, roles and pieces; bitboards; the board; positions with their legal moves; FEN and EPD; SAN; UCI; Zobrist hashes.
+- `lucena`: the core, with no dependency. Squares, files, ranks, colours, roles and pieces; bitboards; the board; positions with their legal moves; FEN and EPD; SAN; UCI; Zobrist hashes. Its feature `strategy` adds the strategic features of a board as methods of `Board` (`lucena/src/strategy.rs`): what a square or a pawn is worth to a player is no rule of chess, so they are off by default, and the geometry they rest on stays internal (`lucena/docs/decisions/0019-strategic-features-are-a-feature-of-lucena.md`).
 - `edwards`: the PGN reader, on top of `lucena` for SAN. Its feature `line-hash` adds the main line of a game as text and its SHA-256 (`edwards/src/main_line.rs`, `edwards/docs/main-line.md`), with `sha2` as its one dependency beside lucena.
 - `luigi`: the tools around PGN files, on top of `edwards`: files opened as UTF-8, slicing into games, dispatch across threads, tags and a simplified import (`lucena/docs/decisions/0016-luigi-holds-the-tools-around-pgn-files.md`). One pass of the reader finds where the games start, the threads read them in groups, and the result is that of one reader reading the text whole (`lucena/docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md`). Not published yet.
-- `aron`: the strategic features of a position, traits on lucena's types, on top of `lucena` alone. What a square or a pawn is worth to a player is no rule of chess, so it stays out of `lucena`. Not published yet.
 - `lucena-conformance`: never published. Perft, the differential tests against shakmaty and pgn-reader, and the comparison benchmarks. The only member allowed to depend on those GPL-licensed crates (`.claude/rules/clean-room.md`).
 - `xtask`: never published. The deterministic audit (`docs/audit.md`), and the search of the magic numbers of the slider attack tables (`just magics`).
 

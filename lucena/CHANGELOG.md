@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- Feature `strategy`, off by default: the strategic features of a board as methods of `Board`, `is_open_file`, `is_semi_open_file`, `has_passed_pawn_at`, `has_isolated_pawn_at`, `is_weak_square`, `is_potential_outpost` and `is_guarded_by_pawn` (decision 0019). They take the place of the crate `aron`, never published, and of its traits: `is_guarded_by_pawn` is its `square_is_controlled_by`, and its geometry is internal.
+- `Material::piece_count`, a side's pieces beside its king and pawns; `Material::has_too_few_pawns_for`, whether another material needs a pawn more, which no game gives; and `Material::has_too_few_pieces_for`, whether it needs over three pieces more, which a game is unlikely to give. They are `unreachable_pawns_count` and `unreachable_pieces_count` of `aron`, asked of `Position::board` and `Board::material`.
 - `edwards`: `Reader::offset`, where the next game starts in the input, and `Reader::movetext_offset`, where the tags of the last game read end.
 - `edwards`: `Replay` and `GameStart::of_game` start a game by one rule (decision 0017): the first `FEN` tag that is not blank gives the start, where `Replay` took the last; the names of tags are compared without case, and blanks around a variant's name left out, by `Replay` too; `Chess`, `Normal` and `From Position` are standard chess for `GameStart` too, and one `Variant` tag naming another game is enough for it to refuse the game.
 - `edwards`: `read_refused_word` ends the word where the reader ends it, at a `[`, a `*` or a byte-order mark too, and drops its `e.p.`.

@@ -2,7 +2,6 @@
 paths:
     - 'lucena/**'
     - 'edwards/**'
-    - 'aron/**'
 ---
 
 # Performance

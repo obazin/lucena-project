@@ -7,6 +7,9 @@ use std::process::Command;
 /// Files left out of the coverage measure: the tooling and the conformance crate are not production code.
 const COVERAGE_IGNORED: &str = "(xtask|lucena-conformance)/";
 
+/// The feature of lucena no other member turns on, so that its code is linted, tested and covered.
+const STRATEGY: &str = "lucena/strategy";
+
 /// One command of the ledger: what ran, whether it passed, what it found.
 pub(crate) struct LedgerEntry {
     pub(crate) title: &'static str,
@@ -61,6 +64,7 @@ pub(crate) fn tests(ledger: &mut Vec<LedgerEntry>, scratch: &Path) -> Result<Tes
     let report = scratch.join("coverage.json");
     let report_argument = report.to_string_lossy().into_owned();
     let mut coverage_command = vec!["cargo", "llvm-cov", "--workspace", "--all-targets", "--no-fail-fast"];
+    coverage_command.extend(["--features", STRATEGY]);
     coverage_command.extend(["--ignore-filename-regex", COVERAGE_IGNORED, "--json", "--summary-only"]);
     coverage_command.extend(["--output-path", &report_argument]);
     let coverage_run = run(&coverage_command)?;
@@ -81,7 +85,7 @@ pub(crate) fn tests(ledger: &mut Vec<LedgerEntry>, scratch: &Path) -> Result<Tes
         summary,
     );
 
-    let doc_command = ["cargo", "test", "--workspace", "--doc"];
+    let doc_command = ["cargo", "test", "--workspace", "--doc", "--features", STRATEGY];
     let doc_failures = failed_suites(&run(&doc_command)?);
     record(
         ledger,
@@ -157,6 +161,8 @@ pub(crate) fn clippy(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
         "clippy",
         "--workspace",
         "--all-targets",
+        "--features",
+        STRATEGY,
         "--message-format=json",
     ];
     let result = run(&command)?;
@@ -165,7 +171,7 @@ pub(crate) fn clippy(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
     Ok(warnings)
 }
 
-/// rustdoc warnings over the workspace's documentation, edwards with its feature `line-hash`, which no other member turns on in a documentation build.
+/// rustdoc warnings over the workspace's documentation, lucena and edwards with their features, which no other member turns on in a documentation build.
 pub(crate) fn rustdoc(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
     let command = [
         "cargo",
@@ -173,7 +179,7 @@ pub(crate) fn rustdoc(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
         "--workspace",
         "--no-deps",
         "--features",
-        "edwards/line-hash",
+        "lucena/strategy,edwards/line-hash",
         "--message-format=json",
     ];
     let result = run(&command)?;
@@ -202,9 +208,9 @@ pub(crate) fn unformatted(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
     Ok(files)
 }
 
-/// The consistency gates: the licence, ban and source policy of `deny.toml`, for the workspace and for the fuzz targets, `Cargo.lock` matching the manifests, and edwards building alone, without the feature `line-hash` that the workspace turns on.
+/// The consistency gates: the licence, ban and source policy of `deny.toml`, for the workspace and for the fuzz targets, `Cargo.lock` matching the manifests, and lucena and edwards each building alone, without the features the other commands turn on.
 pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
-    let gates: [(&'static str, &[&str]); 4] = [
+    let gates: [(&'static str, &[&str]); 5] = [
         (
             "Dependency policy",
             &["cargo", "deny", "check", "licenses", "bans", "sources"],
@@ -225,6 +231,10 @@ pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
         (
             "Lock file current",
             &["cargo", "metadata", "--locked", "--format-version", "1", "--no-deps"],
+        ),
+        (
+            "lucena without its feature",
+            &["cargo", "check", "--package", "lucena", "--all-targets", "--quiet"],
         ),
         (
             "edwards without its feature",

@@ -11,6 +11,14 @@ categories = ["game-engines"]
 # The documents and the fuzz targets serve the repository, not the published crate.
 exclude = ["/docs", "/fuzz"]
 
+[features]
+# The strategic features of a board: open files, passed and isolated pawns, weak squares, outposts (`lucena/src/strategy.rs`).
+strategy = []
+
+# docs.rs documents the strategic features too.
+[package.metadata.docs.rs]
+features = ["strategy"]
+
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 

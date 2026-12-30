@@ -12,9 +12,9 @@ const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 /// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 /// The sources `.claude/rules/api.md` covers.
-const API_SOURCES: [&str; 4] = ["lucena/src/", "edwards/src/", "aron/src/", "luigi/src/"];
+const API_SOURCES: [&str; 3] = ["lucena/src/", "edwards/src/", "luigi/src/"];
 /// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`) and holding the workspace's `LICENSE` (`.claude/rules/clean-room.md`).
-const LIBRARY_CRATES: [&str; 4] = ["lucena", "edwards", "aron", "luigi"];
+const LIBRARY_CRATES: [&str; 3] = ["lucena", "edwards", "luigi"];
 
 /// A rule broken at a place in a file.
 pub(crate) struct Violation {
@@ -424,16 +424,11 @@ mod tests {
 
     #[test]
     fn every_library_crate_has_a_readme() {
-        let files: Vec<String> = [
-            "lucena/README.md",
-            "edwards/README.md",
-            "luigi/README.md",
-            "aron/src/lib.rs",
-        ]
-        .map(String::from)
-        .to_vec();
+        let files: Vec<String> = ["lucena/README.md", "edwards/README.md", "luigi/src/lib.rs"]
+            .map(String::from)
+            .to_vec();
         let paths: Vec<String> = missing_readmes(&files).into_iter().map(|found| found.path).collect();
-        assert_eq!(paths, vec!["aron/Cargo.toml"]);
+        assert_eq!(paths, vec!["luigi/Cargo.toml"]);
     }
 
     /// A published crate holds its own licence, which `cargo package` takes from its folder alone, and the same one.
@@ -443,10 +438,10 @@ mod tests {
         let copies = [
             copy("lucena", Some("MIT\n")),
             copy("edwards", Some("MIT, changed\n")),
-            copy("aron", None),
+            copy("luigi", None),
         ];
         let paths: Vec<String> = licences("MIT\n", &copies).into_iter().map(|found| found.path).collect();
-        assert_eq!(paths, vec!["edwards/LICENSE", "aron/Cargo.toml"]);
+        assert_eq!(paths, vec!["edwards/LICENSE", "luigi/Cargo.toml"]);
     }
 
     #[test]

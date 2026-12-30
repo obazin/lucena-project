@@ -17,15 +17,16 @@ fmt-check:
     cargo fmt --all --check
     cargo fmt --manifest-path lucena/fuzz/Cargo.toml --check
 
-# Clippy over every target, warnings as errors; edwards also alone, without its feature `line-hash`, which the workspace turns on.
+# Clippy over every target, warnings as errors, lucena with its feature `strategy`; lucena also alone without it, and edwards without its feature `line-hash`, which the workspace turns on.
 clippy:
-    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --features lucena/strategy -- -D warnings
+    cargo clippy --package lucena --all-targets -- -D warnings
     cargo clippy --package edwards --all-targets -- -D warnings
 
-# The tests, then the doc tests; edwards also alone without its feature, and its doc tests with it.
+# The tests, then the doc tests, lucena with its feature `strategy`; edwards also alone without its feature, and its doc tests with it.
 test:
-    cargo test --workspace --all-targets
-    cargo test --workspace --doc
+    cargo test --workspace --all-targets --features lucena/strategy
+    cargo test --workspace --doc --features lucena/strategy
     cargo test --package edwards --all-targets
     cargo test --package edwards --features line-hash --doc
 
@@ -33,10 +34,10 @@ test:
 perft:
     cargo test --release --package lucena-conformance
 
-# The documentation, warnings as errors; edwards also with its feature `line-hash`.
+# The documentation, warnings as errors; lucena and edwards also with their features.
 doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-    RUSTDOCFLAGS="-D warnings" cargo doc --package edwards --features line-hash --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features lucena/strategy,edwards/line-hash --no-deps
 
 # The licence, ban and source policy of deny.toml, for the workspace and for lucena/fuzz/.
 deny:

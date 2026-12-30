@@ -31,8 +31,8 @@ fi
 # for it. The READMEs are part of each crate's documentation, so a change to
 # one is checked too.
 if printf '%s\n' "$staged" | grep -qE '\.rs$|(^|/)README\.md$'; then
-    echo "→ cargo doc, warnings denied, edwards with its feature"
-    if ! RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features edwards/line-hash --quiet; then
+    echo "→ cargo doc, warnings denied, lucena and edwards with their features"
+    if ! RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features lucena/strategy,edwards/line-hash --quiet; then
         echo "✗ rustdoc reported warnings: run \`just doc-check\` to see them."
         exit 1
     fi

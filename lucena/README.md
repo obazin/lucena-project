@@ -35,6 +35,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Legal moves only**, generated with check and pin masks into a list on the stack; `play` checks a move, `play_unchecked` trusts it.
 - **Notation read strictly or leniently**: `from_fen` and `San::parse` hold to the standards, their `_lenient` forms read what real files contain.
 - **Errors, never panics, on input**: each parser returns a typed error.
+- **Material compared**: `Board::material` counts each side's pieces, and rules out the materials a game cannot lead to, or hardly can.
+- **Strategic features**, with the feature `strategy`, which is off by default: open and semi-open files, passed and isolated pawns, weak squares and potential outposts, as methods of `Board` that allocate nothing. They name what players see, not rules: their definitions may still change while the rest of the API is held to its promises (`lucena/docs/decisions/0019-strategic-features-are-a-feature-of-lucena.md`).
 - **Frozen outputs**: the Zobrist hash and the text of the writers do not change once released (`.claude/rules/frozen-values.md`).
 
 It takes 0.80 times shakmaty's time on the starting position's perft and 0.61 times to convert SAN; `lucena/docs/performance.md` has every figure and how it is measured.

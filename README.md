@@ -1,6 +1,6 @@
 # lucena-project
 
-Chess libraries in Rust, MIT-licensed, for standard chess: the rules (`lucena`), a streaming PGN reader (`edwards`), tools around PGN files (`luigi`) and the strategic features of a position (`aron`). Each crate is a folder at the root of this workspace. Any program can depend on them, whatever its own licence.
+Chess libraries in Rust, MIT-licensed, for standard chess: the rules (`lucena`), a streaming PGN reader (`edwards`) and tools around PGN files (`luigi`). Each crate is a folder at the root of this workspace. Any program can depend on them, whatever its own licence.
 
 ## Status
 
@@ -11,7 +11,6 @@ No crate is released yet: every version is `0.0.0`, and the first release, 0.1.0
 | [`lucena`](lucena/README.md) | Complete for its first release: the board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`lucena/docs/performance.md`). |
 | [`edwards`](edwards/README.md) | Complete for its first release: the reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`edwards/docs/main-line.md`). |
 | [`luigi`](luigi/README.md) | Working, not published: files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
-| [`aron`](aron/README.md) | Working, not published. |
 
 Outside its scope, for good: chess variants and Chess960 (`lucena/docs/scope.md`).
 
@@ -19,10 +18,9 @@ Outside its scope, for good: chess variants and Chess960 (`lucena/docs/scope.md`
 
 | Crate | What it is | Depends on |
 |---|---|---|
-| `lucena` | The rules: squares, bitboards, the board, positions, legal moves, FEN and EPD, SAN, UCI, Zobrist hashes. | nothing |
+| `lucena` | The rules: squares, bitboards, the board, positions, legal moves, FEN and EPD, SAN, UCI, Zobrist hashes. With the feature `strategy`, the strategic features of a board: open files, passed and isolated pawns, weak squares, outposts. | nothing |
 | `edwards` | A streaming PGN reader calling a visitor for each tag, move, comment, variation and result, in place and without allocating. With the feature `line-hash`, the main line of a game as text and its SHA-256. | `lucena`; `sha2` with the feature |
 | `luigi` | Tools around PGN files: files opened as UTF-8 whatever their encoding, a slicer into games, a dispatcher across threads, the tags of each game, a simplified import in batches. | `edwards`, `lucena`, and four crates for encodings, memory maps and errors |
-| `aron` | Strategic features of a position: open files, passed and isolated pawns, weak squares, outposts, material counts. | `lucena` |
 | `lucena-conformance` | Not published: perft, and differential tests against other chess libraries, the only place a GPL-licensed crate appears (`.claude/rules/clean-room.md`). | `lucena`, `edwards` |
 | `xtask` | Not published: the workspace's tooling, the deterministic audit and the search of the magic numbers of the slider attack tables. | none of the crates above |
 
@@ -66,7 +64,7 @@ There is no CI while the repository is private: every check runs locally (`.clau
 
 ```
 lucena/                  # the rules
-├── src/                 # one module per notion: square, bitboard, board, position, generation, play, fen, san, uci, zobrist…
+├── src/                 # one module per notion: square, bitboard, board, position, generation, play, fen, san, uci, zobrist, strategy…
 ├── benches/             # criterion benchmarks
 ├── fuzz/                # fuzz targets, a workspace of their own
 └── docs/                # scope, design, roadmap, performance, decisions/
@@ -75,7 +73,6 @@ edwards/                 # the PGN reader
 ├── tests/fixtures/      # PGN files and the main line's conformance cases
 └── docs/main-line.md    # the main line of a game and its hash
 luigi/                   # tools around PGN files
-aron/                    # strategic features of a position
 lucena-conformance/      # perft and differential tests
 xtask/                   # the audit and the magic numbers
 audit/                   # the audit reports
