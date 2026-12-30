@@ -20,6 +20,12 @@ The capabilities below bound lucena's public API: an item outside them is propos
 
 **Strategic features** (`aron`). Of a board: open and semi-open files, passed and isolated pawns, weak squares, potential outposts, squares guarded by a pawn. Of a material: the pieces of each side without its king and pawns, and whether a searched material is out of reach. The geometry they rest on: the ranks a bitboard spans, the files beside a file, the squares ahead of a pawn, each side's half.
 
+**Moves and start positions as stored games write them** (`edwards`). A word of a movetext read as a move beyond SAN: a pawn move written with its letter or its origin (`Pe4`, `e2e4`, `e4xd5`, and `exe4` for an advance) and the null move (`--`, `Z0`), converted to the legal move of a position with its capture sign checked or ignored; the word a fault of the reader points to, read the same way. The position of a `FEN` tag read loosely: fields separated by blanks or `_`, the missing ones after the placement taken as their defaults, castling rights in any order or by the file of their rook (`lucena/docs/decisions/0014-moves-and-fen-tags-are-read-as-stored-games-write-them.md`).
+
+**The main line of a game, and its hash** (`edwards`, feature `line-hash`). The moves of a game's main line as one line of text in UCI notation, after the first four FEN fields of its start when it is not the standard position; the start given by the caller, or read from the tags of a game; the SHA-256 of that text after a prefix the caller gives. A game whose main line does not replay without doubt has no text, and the reason and its ply are given. `edwards/docs/main-line.md` is the definition, `edwards/tests/fixtures/main_line_cases.json` its conformance suite (`lucena/docs/decisions/0015-the-main-line-of-a-game-and-its-hash.md`).
+
+**Tools around PGN files** (`luigi`). A PGN file opened as UTF-8 whatever its encoding (a byte-order mark, UTF-8, or a legacy encoding detected and decoded), mapped into memory when it needs no decoding; a chunk of PGN cut into one slice per game; the chunks of a buffer handed to worker threads; the raw tags of each game; the movetext of a game's slice; and games given in batches, each with its tags and its raw movetext (`lucena/docs/decisions/0016-luigi-holds-the-tools-around-pgn-files.md`).
+
 ## What lucena leaves out
 
 Variants, Chess960 castling and FEN, Syzygy tablebase probing, engines and search, PGN writing, and public attack tables or other representation details.

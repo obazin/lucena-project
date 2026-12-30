@@ -42,6 +42,9 @@
 //! ```
 
 mod error;
+mod fen_tag;
+#[cfg(feature = "line-hash")]
+mod main_line;
 mod movetext;
 mod nag;
 mod reader;
@@ -49,10 +52,15 @@ mod replay;
 mod result;
 mod tokens;
 mod visitor;
+mod words;
 
 pub use error::{PgnError, PgnErrorKind};
+pub use fen_tag::read_fen_tag;
+#[cfg(feature = "line-hash")]
+pub use main_line::{GameStart, GameStartError, MainLineError, main_line, main_line_hash};
 pub use nag::Nag;
 pub use reader::Reader;
 pub use replay::{Replay, ReplayError, ReplayHandler};
 pub use result::GameResult;
 pub use visitor::{Control, Visitor};
+pub use words::{Word, WrittenMove, read_refused_word, read_word};

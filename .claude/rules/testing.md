@@ -3,6 +3,7 @@ paths:
     - 'lucena/**'
     - 'edwards/**'
     - 'aron/**'
+    - 'luigi/**'
     - 'lucena-conformance/**'
     - 'xtask/**'
 ---

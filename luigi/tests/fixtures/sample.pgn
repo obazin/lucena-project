@@ -1,0 +1,102 @@
+[Event "Ruy Lopez sample"]
+[Site "?"]
+[Date "2024.01.01"]
+[Round "1"]
+[White "Player A"]
+[Black "Player B"]
+[Result "1-0"]
+[ECO "C84"]
+[WhiteElo "2400"]
+[BlackElo "2380"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 1-0
+
+[Event "QGD sample"]
+[Site "?"]
+[Date "2024.01.02"]
+[Round "1"]
+[White "Player C"]
+[Black "Player D"]
+[Result "0-1"]
+[ECO "D37"]
+[WhiteElo "2350"]
+[BlackElo "2400"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 Be7 5. Bf4 O-O 6. e3 c5 7. dxc5 Bxc5 8. Qc2 Nc6 9. Rd1 Qa5 10. a3 Be7 0-1
+
+[Event "Casual blitz"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Anonymous"]
+[Black "Anonymous"]
+[Result "*"]
+
+1. e4 c5 *
+
+[Event "Variation showcase"]
+[Site "?"]
+[Date "2024.01.03"]
+[White "Author"]
+[Black "Reader"]
+[Result "1/2-1/2"]
+
+1. e4 e5 2. Nf3 (2. f4 {The King's Gambit, sharp but discredited.} 2... exf4 3. Nf3 g5) 2... Nc6 3. Bb5 (3. Bc4 {The Italian.} 3... Bc5 4. d3 Nf6 5. c3) 3... a6 4. Ba4 Nf6 5. O-O 1/2-1/2
+
+[Event "En passant trigger"]
+[Site "?"]
+[Date "2024.02.02"]
+[White "Test"]
+[Black "Test"]
+[Result "*"]
+
+1. e4 e6 2. e5 f5 *
+
+[Event "Custom header bag"]
+[Site "?"]
+[Date "2024.03.03"]
+[White "X"]
+[Black "Y"]
+[Result "*"]
+[CustomTag "value with spaces"]
+[AnotherCustom "42"]
+[WhiteFideId "1234567"]
+[BlackFideId "7654321"]
+
+1. d4 d5 2. c4 e6 3. Nc3 *
+
+[Event "Spelling variant test 1"]
+[Site "?"]
+[Date "2024.04.04"]
+[White "Carlsen, M"]
+[Black "Nakamura, H"]
+[Result "1-0"]
+
+1. e4 e5 1-0
+
+[Event "Spelling variant test 2"]
+[Site "?"]
+[Date "2024.04.05"]
+[White "Carlsen, Magnus"]
+[Black "Nakamura, Hikaru"]
+[Result "0-1"]
+
+1. d4 d5 0-1
+
+[Event "Spelling variant test 3"]
+[Site "?"]
+[Date "2024.04.06"]
+[White "Carlsen,M."]
+[Black "Nakamura,H."]
+[Result "1/2-1/2"]
+
+1. c4 c5 1/2-1/2
+
+[Event "Scholar's Mate"]
+[Site "?"]
+[Date "2024.05.05"]
+[White "Loser"]
+[Black "Winner"]
+[Result "1-0"]
+
+1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0

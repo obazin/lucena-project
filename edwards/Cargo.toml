@@ -11,8 +11,17 @@ categories = ["parser-implementations", "game-engines"]
 
 [dependencies]
 lucena.workspace = true
+# SHA-256, for the hash of a main line (feature `line-hash`).
+sha2 = { version = "0.11", optional = true }
+
+[features]
+# `main_line` and `main_line_hash`: the main line of a game as text, and its SHA-256 after a prefix (`edwards/docs/main-line.md`).
+line-hash = ["dep:sha2"]
 
 [dev-dependencies]
+# The conformance suite of the main line is a JSON file.
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]

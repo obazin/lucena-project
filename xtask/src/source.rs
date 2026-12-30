@@ -9,7 +9,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
 /// The directories whose Rust files are production code; the conformance crate and the tooling are not.
-const PRODUCTION_ROOTS: [&str; 3] = ["lucena/src/", "edwards/src/", "aron/src/"];
+const PRODUCTION_ROOTS: [&str; 4] = ["lucena/src/", "edwards/src/", "aron/src/", "luigi/src/"];
 
 /// One function, method or trait method with a body.
 pub(crate) struct FunctionMeasure {

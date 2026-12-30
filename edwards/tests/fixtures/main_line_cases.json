@@ -1,0 +1,314 @@
+[
+  {
+    "name": "single move",
+    "pgn": "1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "Ruy Lopez opening",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "fool's mate",
+    "pgn": "1. f3 e5 2. g4 Qh4# 0-1",
+    "text": "f2f3 e7e5 g2g4 d8h4",
+    "sha256": "c778c569b3e5aabdadda08beb972f2bd28795626b375a4866955c349e209f3f5"
+  },
+  {
+    "name": "kingside castling written O-O",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1",
+    "sha256": "c31eca22a4916d1a8b0b286df5a910e5019ab28e8f486b6a2ec77262333d8d1b"
+  },
+  {
+    "name": "kingside castling written 0-0",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. 0-0 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1",
+    "sha256": "c31eca22a4916d1a8b0b286df5a910e5019ab28e8f486b6a2ec77262333d8d1b"
+  },
+  {
+    "name": "comments, variation, NAG and annotation marks",
+    "pgn": "1. e4 {a comment} (1. d4 d5) e5 $1 2. Nf3!? Nc6 3. Bb5 1-0",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "result 0-1 gives the same key",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 0-1",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "result * gives the same key",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "missing result",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "unnecessary disambiguation",
+    "pgn": "1. e4 e5 2. Ngf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "superfluous check sign",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5+ *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "non-capture written with x",
+    "pgn": "1. e4 e5 2. Nxf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "black move restated after a comment",
+    "pgn": "1. e4 e5 2. Nf3 {clock} 2... Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "Lichess clock comments",
+    "pgn": "1. e4 { [%clk 1:30:00] } 1... e5 { [%clk 1:30:00] } 2. Nf3 { [%clk 1:29:58] } 2... Nc6 3. Bb5 1-0",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "move numbers glued to moves",
+    "pgn": "1.e4 e5 2.Nf3 Nc6 3.Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "semicolon comment and percent escape line",
+    "pgn": "1. e4 e5 ; comment with Nf3?\n2. Nf3 Nc6\n% escaped line with Nd4\n3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "parentheses inside a comment inside a variation",
+    "pgn": "1. e4 (1. d4 {a (note)} d5) e5 2. Nf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "CRLF line endings",
+    "pgn": "1. e4 e5\r\n2. Nf3 Nc6\r\n3. Bb5 1-0\r\n",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "captures written without x",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bc6 dc6 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5c6 d7c6",
+    "sha256": "4a99bd44b6d93dac7fccb2b2c736fbace5bf2a3d7052071419808c8daeb90d91"
+  },
+  {
+    "name": "queenside castling",
+    "pgn": "1. d4 d5 2. Nc3 Nc6 3. Bf4 Bf5 4. Qd2 Qd7 5. O-O-O O-O-O *",
+    "text": "d2d4 d7d5 b1c3 b8c6 c1f4 c8f5 d1d2 d8d7 e1c1 e8c8",
+    "sha256": "7c439cfedb5246d4d6a26eef1d0c33e35aafe58b83d0437474321b7ac8a50277"
+  },
+  {
+    "name": "queenside castling written 0-0-0",
+    "pgn": "1. d4 d5 2. Nc3 Nc6 3. Bf4 Bf5 4. Qd2 Qd7 5. 0-0-0 0-0-0 *",
+    "text": "d2d4 d7d5 b1c3 b8c6 c1f4 c8f5 d1d2 d8d7 e1c1 e8c8",
+    "sha256": "7c439cfedb5246d4d6a26eef1d0c33e35aafe58b83d0437474321b7ac8a50277"
+  },
+  {
+    "name": "promotion written =Q",
+    "pgn": "1. a4 b5 2. axb5 a6 3. bxa6 Bb7 4. axb7 Nc6 5. bxa8=Q *",
+    "text": "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6 b7a8q",
+    "sha256": "6d9c0fd6cd5d11ee8ea020f1d378ff5cbf6f81be916e63e9fb7be78263313e46"
+  },
+  {
+    "name": "promotion written without =",
+    "pgn": "1. a4 b5 2. axb5 a6 3. bxa6 Bb7 4. axb7 Nc6 5. bxa8Q *",
+    "text": "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6 b7a8q",
+    "sha256": "6d9c0fd6cd5d11ee8ea020f1d378ff5cbf6f81be916e63e9fb7be78263313e46"
+  },
+  {
+    "name": "en passant",
+    "pgn": "1. e4 a6 2. e5 d5 3. exd6 *",
+    "text": "e2e4 a7a6 e4e5 d7d5 e5d6",
+    "sha256": "56343a6e3a2bcc7edb5ad8fed7d70c48a537846b2478762aec2d25a31077e674"
+  },
+  {
+    "name": "en passant with e.p. as a separate token",
+    "pgn": "1. e4 a6 2. e5 d5 3. exd6 e.p. *",
+    "text": "e2e4 a7a6 e4e5 d7d5 e5d6",
+    "sha256": "56343a6e3a2bcc7edb5ad8fed7d70c48a537846b2478762aec2d25a31077e674"
+  },
+  {
+    "name": "en passant with e.p. as a suffix",
+    "pgn": "1. e4 a6 2. e5 d5 3. exd6e.p. *",
+    "text": "e2e4 a7a6 e4e5 d7d5 e5d6",
+    "sha256": "56343a6e3a2bcc7edb5ad8fed7d70c48a537846b2478762aec2d25a31077e674"
+  },
+  {
+    "name": "en passant written without x",
+    "pgn": "1. e4 a6 2. e5 d5 3. ed6 *",
+    "text": "e2e4 a7a6 e4e5 d7d5 e5d6",
+    "sha256": "56343a6e3a2bcc7edb5ad8fed7d70c48a537846b2478762aec2d25a31077e674"
+  },
+  {
+    "name": "standard start given as a FEN header",
+    "pgn": "[SetUp \"1\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "Variant Standard",
+    "pgn": "[Variant \"Standard\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "evaluation signs written as text",
+    "pgn": "1. e4 +/- e5 = 2. Nf3 +- Nc6 ∞ 3. Bb5 -+ *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "evaluation signs written with en dashes and minus signs",
+    "pgn": "1. e4 +/– e5 –/+ 2. Nf3 −/+ Nc6 3. Bb5 1-0",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "semicolon comments with bare CR line endings",
+    "pgn": "1. e4 e5 ; note\r2. Nf3 Nc6 ; another\r3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "percent escape line inside a variation",
+    "pgn": "1. e4 (1. d4\n% escaped ) line\nd5) e5 2. Nf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "lone dots between moves",
+    "pgn": "1. e4 ... e5 2 . Nf3 Nc6 3. Bb5 *",
+    "text": "e2e4 e7e5 g1f3 b8c6 f1b5",
+    "sha256": "09cd8a667eb787f762146b446999dd3f80b142a27f8265b92240bec52f153365"
+  },
+  {
+    "name": "tag names in lower case, standard variant",
+    "pgn": "[variant \"standard\"]\n[fen \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "illegal move",
+    "pgn": "1. e4 e5 2. Ke3 *",
+    "error": "illegal",
+    "ply": 3
+  },
+  {
+    "name": "ambiguous move",
+    "pgn": "1. d4 d5 2. Nf3 Nf6 3. Nd2 *",
+    "error": "ambiguous",
+    "ply": 5
+  },
+  {
+    "name": "null move --",
+    "pgn": "1. e4 -- 2. d4 *",
+    "error": "null_move",
+    "ply": 2
+  },
+  {
+    "name": "null move Z0",
+    "pgn": "1. e4 Z0 2. d4 *",
+    "error": "null_move",
+    "ply": 2
+  },
+  {
+    "name": "Chess960",
+    "pgn": "[Variant \"Chess960\"]\n\n1. e4 *",
+    "error": "variant",
+    "ply": null
+  },
+  {
+    "name": "set-up position",
+    "pgn": "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. Ke2 *",
+    "text": "4k3/8/8/8/8/8/8/4K3 w - - e1e2",
+    "sha256": "704da41e2c608ac871e8a9e3d7b4f1647378ea55b79fd9f1cefdbcfbc0ce63bb"
+  },
+  {
+    "name": "no moves",
+    "pgn": "[Result \"1-0\"]\n\n1-0",
+    "error": "no_moves",
+    "ply": null
+  },
+  {
+    "name": "token that is not a move",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 TN 1-0",
+    "error": "unreadable",
+    "ply": 6
+  },
+  {
+    "name": "move with stray characters",
+    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5Q *",
+    "error": "unreadable",
+    "ply": 5
+  },
+  {
+    "name": "Variant tag in lower case",
+    "pgn": "[variant \"Chess960\"]\n\n1. e4 *",
+    "error": "variant",
+    "ply": null
+  },
+  {
+    "name": "pawn capture written without its file",
+    "pgn": "1. e4 d5 2. d5 *",
+    "error": "illegal",
+    "ply": 3
+  },
+  {
+    "name": "standard start with its castling rights in another order and other counters",
+    "pgn": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w QKqk - 5 9\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "empty FEN tag",
+    "pgn": "[FEN \"\"]\n\n1. e4 *",
+    "text": "e2e4",
+    "sha256": "3e8db43daed3851a47f554fccba99f80a01e9e8071ac5d9b3d81084761371467"
+  },
+  {
+    "name": "set-up position with Black to move",
+    "pgn": "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 b - - 0 1\"]\n\n1... Kd7 *",
+    "text": "4k3/8/8/8/8/8/8/4K3 b - - e8d7",
+    "sha256": "cfa2233f434774d9b0087d998787f6569f8cc3740411af3308bfe0bf2b7772d3"
+  },
+  {
+    "name": "en passant square of a set-up position where no capture is legal",
+    "pgn": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\"]\n\n1... e5 *",
+    "text": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - e7e5",
+    "sha256": "4fcf36714cda95cac8bb5caed68bdea8ffe44418c9fbb45cf9cc6118bebe8bdd"
+  },
+  {
+    "name": "en passant square of a set-up position where a capture is legal",
+    "pgn": "[FEN \"rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3\"]\n\n3... dxe3 *",
+    "text": "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 d4e3",
+    "sha256": "dd5e7679dedc2786153c08da00e10c4c7d1ecbce91b7649dd7cd3bd564817278"
+  },
+  {
+    "name": "start position without a white king",
+    "pgn": "[FEN \"4k3/8/8/8/8/8/8/8 w - - 0 1\"]\n\n1. Ke2 *",
+    "error": "start_position",
+    "ply": null
+  }
+]

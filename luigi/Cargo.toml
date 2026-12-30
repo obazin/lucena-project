@@ -1,0 +1,43 @@
+[package]
+name = "luigi"
+description = "Tools around PGN files, built on edwards: files opened as UTF-8 whatever their encoding, a slicer into games, a dispatcher across threads, the tags of each game and a simplified import in batches."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["chess", "pgn", "import", "encoding"]
+categories = ["parser-implementations"]
+# Not part of the first release until it is decided.
+publish = false
+
+[dependencies]
+edwards.workspace = true
+# Byte-string search and trimming over the bytes of a PGN file.
+bstr = "1.12"
+# Detection and decoding of the legacy encodings PGN files are written in.
+chardetng = "1.0"
+encoding_rs = "0.8"
+# Maps a file into memory instead of copying it.
+memmap2 = "0.9"
+thiserror = "2.0"
+
+[dev-dependencies]
+lucena.workspace = true
+# The main line of a game, for the tests of the spellings read and the survey example.
+edwards = { workspace = true, features = ["line-hash"] }
+
+[[example]]
+name = "bench_tags"
+path = "examples/bench_tags.rs"
+
+[[example]]
+name = "bench_simplified"
+path = "examples/bench_simplified.rs"
+
+[[example]]
+name = "main_line_survey"
+path = "examples/main_line_survey.rs"
+
+[lints]
+workspace = true
