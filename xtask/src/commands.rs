@@ -136,6 +136,20 @@ fn compiler_messages(stdout: &str) -> usize {
     seen.len()
 }
 
+/// The warnings and errors of a compiler run. One that failed without any with a source location, on a manifest or a crash, counts as one: it checked nothing.
+fn compiler_warnings(run: &Run) -> usize {
+    let warnings = compiler_messages(&run.stdout);
+    if warnings == 0 && !run.success { 1 } else { warnings }
+}
+
+/// What the ledger says of a compiler run: its warnings, or why it failed when it gave none.
+fn compiler_summary(run: &Run) -> String {
+    match compiler_messages(&run.stdout) {
+        0 if !run.success => format!("did not run to its end: {}", last_error(run)),
+        warnings => format!("{warnings} warnings"),
+    }
+}
+
 /// Clippy warnings over every target of the workspace.
 pub(crate) fn clippy(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
     let command = [
@@ -146,14 +160,8 @@ pub(crate) fn clippy(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
         "--message-format=json",
     ];
     let result = run(&command)?;
-    let warnings = compiler_messages(&result.stdout);
-    record(
-        ledger,
-        "Clippy",
-        &command,
-        warnings == 0 && result.success,
-        format!("{warnings} warnings"),
-    );
+    let warnings = compiler_warnings(&result);
+    record(ledger, "Clippy", &command, warnings == 0, compiler_summary(&result));
     Ok(warnings)
 }
 
@@ -169,14 +177,8 @@ pub(crate) fn rustdoc(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String> {
         "--message-format=json",
     ];
     let result = run(&command)?;
-    let warnings = compiler_messages(&result.stdout);
-    record(
-        ledger,
-        "rustdoc",
-        &command,
-        warnings == 0 && result.success,
-        format!("{warnings} warnings"),
-    );
+    let warnings = compiler_warnings(&result);
+    record(ledger, "rustdoc", &command, warnings == 0, compiler_summary(&result));
     Ok(warnings)
 }
 
@@ -247,24 +249,49 @@ pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
 
 /// RUSTSEC advisories against `Cargo.lock`: listed in the report, never scored, since they depend on the day's database.
 pub(crate) fn advisories(ledger: &mut Vec<LedgerEntry>) -> Result<String, String> {
-    let command = ["cargo", "audit"];
-    let result = run(&command)?;
-    let found = result.lines().filter(|line| line.starts_with("Crate:")).count();
-    let summary = if result.success {
-        "no advisory".to_owned()
-    } else if found > 0 {
-        format!("{found} advisories: run `cargo audit` for the list")
-    } else {
-        last_error(&result)
-    };
-    record(
-        ledger,
-        "Advisories (not scored)",
-        &command,
-        result.success,
-        summary.clone(),
-    );
+    let command = ["cargo", "audit", "--json"];
+    let (passed, summary) = advisory_summary(&run(&command)?);
+    record(ledger, "Advisories (not scored)", &command, passed, summary.clone());
     Ok(summary)
+}
+
+/// Whether a run of `cargo audit --json` found nothing, and what it found. It succeeds on warnings, crates unmaintained, unsound or yanked, so the report decides and not the exit code; a run without a report checked nothing.
+fn advisory_summary(run: &Run) -> (bool, String) {
+    let Some(found) = read_advisories(&run.stdout) else {
+        return (false, format!("not checked: {}", last_error(run)));
+    };
+    match found.len() {
+        0 => (true, "no advisory".to_owned()),
+        1 => (false, format!("1 advisory: {}", found.join("; "))),
+        count => (false, format!("{count} advisories: {}", found.join("; "))),
+    }
+}
+
+/// The advisories of `cargo audit`'s JSON report, vulnerabilities first, each as its crate, its kind and its number; `None` when it is no such report.
+fn read_advisories(report: &str) -> Option<Vec<String>> {
+    let report: serde_json::Value = serde_json::from_str(report).ok()?;
+    let vulnerabilities = report["vulnerabilities"]["list"].as_array()?;
+    let warnings = report["warnings"].as_object()?;
+    let mut advisories: Vec<String> = vulnerabilities
+        .iter()
+        .map(|entry| describe_advisory("vulnerability", entry))
+        .collect();
+    for (kind, entries) in warnings {
+        let entries = entries.as_array()?;
+        advisories.extend(entries.iter().map(|entry| describe_advisory(kind, entry)));
+    }
+    Some(advisories)
+}
+
+fn describe_advisory(kind: &str, entry: &serde_json::Value) -> String {
+    let package = &entry["package"];
+    let name = package["name"].as_str().unwrap_or("unknown crate");
+    let version = package["version"].as_str().unwrap_or("unknown version");
+    match entry["advisory"]["id"].as_str() {
+        Some(number) => format!("`{name}` {version}, {kind} ({number})"),
+        // A yanked crate has no advisory.
+        None => format!("`{name}` {version}, {kind}"),
+    }
 }
 
 fn last_error(run: &Run) -> String {
@@ -304,5 +331,52 @@ mod tests {
         let artifact = r#"{"reason":"compiler-artifact"}"#;
         let stdout = [warning, warning, summary, artifact].join("\n");
         assert_eq!(compiler_messages(&stdout), 1);
+    }
+
+    /// A manifest cargo refuses or a compiler that crashes gives no warning with a place in the code: the run found something all the same.
+    #[test]
+    fn a_run_that_fails_without_a_message_counts_as_one_warning() {
+        let unlocated = r#"{"reason":"compiler-message","message":{"level":"error","rendered":"aborting","spans":[]}}"#;
+        assert_eq!(compiler_warnings(&finished(false, unlocated)), 1);
+        assert_eq!(compiler_warnings(&finished(false, "")), 1);
+        assert_eq!(compiler_warnings(&finished(true, unlocated)), 0);
+        let located = r#"{"reason":"compiler-message","message":{"level":"error","rendered":"e","spans":[{}]}}"#;
+        assert_eq!(compiler_warnings(&finished(false, located)), 1);
+    }
+
+    /// `cargo audit` succeeds when all it finds is warnings: a crate unmaintained, unsound or yanked.
+    #[test]
+    fn advisories_are_listed_whatever_their_kind() {
+        let report = r#"{
+            "vulnerabilities": {"found": true, "count": 1, "list": [
+                {"advisory": {"id": "RUSTSEC-2026-0001"}, "package": {"name": "first", "version": "1.0.0"}}
+            ]},
+            "warnings": {
+                "unsound": [{"kind": "unsound", "advisory": {"id": "RUSTSEC-2019-0036"}, "package": {"name": "second", "version": "0.1.8"}}],
+                "yanked": [{"kind": "yanked", "advisory": null, "package": {"name": "third", "version": "0.2.0"}}]
+            }
+        }"#;
+        assert_eq!(
+            advisory_summary(&finished(true, report)),
+            (
+                false,
+                "3 advisories: `first` 1.0.0, vulnerability (RUSTSEC-2026-0001); `second` 0.1.8, unsound (RUSTSEC-2019-0036); `third` 0.2.0, yanked".to_owned()
+            )
+        );
+        let nothing = r#"{"vulnerabilities": {"found": false, "count": 0, "list": []}, "warnings": {}}"#;
+        assert_eq!(
+            advisory_summary(&finished(true, nothing)),
+            (true, "no advisory".to_owned())
+        );
+    }
+
+    /// Without its database, `cargo audit` gives no report: that is no absence of advisories.
+    #[test]
+    fn an_advisory_check_that_did_not_run_is_no_absence_of_advisories() {
+        for stdout in ["", "{}", "error: couldn't fetch advisory database"] {
+            let (passed, summary) = advisory_summary(&finished(false, stdout));
+            assert!(!passed && summary != "no advisory", "{stdout}: {summary}");
+            assert!(!advisory_summary(&finished(true, stdout)).0, "{stdout}");
+        }
     }
 }
