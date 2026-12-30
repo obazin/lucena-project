@@ -45,3 +45,8 @@ pub use setup::Setup;
 pub use square::{File, Rank, Square, SquareSyntaxError};
 pub use uci::{IllegalUciError, Uci, UciSyntaxError};
 pub use zobrist::Zobrist;
+
+/// The examples of `lucena/README.md`, run as doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

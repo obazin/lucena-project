@@ -26,3 +26,8 @@ pub use strategy::StrategicalCharacteristics;
 fn position(fen: &str) -> lucena::Position {
     lucena::Position::from_fen_lenient(fen).unwrap()
 }
+
+/// The examples of `aron/README.md`, run as doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

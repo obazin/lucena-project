@@ -64,3 +64,8 @@ pub use replay::{Replay, ReplayError, ReplayHandler};
 pub use result::GameResult;
 pub use visitor::{Control, Visitor};
 pub use words::{Word, WrittenMove, read_refused_word, read_word};
+
+/// The examples of `edwards/README.md`, run as doc tests.
+#[cfg(all(doctest, feature = "line-hash"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

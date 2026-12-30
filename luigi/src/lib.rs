@@ -71,3 +71,8 @@ pub fn import_simplified_games_from_pgn(
 
     Ok(iter_simplified_game_batches(file, cfg))
 }
+
+/// The examples of `luigi/README.md`, run as doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
