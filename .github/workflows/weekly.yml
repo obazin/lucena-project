@@ -1,0 +1,61 @@
+# What takes long or depends on the day, once a week: ten minutes of fuzzing a
+# target, from the corpus of the weeks before; the advisories on the
+# dependencies; and the hot paths against the last release, which shows the
+# small slowdowns that add up.
+name: Weekly
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Fuzzing ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fen, epd, san, uci, reader, replay, main_line, import]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus
+          key: corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: corpus-${{ matrix.target }}-
+      - run: nix develop .#ci --command just fuzz ${{ matrix.target }} 600
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-findings-${{ matrix.target }}
+          path: fuzz/artifacts
+
+  advisories:
+    name: Advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop .#ci --command just advisories
+
+  performance:
+    name: Performance since the last release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: The instructions of the hot paths, against the last tag
+        shell: bash
+        run: |
+          release=$(git describe --tags --abbrev=0 --match 'v*') || { echo "No release yet."; exit 0; }
+          nix develop .#ci --command just performance "$release" | tee -a "$GITHUB_STEP_SUMMARY"

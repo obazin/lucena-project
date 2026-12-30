@@ -1,0 +1,152 @@
+# The quality gates (.claude/rules/quality-gates.md), on every pull request and
+# every push to develop and main. Each job runs a recipe of the Justfile in the
+# flake's `ci` shell, so that a failure is reproduced with the same command and
+# the same tools. Actions are pinned by commit.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    name: Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+            fuzz/target
+          key: gates-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'flake.lock') }}
+      - run: nix develop .#ci --command just check
+      - run: nix develop .#ci --command just rules
+      - name: The titles of the commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            sh .githooks/commit-msg "$RUNNER_TEMP/message"
+          done
+
+  tests:
+    name: Tests on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Nix does not run on Windows: the toolchain comes from rustup, at the version the manifests ask for.
+      - name: The toolchain
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$version" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - run: cargo test --locked --package lucena --package edwards --package luigi --all-features --all-targets
+      - run: cargo test --locked --package lucena --package edwards --package luigi --all-features --doc
+
+  conformance:
+    name: Perft and differential tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: conformance-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'flake.lock') }}
+      - run: nix develop .#ci --command just perft
+
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: audit-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'flake.lock') }}
+      - run: nix develop .#ci --command just audit --skip-advisories --no-regression
+      - run: cat "audit/$(date -u +%F)-audit.md" >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+
+  performance:
+    name: Performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: performance-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'flake.lock') }}
+      - name: The instructions of the hot paths, against the base
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch or a run by hand has no commit before it.
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git rev-parse HEAD~1)
+          nix develop .#ci --command just performance "$BEFORE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  fuzz:
+    name: Fuzzing, one minute a target
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            fuzz/target
+          key: fuzz-${{ runner.os }}-${{ hashFiles('fuzz/Cargo.lock', 'flake.lock') }}
+      - run: |
+          for target in fen epd san uci reader replay main_line import; do
+            nix develop .#ci --command just fuzz "$target" 60
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-findings
+          path: fuzz/artifacts

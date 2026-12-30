@@ -4,7 +4,7 @@ Date: 2026-12-30. Status: accepted. Supersedes decision 0016 on `luigi` staying 
 
 ## Context
 
-`lucena`, `edwards` and `luigi` are built and tested as one workspace, and each takes the types of the one before it in its API. There is no CI. Programs store some of what the crates give: hashes, FENs, moves as text.
+`lucena`, `edwards` and `luigi` are built and tested as one workspace, and each takes the types of the one before it in its API. Programs store some of what the crates give: hashes, FENs, moves as text.
 
 ## Decision
 

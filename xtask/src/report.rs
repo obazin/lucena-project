@@ -48,6 +48,23 @@ pub(crate) fn previous_snapshot(date: &str) -> Result<Option<Snapshot>, String> 
     }))
 }
 
+/// The score of each dimension in the newest snapshot of `audit/`, by its key.
+pub(crate) fn newest_dimensions() -> Result<Option<BTreeMap<String, f64>>, String> {
+    let newest = workspace::files()?
+        .into_iter()
+        .filter(|path| path.starts_with("audit/") && path.ends_with("-audit.json"))
+        .max();
+    let Some(path) = newest else { return Ok(None) };
+    let value: serde_json::Value =
+        serde_json::from_str(&workspace::read(&path)?).map_err(|error| format!("cannot parse {path}: {error}"))?;
+    Ok(value["dimensions"].as_object().map(|dimensions| {
+        dimensions
+            .iter()
+            .filter_map(|(key, dimension)| Some((key.clone(), dimension.as_f64()?)))
+            .collect()
+    }))
+}
+
 /// Writes the report and the snapshot, and returns the line to print: the report's path and the score.
 pub(crate) fn write(
     date: &str,

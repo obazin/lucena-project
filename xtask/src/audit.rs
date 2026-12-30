@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use crate::commands::{self, LedgerEntry};
 use crate::documents::{self, BrokenReference};
 use crate::rules::{self, Violation};
-use crate::score::as_float;
+use crate::score::{self, as_float};
 use crate::source::{self, FileMeasure};
 use crate::{duplication, report, workspace};
 
@@ -23,6 +23,7 @@ struct Options {
     date: Option<String>,
     skip_advisories: bool,
     rules_only: bool,
+    no_regression: bool,
     files: Option<Vec<String>>,
 }
 
@@ -32,6 +33,7 @@ impl Options {
             date: None,
             skip_advisories: false,
             rules_only: false,
+            no_regression: false,
             files: None,
         };
         let mut remaining = arguments.iter();
@@ -40,6 +42,7 @@ impl Options {
                 "--date" => options.date = Some(remaining.next().ok_or("--date needs a value")?.clone()),
                 "--skip-advisories" => options.skip_advisories = true,
                 "--rules-only" => options.rules_only = true,
+                "--no-regression" => options.no_regression = true,
                 "--files" => options.files = Some(remaining.by_ref().cloned().collect()),
                 other => return Err(format!("unknown option {other}")),
             }
@@ -78,6 +81,11 @@ pub(crate) fn run(arguments: &[String]) -> Result<ExitCode, String> {
         Some(date) => date,
         None => workspace::today()?,
     };
+    let committed = if options.no_regression {
+        Some(report::newest_dimensions()?.ok_or("--no-regression needs a report in audit/ to compare with")?)
+    } else {
+        None
+    };
     let scratch = std::env::temp_dir().join(format!("lucena-audit-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).map_err(|error| format!("cannot create {}: {error}", scratch.display()))?;
     let measured = measure(&files, &scratch, options.skip_advisories);
@@ -87,7 +95,15 @@ pub(crate) fn run(arguments: &[String]) -> Result<ExitCode, String> {
     let previous = report::previous_snapshot(&date)?;
     let summary = report::write(&date, &workspace::revision(), &measurements, previous.as_ref())?;
     println!("{summary}");
-    Ok(ExitCode::SUCCESS)
+    let lowered = committed.map_or_else(Vec::new, |committed| score::lowered(&committed, &measurements.values));
+    for line in &lowered {
+        eprintln!("{line}");
+    }
+    Ok(if lowered.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 fn rules_only(files: &[String], only: Option<&[String]>) -> Result<ExitCode, String> {

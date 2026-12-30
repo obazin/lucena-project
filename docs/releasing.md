@@ -8,11 +8,11 @@ On a branch from `develop`:
 
 1. **The version**: `version` of `[workspace.package]` in `Cargo.toml`, the versions of `lucena` and `edwards` in `[workspace.dependencies]`, `version` in `flake.nix`, and the tag in the dependency lines of `README.md` and `crates/edwards/README.md`. `cargo check --workspace` and `cargo check --manifest-path fuzz/Cargo.toml` update the two lock files. Below 1.0, a breaking change bumps the minor version, anything else the patch version.
 2. **The changelog**: in `CHANGELOG.md`, `## Unreleased` becomes `## <version> - <date of the tag>`, with a new empty `## Unreleased` above it. A higher `rust-version` is an entry.
-3. **The checks**: `just check` and `just perft`; then, the release committed and the tree clean, `just publish-check`, which packages each crate and builds it from its package; `just audit`, its report committed, no dimension below the audit before the milestone.
+3. **The checks**: `just check` and `just perft`; then, the release committed and the tree clean, `just publish-check`, which packages each crate and builds it from its package; `just audit`, its report committed, no dimension below the audit before the milestone; `just performance v<previous version>`, for the small slowdowns that add up.
 
 Then, each with the maintainer's go:
 
-4. **The merges**: the branch into `develop`, then `develop` into `main`, by fast-forward (`.claude/rules/git.md`).
+4. **The merges**: the branch into `develop`, then `develop` into `main`, by fast-forward (`.claude/rules/git.md`), CI green on the commit.
 5. **The tag**: `git tag -a v<version> -m "lucena, edwards and luigi <version>"` on `main`.
 6. **The push**: `git push origin develop main v<version>`. A program can depend on the crates by this tag.
 7. **crates.io**: `cargo publish --workspace`, in the order `lucena`, `edwards`, `luigi`. It makes the source of the crates public, and a version published can be yanked, never replaced or deleted at will.

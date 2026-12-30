@@ -5,6 +5,15 @@
 [graph]
 all-features = true
 
+# Known, and out of the published crates' reach: all three come with the crate
+# `chess`, which the comparison benchmarks alone use.
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2020-0036", reason = "failure is unmaintained; a dependency of chess, in the benchmarks alone" },
+    { id = "RUSTSEC-2019-0036", reason = "failure is unsound; a dependency of chess, in the benchmarks alone" },
+    { id = "RUSTSEC-2026-0097", reason = "rand 0.7 is unsound; a dependency of chess, in the benchmarks alone" },
+]
+
 [licenses]
 allow = [
     "MIT",

@@ -1,6 +1,6 @@
 # lucena-project
 
-The Rust workspace of lucena, one folder per crate at the root. Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing, with the strategic features of a position behind a feature (`lucena`), a streaming PGN reader, with the main line of a game and its hash behind a feature (`edwards`), and tools around PGN files (`luigi`). `lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit and the search of the magic numbers (`just magics`). lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
+The Rust workspace of lucena: the released crates in `crates/`, the tooling beside them. Chess rules for standard chess in Rust, MIT-licensed: bitboards, legal move generation, FEN, EPD, SAN, UCI, Zobrist hashing, with the strategic features of a position behind a feature (`lucena`), a streaming PGN reader, with the main line of a game and its hash behind a feature (`edwards`), and tools around PGN files (`luigi`). `lucena-conformance` holds perft and the differential tests; `xtask` the deterministic audit, the count of instructions and the search of the magic numbers (`just magics`); `fuzz/` the fuzz targets. lucena is the base other programs build on and knows nothing of them (`.claude/rules/independence.md`).
 
 ## Mandatory rules
 
@@ -10,7 +10,7 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 |---|---|---|
 | [`independence.md`](.claude/rules/independence.md) | lucena names none of its users; dependencies go one way | everywhere |
 | [`clean-room.md`](.claude/rules/clean-room.md) | GPL-licensed sources read for research, never included; licences of dependencies | everywhere |
-| [`quality-gates.md`](.claude/rules/quality-gates.md) | The checks a task passes before it is done; no CI while private | everywhere |
+| [`quality-gates.md`](.claude/rules/quality-gates.md) | The checks a task passes before it is done; CI runs them again | everywhere |
 | [`frozen-values.md`](.claude/rules/frozen-values.md) | Hashes and writers' output that users store | everywhere |
 | [`documentation.md`](.claude/rules/documentation.md) | Docs describe the present; decisions; no hard wrap | everywhere |
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
@@ -29,7 +29,7 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 
 | Document | What it holds |
 |---|---|
-| [`README.md`](README.md) | The workspace: the state of each crate, the commands, the gates, the layout; each crate has its own `README.md` |
+| [`README.md`](README.md) | The project for someone who does not know it: the crates, their speed, how they compare, why MIT; each crate's own `README.md` gives its responsibilities, architecture and choices |
 | [`docs/scope.md`](docs/scope.md) | What lucena provides, and what it leaves out |
 | [`docs/design.md`](docs/design.md) | The architecture and the choices behind it |
 | [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
@@ -43,4 +43,4 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 
 ## Commands
 
-Run everything inside the dev shell (`direnv` / `nix develop`), which pins the toolchain and installs the commit hooks (`.githooks/`). `just --list` lists the commands: `just check` runs every gate, `just perft` the conformance suites, `just audit` scores the codebase.
+Run everything inside the dev shell (`direnv` / `nix develop`), which pins the toolchain and installs the commit hooks (`.githooks/`). `just --list` lists the commands: `just check` runs every gate, `just perft` the conformance suites, `just audit` scores the codebase, `just performance <revision>` compares the instructions of the hot paths. CI runs them in `.github/workflows/`.

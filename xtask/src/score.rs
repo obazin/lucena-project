@@ -162,6 +162,18 @@ pub(crate) fn dimension_score(dimension: &Dimension, values: &BTreeMap<&'static 
     }
 }
 
+/// The dimensions that score below `committed`, by more than the tenth the report shows, one line each.
+pub(crate) fn lowered(committed: &BTreeMap<String, f64>, values: &BTreeMap<&'static str, f64>) -> Vec<String> {
+    DIMENSIONS
+        .iter()
+        .filter_map(|dimension| {
+            let before = committed.get(dimension.key)?;
+            let now = dimension_score(dimension, values);
+            (now < before - 0.1).then(|| format!("{} went from {before:.1} to {now:.1}", dimension.title))
+        })
+        .collect()
+}
+
 /// The weighted total, from 0 to 100.
 pub(crate) fn total(values: &BTreeMap<&'static str, f64>) -> f64 {
     DIMENSIONS
@@ -187,6 +199,15 @@ mod tests {
         let coverage = metric("c", "robustness", "c", 90.0, 60.0);
         assert!(close(metric_score(&coverage, 75.0), 5.0));
         assert!(close(metric_score(&coverage, 99.0), 10.0));
+    }
+
+    #[test]
+    fn a_dimension_below_the_committed_one_is_named() {
+        let mut values: BTreeMap<&'static str, f64> = METRICS.iter().map(|metric| (metric.key, metric.good)).collect();
+        let committed = BTreeMap::from([("correctness".to_owned(), 10.0), ("isolation".to_owned(), 9.8)]);
+        assert_eq!(lowered(&committed, &values).len(), 0);
+        values.insert("failing_suites", 1.0);
+        assert_eq!(lowered(&committed, &values), ["Correctness went from 10.0 to 6.7"]);
     }
 
     #[test]

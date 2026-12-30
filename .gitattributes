@@ -1,0 +1,3 @@
+# Every file is checked out as it was committed, on Windows too: the PGN
+# fixtures hold line ends and encodings the tests are about.
+* -text

@@ -28,7 +28,13 @@
           '';
           sha256 = lib.toolchainSha256;
         };
+        coverageTools = {
+          LLVM_COV = "${llvmBin}/llvm-cov";
+          LLVM_PROFDATA = "${llvmBin}/llvm-profdata";
+        };
         llvmBin = "${llvmTools}/lib/rustlib/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/bin";
+
+        valgrind = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.valgrind ];
 
         # A nightly for cargo-fuzz, which needs the sanitizers and
         # coverage instrumentation of unstable rustc: pinned by date and by
@@ -54,16 +60,15 @@
           # cargo-llvm-cov for coverage, reading profiles with `llvmTools`;
           # just for the recipes; ast-grep for structural search
           # (.claude/rules/code-search.md). cargo-deny and cargo-audit come
-          # with rust-projects' cargo tools.
+          # with rust-projects' cargo tools. valgrind counts instructions for
+          # `just performance`, where it exists.
           extra = [
             pkgs.cargo-llvm-cov
             pkgs.just
             pkgs.ast-grep
-          ];
-          env = {
-            LLVM_COV = "${llvmBin}/llvm-cov";
-            LLVM_PROFDATA = "${llvmBin}/llvm-profdata";
-          };
+          ]
+          ++ valgrind;
+          env = coverageTools;
           # The commit-time gates of .githooks/pre-commit.
           hook = ''
             git config core.hooksPath .githooks
@@ -75,21 +80,41 @@
         # The fuzz shell (`nix develop .#fuzz`): the nightly and cargo-fuzz,
         # for the targets of fuzz/; the stable pin stays the project's.
         devShells = project.devShells // {
-          fuzz = lib.mkRustShell {
-            name = "lucena-fuzz";
-            toolchain = nightly;
-            extra = [
-              pkgs.cargo-fuzz
-              pkgs.just
-            ];
-            materializeToolchain = false;
+          fuzz = pkgs.mkShell (
+            {
+              name = "lucena-fuzz";
+              packages = [
+                nightly
+                pkgs.cargo-fuzz
+                pkgs.just
+              ];
+            }
             # The system linker, as rust-projects links its packages: rust-lld
             # bypasses the cc wrapper that gives libFuzzer's libstdc++ its
             # rpath, and the targets would not start.
-            env = pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+            // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
               RUSTFLAGS = "-C linker-features=-lld";
-            };
-          };
+            }
+          );
+
+          # What the gates need and no more (.github/workflows/): the pinned
+          # toolchain and the tools of `just check`, `just audit` and `just
+          # performance`, all from the binary cache, without the editors' and
+          # maintenance tools of the dev shell.
+          ci = pkgs.mkShell (
+            {
+              name = "lucena-ci";
+              packages = [
+                (lib.mkToolchain { })
+                pkgs.cargo-audit
+                pkgs.cargo-deny
+                pkgs.cargo-llvm-cov
+                pkgs.just
+              ]
+              ++ valgrind;
+            }
+            // coverageTools
+          );
         };
       }
     );

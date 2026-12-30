@@ -44,9 +44,17 @@ deny:
     cargo deny check licenses bans sources
     cargo deny --manifest-path fuzz/Cargo.toml check licenses bans sources
 
+# The RUSTSEC advisories on the dependencies, those of deny.toml's `ignore` left out. Not a gate: the answer depends on the day.
+advisories:
+    cargo deny check advisories
+
 # The benchmarks (docs/performance.md).
 bench *arguments:
     cargo bench --workspace --bench '*' {{arguments}}
+
+# The instructions of the hot paths against those of an earlier revision, on this machine: fails past 5 % more (docs/performance.md).
+performance revision:
+    cargo run --quiet --release --package xtask -- performance {{revision}}
 
 # The magic numbers of the slider attack tables: writes crates/lucena/src/attacks/magic_numbers.rs.
 magics:

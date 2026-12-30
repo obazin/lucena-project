@@ -402,6 +402,7 @@ dependencies = [
  "criterion",
  "edwards",
  "lucena",
+ "luigi",
  "pgn-reader",
  "shakmaty",
 ]

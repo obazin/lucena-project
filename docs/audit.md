@@ -38,6 +38,7 @@ Inside the dev shell, from a clean working tree when the report is meant to desc
 
 ```bash
 just audit                    # writes audit/<date>-audit.md and .json
+just audit --no-regression    # the same, and fails when a dimension scores below the newest report's: the gate CI runs
 just audit --skip-advisories  # without the network
 just rules                    # the rule checks alone
 ```
