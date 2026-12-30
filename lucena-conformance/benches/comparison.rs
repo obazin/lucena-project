@@ -1,6 +1,6 @@
-//! The same work on lucena, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
+//! The same work on lucena and other libraries, on the same machine (`docs/performance.md`): on lucena, shakmaty, chess and cozy-chess, perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check; on lucena, shakmaty and chess, those moves written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
 //!
-//! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
+//! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list, or of the sets of moves cozy-chess gives. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
 #![expect(
     clippy::panic,
@@ -32,6 +32,9 @@ const POSITIONS: [&str; 6] = [
     "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
 ];
 
+/// The number of legal moves of each of the six positions: their published perft counts at depth 1 (Chess Programming Wiki, "Perft Results"), checked before timing.
+const LEGAL_MOVES: [usize; 6] = [20, 48, 14, 6, 44, 46];
+
 /// The perfts compared, with their published counts (Chess Programming Wiki, "Perft Results"), checked before timing.
 const PERFTS: [(&str, &str, u32, u64); 2] = [
     ("start-5", POSITIONS[0], 5, 4_865_609),
@@ -51,6 +54,10 @@ fn shakmaty_position(fen: &str) -> Chess {
 
 fn chess_board(fen: &str) -> Board {
     Board::from_str(fen).unwrap_or_else(|error| panic!("chess refuses {fen}: {error}"))
+}
+
+fn cozy_board(fen: &str) -> cozy_chess::Board {
+    cozy_chess::Board::from_fen(fen, false).unwrap_or_else(|error| panic!("cozy-chess refuses {fen}: {error}"))
 }
 
 fn count(length: usize) -> u64 {
@@ -93,6 +100,34 @@ fn chess_perft(board: &Board, depth: u32) -> u64 {
         .sum()
 }
 
+/// cozy-chess gives the legal moves in sets, one listener call each; the listener returns `false` to go on.
+fn cozy_perft(board: &cozy_chess::Board, depth: u32) -> u64 {
+    let mut leaves = 0;
+    board.generate_moves(|moves| {
+        if depth <= 1 {
+            leaves += count(moves.len());
+        } else {
+            for chess_move in moves {
+                let mut next = board.clone();
+                next.play_unchecked(chess_move);
+                leaves += cozy_perft(&next, depth - 1);
+            }
+        }
+        false
+    });
+    leaves
+}
+
+/// Every legal move of a board of cozy-chess.
+fn cozy_moves(board: &cozy_chess::Board) -> Vec<cozy_chess::Move> {
+    let mut all = Vec::new();
+    board.generate_moves(|moves| {
+        all.extend(moves);
+        false
+    });
+    all
+}
+
 fn perfts(criterion: &mut Criterion) {
     for (name, fen, depth, expected) in PERFTS {
         let mut group = criterion.benchmark_group(format!("perft/{name}"));
@@ -100,9 +135,11 @@ fn perfts(criterion: &mut Criterion) {
         let lucena = lucena_position(fen);
         let shakmaty = shakmaty_position(fen);
         let chess = chess_board(fen);
+        let cozy_chess = cozy_board(fen);
         assert_eq!(lucena_perft(&lucena, depth), expected, "lucena, {name}");
         assert_eq!(shakmaty_perft(&shakmaty, depth), expected, "shakmaty, {name}");
         assert_eq!(chess_perft(&chess, depth), expected, "chess, {name}");
+        assert_eq!(cozy_perft(&cozy_chess, depth), expected, "cozy-chess, {name}");
         group.bench_function("lucena", |bencher| {
             bencher.iter(|| lucena_perft(black_box(&lucena), depth));
         });
@@ -112,16 +149,27 @@ fn perfts(criterion: &mut Criterion) {
         group.bench_function("chess", |bencher| {
             bencher.iter(|| chess_perft(black_box(&chess), depth));
         });
+        group.bench_function("cozy-chess", |bencher| {
+            bencher.iter(|| cozy_perft(black_box(&cozy_chess), depth));
+        });
         group.finish();
     }
 }
 
-/// Every legal move of the six positions, produced in full: lucena's and shakmaty's lists, and every move of chess's generator.
+/// Every legal move of the six positions, produced in full: lucena's and shakmaty's lists, and every move of chess's and cozy-chess's generators. Each library's counts are checked before timing.
 fn legal_moves(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("legal_moves/six-positions");
     let lucena: Vec<Position> = POSITIONS.iter().map(|fen| lucena_position(fen)).collect();
     let shakmaty: Vec<Chess> = POSITIONS.iter().map(|fen| shakmaty_position(fen)).collect();
     let chess: Vec<Board> = POSITIONS.iter().map(|fen| chess_board(fen)).collect();
+    let cozy_chess: Vec<cozy_chess::Board> = POSITIONS.iter().map(|fen| cozy_board(fen)).collect();
+    for (index, expected) in LEGAL_MOVES.into_iter().enumerate() {
+        let fen = POSITIONS[index];
+        assert_eq!(lucena[index].legal_moves().len(), expected, "lucena, {fen}");
+        assert_eq!(shakmaty[index].legal_moves().len(), expected, "shakmaty, {fen}");
+        assert_eq!(MoveGen::new_legal(&chess[index]).count(), expected, "chess, {fen}");
+        assert_eq!(cozy_moves(&cozy_chess[index]).len(), expected, "cozy-chess, {fen}");
+    }
     group.bench_function("lucena", |bencher| {
         bencher.iter(|| {
             for position in black_box(&lucena) {
@@ -144,6 +192,18 @@ fn legal_moves(criterion: &mut Criterion) {
                 for chess_move in MoveGen::new_legal(board) {
                     black_box(chess_move);
                 }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for board in black_box(&cozy_chess) {
+                board.generate_moves(|moves| {
+                    for chess_move in moves {
+                        black_box(chess_move);
+                    }
+                    false
+                });
             }
         });
     });
@@ -177,6 +237,14 @@ fn play_checked(criterion: &mut Criterion) {
             (board, moves)
         })
         .collect();
+    let cozy_chess: Vec<(cozy_chess::Board, Vec<cozy_chess::Move>)> = POSITIONS
+        .iter()
+        .map(|fen| {
+            let board = cozy_board(fen);
+            let moves = cozy_moves(&board);
+            (board, moves)
+        })
+        .collect();
     group.bench_function("lucena", |bencher| {
         bencher.iter(|| {
             for (position, moves) in black_box(&lucena) {
@@ -201,6 +269,19 @@ fn play_checked(criterion: &mut Criterion) {
                 for chess_move in moves {
                     if board.legal(*chess_move) {
                         black_box(board.make_move_new(*chess_move));
+                    }
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&cozy_chess) {
+                for chess_move in moves {
+                    if board.is_legal(*chess_move) {
+                        let mut next = board.clone();
+                        next.play_unchecked(*chess_move);
+                        black_box(next);
                     }
                 }
             }
