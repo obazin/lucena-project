@@ -150,6 +150,10 @@ impl Drop for SimplifiedGameBatches {
 /// assert_eq!(movetexts, [&b"1. e4 e5 *\n\n"[..], b"1. d4 *\n"]);
 /// assert_eq!(skipped, 0);
 /// ```
+///
+/// # Panics
+///
+/// When the system cannot start the thread that runs the import; one it cannot start later is a panic of the import, which the batches raise.
 #[must_use]
 pub fn simplified_game_batches<Input>(input: Input, options: DispatchOptions) -> SimplifiedGameBatches
 where

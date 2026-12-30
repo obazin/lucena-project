@@ -8,8 +8,6 @@ license.workspace = true
 repository.workspace = true
 keywords = ["chess", "pgn", "import", "encoding"]
 categories = ["parser-implementations"]
-# Not part of the first release until it is decided.
-publish = false
 
 [dependencies]
 edwards.workspace = true

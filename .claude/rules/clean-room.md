@@ -14,4 +14,4 @@ lucena is MIT-licensed so that any program can depend on it whatever its own lic
 ## Forbidden
 
 - Including source of shakmaty, pgn-reader or any other GPL-licensed project in this repository: its code, tests, comments or tables, copied as they are or with only the names or the wording changed.
-- A copyleft dependency in `lucena` or `edwards`, even optional.
+- A copyleft dependency in `lucena`, `edwards` or `luigi`, even optional.

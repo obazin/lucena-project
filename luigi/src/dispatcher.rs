@@ -145,7 +145,7 @@ impl<'input> Iterator for Chunks<'input> {
 ///
 /// # Panics
 ///
-/// When `on_chunk` panics, with its panic: the other threads first finish the chunks left.
+/// When `on_chunk` panics, with its panic: the other threads first finish the chunks left. When the system cannot start a thread.
 pub fn dispatch_chunks<OnChunk>(input: &[u8], options: DispatchOptions, on_chunk: OnChunk)
 where
     OnChunk: Fn(&[&[u8]]) + Send + Sync,
@@ -162,7 +162,7 @@ where
 ///
 /// # Panics
 ///
-/// When `on_game` panics, as [`dispatch_chunks`] does.
+/// When `on_game` panics or the system cannot start a thread, as [`dispatch_chunks`] does.
 pub fn dispatch<OnGame>(input: &[u8], options: DispatchOptions, on_game: OnGame)
 where
     OnGame: Fn(&[u8]) + Send + Sync,

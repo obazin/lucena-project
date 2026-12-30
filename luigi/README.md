@@ -1,6 +1,6 @@
 # luigi
 
-Tools around PGN files, in Rust, built on `edwards`, the PGN reader. A program that imports PGN files writes the same things around a reader: opening a file whatever its encoding, cutting megabytes into games, spreading the work across threads, and collecting what it stores of each game. This crate holds them. MIT-licensed, not published yet.
+Tools around PGN files, in Rust, built on `edwards`, the PGN reader. A program that imports PGN files writes the same things around a reader: opening a file whatever its encoding, cutting megabytes into games, spreading the work across threads, and collecting what it stores of each game. This crate holds them. MIT-licensed.
 
 ## Example
 
