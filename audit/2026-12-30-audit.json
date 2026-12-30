@@ -1,0 +1,67 @@
+{
+  "clean": true,
+  "commit": "f68fd0a",
+  "date": "2026-12-30",
+  "dimensions": {
+    "correctness": 10.0,
+    "isolation": 8.67198838896952,
+    "readability": 10.0,
+    "robustness": 10.0,
+    "simplicity": 9.423076923076923
+  },
+  "metrics": {
+    "broken_doc_references": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "clippy_warnings": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "complex_functions_percent": {
+      "score": 8.846153846153847,
+      "value": 0.576923076923077
+    },
+    "consistency_gates_failing": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "duplicated_lines_percent": {
+      "score": 10.0,
+      "value": 0.8248637501841214
+    },
+    "failing_suites": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "large_files_percent": {
+      "score": 8.11320754716981,
+      "value": 1.8867924528301887
+    },
+    "long_functions_percent": {
+      "score": 9.23076923076923,
+      "value": 0.38461538461538464
+    },
+    "panics_per_10k": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "rule_violations": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "rust_line_coverage": {
+      "score": 10.0,
+      "value": 98.3504543658633
+    },
+    "rustdoc_warnings": {
+      "score": 10.0,
+      "value": 0.0
+    },
+    "unformatted_files": {
+      "score": 10.0,
+      "value": 0.0
+    }
+  },
+  "total": 96.47859216255443
+}
