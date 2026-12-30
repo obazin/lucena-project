@@ -1,10 +1,10 @@
 # lucena beside the other Rust chess libraries
 
-What this page is: an evaluation of lucena, with edwards and luigi, against the Rust chess libraries a program could choose instead, as of 2026-12-30, for version 0.1.0. Why it exists: to say where lucena stands, what it lacks and what to do next. How to use it: as a snapshot to compare with at a later release; the speeds come from `docs/performance.md`, the coverage from `audit/2026-12-30-audit.md`, the releases and downloads from crates.io on that date.
+What this page is: an evaluation of lucena, with edwards and luigi, against the Rust chess libraries a program could choose instead, as of 2026-12-30, for version 0.1.0. Why it exists: to say where lucena stands, what it lacks and what to do next. How to use it: as a snapshot to compare with at a later release; the speeds come from `docs/performance.md`, where perft, the legal moves and checked play are measured on the code after 0.1.0 (commit 9ce6e7c), the coverage from `audit/2026-12-30-audit.md`, the releases and downloads from crates.io on that date.
 
 ## Summary
 
-lucena is a complete MIT-licensed set for standard chess: rules, every usual notation, hashing, PGN reading and the import of PGN files. It is faster than shakmaty, pgn-reader and chess, narrowly on some paths. Against cozy-chess, its closest MIT rival for move generation, it is faster on perft, and takes about 1.8 times as long to walk the legal moves and to play them checked. It has had few users so far.
+lucena is a complete MIT-licensed set for standard chess: rules, every usual notation, hashing, PGN reading and the import of PGN files. It is faster than shakmaty, pgn-reader and chess, narrowly on some paths, and level with chess on a `for` loop over the legal moves. Against cozy-chess, its closest MIT rival for move generation, it is faster on perft and, by a little, at playing moves with a legality check, and takes 1.2 to 1.5 times as long to walk the legal moves. It has had few users so far.
 
 ## The field
 
@@ -24,10 +24,11 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 
 | Work | lucena's time over shakmaty's or pgn-reader's | over chess's |
 |---|---|---|
-| Perft, starting position, depth 5 | 0.80 | 0.75 |
-| Perft, position 2, depth 4 | 0.67 | 0.91 |
-| Legal moves, every move walked | 0.92 | 0.99 |
-| Every legal move played with a legality check | 0.91 | 0.28 |
+| Perft, starting position, depth 5 | 0.79 | 0.74 |
+| Perft, position 2, depth 4 | 0.67 | 0.90 |
+| Legal moves of distinct positions, walked by a `for` loop | 0.98 | 1.02 |
+| Legal moves of distinct positions, walked by `for_each` | 0.80 | 0.83 |
+| Legal moves of distinct positions, played with a legality check | 0.68 | 0.20 |
 | Every legal move played and the new position hashed | 0.90 | not compared |
 | Every legal move written as SAN | 0.81 | no SAN writer |
 | SAN converted to the move | 0.61 | 0.11 |
@@ -43,30 +44,31 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 
 ## Where lucena is behind
 
-- **Legal moves and checked play against cozy-chess.** lucena takes 1.83 and 1.81 times its time (below).
+- **The walk of the legal moves against cozy-chess.** lucena takes 1.47 times its time by a `for` loop and 1.20 times by `for_each` (below).
 - **Maturity and adoption.** shakmaty has nine years of use and 635,000 downloads. Few programs use lucena, and real input finds the bugs that tests do not.
 - **Standard chess only, by design.** A program that needs Chess960 or variants must choose shakmaty, or cozy-chess for Chess960; `docs/decisions/0001-scope-and-licence.md` keeps both out for good.
 - **Missing capabilities.** Repetition over a game and PolyGlot books (`docs/roadmap.md`); PGN writing, tablebases and engine features are out of scope (`docs/scope.md`).
-- **Thin margins in places.** Legal moves take 0.92 of shakmaty's time and as long as chess's, checked play 0.91 of shakmaty's, and tags alone 0.96 of pgn-reader's; on the AMD Ryzen 7 7840HS, reading and replaying PGN take 0.93 and 0.92 of pgn-reader's. The ratios move by a few hundredths from one build to the next, and shakmaty and pgn-reader have each had a release since they were measured.
+- **Thin margins in places.** Legal moves walked by a `for` loop take 0.98 of shakmaty's time and 1.02 of chess's, checked play 0.92 of cozy-chess's, and tags alone 0.96 of pgn-reader's; on the AMD Ryzen 7 7840HS, reading and replaying PGN take 0.93 and 0.92 of pgn-reader's. The ratios move by a few hundredths from one build to the next, and shakmaty and pgn-reader have each had a release since they were measured.
 - **No `no_std`, no `serde`.** shakmaty has features for both.
 - **A recent Rust.** The crates ask for Rust 1.101, the toolchain they are tested on.
 
 ## Beside cozy-chess
 
-For a program that needs only fast move generation under MIT, cozy-chess is lucena's direct rival. The two are measured on the four works they share, cozy-chess 0.3.4 with its default features, on an AMD Ryzen 7 7840HS (`docs/performance.md`):
+For a program that needs only fast move generation under MIT, cozy-chess is lucena's direct rival. The two are measured on the works they share, the walk and checked play on 8,192 distinct positions, cozy-chess 0.3.4 with its default features, on an AMD Ryzen 7 7840HS (`docs/performance.md`):
 
 | Work | lucena | cozy-chess | lucena's time over cozy-chess's |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 10.29 ms | 14.48 ms | 0.71 |
-| Perft, position 2, depth 4 | 7.67 ms | 8.94 ms | 0.86 |
-| Legal moves, every move walked | 483 ns | 264 ns | 1.83 |
-| Every legal move played with a legality check | 4.57 µs | 2.53 µs | 1.81 |
+| Perft, starting position, depth 5 | 10.10 ms | 14.42 ms | 0.70 |
+| Perft, position 2, depth 4 | 7.60 ms | 8.94 ms | 0.85 |
+| Legal moves of a position, walked by a `for` loop | 156.6 ns | 106.8 ns | 1.47 |
+| Legal moves of a position, walked by `for_each` | 128.6 ns | 106.8 ns | 1.20 |
+| A legal move played with a legality check | 22.2 ns | 24.3 ns | 0.92 |
 
-Neither leads on every work. lucena is ahead on perft, which counts its last level without walking the moves; cozy-chess is well ahead where each move is taken one by one, or checked before it is played. Built for x86-64-v3, both are faster on perft and the picture is the same. cozy-chess has no SAN; UCI, whose castling it writes as the king taking its rook, and hashing are not compared. Its MIT licence allows reading its code, with an entry in `crates/lucena/NOTICE.md` for any idea taken.
+Neither leads on every work. lucena is ahead on perft, which counts its last level without walking the moves; cozy-chess is ahead where each move is taken one by one, its moves holding no captured piece where lucena's do. A move checked and played takes lucena a little less time on distinct positions, and as long on the wiki's six, repeated. Built for x86-64-v3, the picture is the same on distinct positions; on the six repeated, lucena takes 1.11 times cozy-chess's time to play them checked. cozy-chess has no SAN; UCI, whose castling it writes as the king taking its rook, and hashing are not compared. Its MIT licence allows reading its code, with an entry in `crates/lucena/NOTICE.md` for any idea taken.
 
 ## What to do next
 
-1. Decide whether to work on the walk of the legal moves and on checked play, where cozy-chess is ahead; lucena does not claim to lead on speed among the MIT crates.
+1. Decide whether to offer a way to visit the legal moves without a list, since cozy-chess is ahead on the walk; lucena does not claim to lead on speed among the MIT crates.
 2. Measure again against shakmaty 0.31 and pgn-reader 0.30.
 3. Compare the API with 0.1.0 by a semver check before the next release.
 4. Repetition, then PolyGlot books (`docs/roadmap.md`).

@@ -147,7 +147,7 @@ impl MoveList {
         self.count == 0
     }
 
-    /// The moves, built one by one.
+    /// The moves, built one by one; to visit them all, `for_each` is faster than a `for` loop.
     pub fn iter(&self) -> Moves<'_> {
         Moves {
             list: self,

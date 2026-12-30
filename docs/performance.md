@@ -14,49 +14,80 @@ Between two revisions, `just performance <revision>` counts the instructions eac
 
 ## Figures
 
-Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 2dcbdf6, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3, chess 3.2.0 and cozy-chess 0.3.4; the figures are the mean of two runs' medians, which agree within 3.4 %. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked; in checked play each legal move is played after a legality check, by lucena's `play`, which checks the move it plays, and by cozy-chess's `is_legal` then `play_unchecked` on a copy of the board. The counts of every library are checked against the published ones before timing (`lucena-conformance/benches/comparison.rs`).
+Criterion medians from `just bench` on an AMD Ryzen 7 7840HS, commit 9ce6e7c, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2, shakmaty 0.30.3, chess 3.2.0 and cozy-chess 0.3.4; the figures are the mean of two runs' medians, which agree within 2.3 %. Each perft counts the last level in bulk, with each library's public API; the legal moves are generated and every move walked, by a `for` loop for lucena and, on its own row, by the `for_each` of its iterator; in checked play each legal move is played after a legality check, by lucena's `play`, which checks the move it plays, and by cozy-chess's `is_legal` then `play_unchecked` on a copy of the board. The counts of every library are checked against the published ones before timing (`lucena-conformance/benches/comparison.rs`).
+
+The walk and checked play run on two sets of positions. The wiki's six are repeated until a processor foresees their branches. The other set is 8,192 distinct positions of random games from a fixed seed, 263,431 legal moves, as a program that reads games or receives moves meets them: every library gets the same positions and the same moves, in the same shuffled order, and is checked to count and accept them all.
 
 | Work | lucena | shakmaty | chess | cozy-chess |
 |---|---|---|---|---|
-| Perft, starting position, depth 5 (4,865,609 leaves) | 10.29 ms | 12.84 ms | 13.75 ms | 14.48 ms |
-| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.67 ms | 11.36 ms | 8.46 ms | 8.94 ms |
-| Legal moves of the wiki's six positions, every move walked | 483 ns | 524 ns | 487 ns | 264 ns |
-| Every legal move of the wiki's six positions, played checked | 4.57 µs | 5.03 µs | 16.41 µs | 2.53 µs |
+| Perft, starting position, depth 5 (4,865,609 leaves) | 10.10 ms | 12.83 ms | 13.69 ms | 14.42 ms |
+| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.60 ms | 11.32 ms | 8.47 ms | 8.94 ms |
+| Legal moves of a distinct position, walked by a `for` loop | 156.6 ns | 160.5 ns | 154.3 ns | 106.8 ns |
+| The same, walked by `for_each` | 128.6 ns | the same | the same | the same |
+| A legal move of a distinct position, played checked | 22.2 ns | 32.5 ns | 110.9 ns | 24.3 ns |
+| Legal moves of the wiki's six positions, walked by a `for` loop | 476 ns | 521 ns | 486 ns | 266 ns |
+| The same, walked by `for_each` | 453 ns | the same | the same | the same |
+| Every legal move of the wiki's six positions, played checked | 2.77 µs | 4.99 µs | 16.37 µs | 2.71 µs |
 
 lucena's time over each library's:
 
 | Work | over shakmaty's | over chess's | over cozy-chess's |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.80 | 0.75 | 0.71 |
-| Perft, position 2, depth 4 | 0.67 | 0.91 | 0.86 |
-| Legal moves, every move walked | 0.92 | 0.99 | 1.83 |
-| Every legal move played checked | 0.91 | 0.28 | 1.81 |
+| Perft, starting position, depth 5 | 0.79 | 0.74 | 0.70 |
+| Perft, position 2, depth 4 | 0.67 | 0.90 | 0.85 |
+| Legal moves of distinct positions, by a `for` loop | 0.98 | 1.02 | 1.47 |
+| Legal moves of distinct positions, by `for_each` | 0.80 | 0.83 | 1.20 |
+| Legal moves of distinct positions, played checked | 0.68 | 0.20 | 0.92 |
+| Legal moves of the six positions, by a `for` loop | 0.91 | 0.98 | 1.79 |
+| Legal moves of the six positions, by `for_each` | 0.87 | 0.93 | 1.70 |
+| Legal moves of the six positions, played checked | 0.55 | 0.17 | 1.02 |
 
-cozy-chess is the faster on two of the four works: it walks the legal moves and plays them checked in a little over half of lucena's time. lucena is the faster on both perfts, where the last level is counted and not walked. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
+cozy-chess is the faster at walking the legal moves, whose captured pieces its moves do not hold and lucena's do. lucena is the faster on both perfts, where the last level is counted and not walked, and at checked play on distinct positions; on the six the two are level. The ratios move by a few hundredths from one build to the next, as the code's layout changes.
 
 lucena alone (`crates/lucena/benches/moves.rs`), same machine and build:
 
 | Position | `legal_moves`, no move built | every legal move built and played with `play_unchecked` | every legal move played with `play` |
 |---|---|---|---|
-| Initial | 34.2 ns | 229 ns | 530 ns |
-| Position 2 (Kiwipete) | 56.3 ns | 590 ns | 1.34 µs |
-| Position 3 | 38.9 ns | 167 ns | 393 ns |
-| Position 4 | 37.9 ns | 81.2 ns | 164 ns |
-| Position 5 | 53.4 ns | 562 ns | 1.24 µs |
-| Position 6 | 41.0 ns | 565 ns | 1.21 µs |
+| Initial | 33.8 ns | 227 ns | 328 ns |
+| Position 2 (Kiwipete) | 56.3 ns | 584 ns | 750 ns |
+| Position 3 | 38.6 ns | 167 ns | 226 ns |
+| Position 4 | 38.7 ns | 77.5 ns | 105 ns |
+| Position 5 | 52.9 ns | 557 ns | 711 ns |
+| Position 6 | 42.3 ns | 561 ns | 704 ns |
 
-Perft alone: 10.04 ms for the starting position at depth 5, 7.50 ms for position 2 at depth 4.
+Perft alone: 10.00 ms for the starting position at depth 5, 7.49 ms for position 2 at depth 4. The first column is the median of nine short launches: from one launch to the next the same binary runs it at one of two speeds, about 4 ns apart.
+
+### A move judged alone, and the walk of a whole list
+
+`is_legal` judges the move by itself, where it generated the moves of the piece and looked for it among them; and `Moves` overrides `Iterator::fold`, with a loop for each kind of entry and the captured roles read from three sets of squares. Criterion medians of the comparison bench on the same machine and toolchain, the build before both (commit 0289da4) and the build with them (commit 9ce6e7c) run in turn, the mean of two runs' medians, which agree within 4.6 %:
+
+| Work | before | after | change |
+|---|---|---|---|
+| A legal move of a distinct position, played checked | 33.6 ns | 22.2 ns | -33.9 % |
+| Every legal move of the six positions, played checked | 4.74 µs | 2.77 µs | -41.6 % |
+| Legal moves of a distinct position, walked by `for_each` | 157.0 ns | 128.6 ns | -18.1 % |
+| Legal moves of the six positions, walked by `for_each` | 484 ns | 453 ns | -6.5 % |
+| Legal moves of a distinct position, walked by a `for` loop | 157.1 ns | 156.6 ns | -0.3 % |
+| Legal moves of the six positions, walked by a `for` loop | 482 ns | 476 ns | -1.3 % |
+| Perft, starting position, depth 5 | 10.34 ms | 10.10 ms | -2.4 % |
+| Perft, position 2, depth 4 | 7.66 ms | 7.60 ms | -0.8 % |
+
+Each part has its share of the walk's gain. Without the three sets, the captured roles read from the board, `for_each` takes 1.20 ms over the 8,192 distinct positions and 409 ns over the six; with them, 1.06 ms and 451 ns: they win where the captures cannot be foreseen and lose where a processor has learnt them, and both forms are faster than the build before. They serve `fold` alone: read by `next` too, they took 4 % off a `for` loop over the distinct positions and added 26 % to one over the six.
 
 ### Built for x86-64-v3
 
-Information, not the measure: a program built for every CPU does not run at these speeds. Criterion medians from `just bench-v3`, every library built with `-C target-cpu=x86-64-v3`, on the same machine, commit, toolchain and versions as above, the four works alone; the mean of two runs' medians, which agree within 1.8 %.
+Information, not the measure: a program built for every CPU does not run at these speeds. Criterion medians from `just bench-v3`, every library built with `-C target-cpu=x86-64-v3`, on the same machine, commit, toolchain and versions as above; the mean of two runs' medians, which agree within 2.4 %.
 
 | Work | lucena | shakmaty | chess | cozy-chess | lucena's time over cozy-chess's |
 |---|---|---|---|---|---|
-| Perft, starting position, depth 5 | 9.28 ms | 12.44 ms | 12.35 ms | 12.53 ms | 0.74 |
-| Perft, position 2, depth 4 | 6.69 ms | 10.95 ms | 7.62 ms | 7.51 ms | 0.89 |
-| Legal moves of the six positions, every move walked | 471 ns | 517 ns | 496 ns | 261 ns | 1.81 |
-| Every legal move of the six positions, played checked | 4.43 µs | 4.56 µs | 16.52 µs | 2.32 µs | 1.92 |
+| Perft, starting position, depth 5 | 9.12 ms | 12.42 ms | 12.25 ms | 12.63 ms | 0.72 |
+| Perft, position 2, depth 4 | 6.44 ms | 11.00 ms | 7.70 ms | 7.44 ms | 0.87 |
+| Legal moves of a distinct position, walked by a `for` loop | 155.7 ns | 160.4 ns | 155.2 ns | 106.6 ns | 1.46 |
+| The same, walked by `for_each` | 126.9 ns | the same | the same | the same | 1.19 |
+| A legal move of a distinct position, played checked | 22.0 ns | 31.0 ns | 112.6 ns | 23.4 ns | 0.94 |
+| Legal moves of the six positions, walked by a `for` loop | 475 ns | 506 ns | 497 ns | 258 ns | 1.85 |
+| The same, walked by `for_each` | 430 ns | the same | the same | the same | 1.67 |
+| Every legal move of the six positions, played checked | 2.73 µs | 4.58 µs | 16.62 µs | 2.47 µs | 1.11 |
 
 ### The Zobrist hash kept in the position
 

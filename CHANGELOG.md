@@ -4,6 +4,9 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Position::is_legal`, and so `Position::play`, judge a move by itself instead of generating the moves of its piece: the same answers, faster (`docs/performance.md`).
+- `Moves` overrides `Iterator::fold`: `for_each`, `sum` and the other methods built on it walk the legal moves faster than a `for` loop, in the same order.
+
 ## 0.1.0 - 2026-12-30
 
 The first release, of `lucena`, `edwards` and `luigi`, the last two packaged as `lucena-edwards` and `lucena-luigi` (decision 0023). The Zobrist hash, the text of the FEN, EPD, SAN and UCI writers, and the main line of a game with its hash are frozen from this version (`docs/releasing.md`).
