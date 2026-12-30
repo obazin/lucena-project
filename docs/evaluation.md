@@ -1,6 +1,6 @@
 # lucena beside the other Rust chess libraries
 
-What this page is: an evaluation of lucena, with edwards and luigi, against the Rust chess libraries a program could choose instead, as of 2026-12-30, at commit 7349838, whose library code is that of version 0.1.0. Why it exists: to say where lucena stands, what it lacks and what to do next. How to use it: as a snapshot to compare with at a later release; the speeds come from `docs/performance.md`, the coverage from `audit/2026-12-30-audit.md`, the releases and downloads from crates.io on that date.
+What this page is: an evaluation of lucena, with edwards and luigi, against the Rust chess libraries a program could choose instead, as of 2026-12-30, for version 0.1.0. Why it exists: to say where lucena stands, what it lacks and what to do next. How to use it: as a snapshot to compare with at a later release; the speeds come from `docs/performance.md`, the coverage from `audit/2026-12-30-audit.md`, the releases and downloads from crates.io on that date.
 
 ## Summary
 
@@ -12,14 +12,14 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 |---|---|---|---|---|
 | shakmaty | GPL-3.0-or-later | 0.31.0, December 2026, first released 2017 | 226k | Standard chess, Chess960 and variants; FEN, SAN, UCI, Zobrist |
 | pgn-reader | GPL-3.0-or-later | 0.30.0, December 2026, first released 2017 | 41k | A streaming PGN reader, on shakmaty |
-| cozy-chess | MIT | 0.3.4, April 2024, first released 2021 | 104k | Standard chess and Chess960 move generation, built for speed |
-| chess | MIT | 3.2.0, March 2021, first released 2016 | 24k | Standard chess move generation and Zobrist; no SAN writer; no release since 2021 |
+| cozy-chess | MIT | 0.3.4, April 2024, first released 2021 | 104k | Standard chess and Chess960 move generation, built for speed; FEN, UCI, a Zobrist hash, checkmate, stalemate and the 50-move rule |
+| chess | MIT | 3.2.0, March 2021, first released 2016 | 24k | Standard chess move generation, Zobrist, the state of a game with repetition; SAN read, not written; no release since 2021 |
 | pleco | MIT | 0.5.0, April 2019, first released 2017 | 3k | Move generation and an engine; no release since 2019 |
 | lucena, edwards, luigi | MIT | 0.1.0, not on crates.io | none | Standard chess: rules, FEN, EPD, SAN, UCI, PolyGlot Zobrist; PGN reading and replay; PGN files imported on several threads |
 
 ## Where lucena is ahead
 
-- **Licence and completeness together.** shakmaty and pgn-reader cover more chess, but GPL-3.0 rules them out for closed or permissively licensed programs, and the MIT crates of the table are move generators. lucena is the only one of them under MIT with every notation, hashing and a PGN reader.
+- **Licence and completeness together.** shakmaty and pgn-reader cover more chess, but GPL-3.0 rules them out for closed or permissively licensed programs, and the other MIT crates of the table cover moves and positions, without a SAN writer or a PGN reader. lucena is the only one of them under MIT with every notation, hashing and a PGN reader.
 - **Speed**, each on one machine (`docs/performance.md`), measured against shakmaty 0.30.3, pgn-reader 0.29.2 and chess 3.2.0:
 
 | Work | lucena's time over shakmaty's or pgn-reader's | over chess's |
@@ -37,7 +37,7 @@ lucena is a complete MIT-licensed set for standard chess: rules, every usual not
 | PGN read for its tags, the movetexts skipped | 0.96 | no PGN reader |
 
 - **Import on several threads.** luigi reads a 408 MiB file into tags and movetexts at 472 MiB/s on one thread and 1,724 MiB/s on eight.
-- **Evidence of correctness.** Perft on every published count, about 17 billion leaves. 10,000 random games compared with shakmaty at every position, on the moves, check, the outcome, FEN, EPD, SAN, UCI and the hash; a corpus of 14,280 real games compared with pgn-reader. Seeded robustness tests of every reader on every `just check`, and eight fuzz targets over FEN, EPD, SAN, UCI, PGN, the main line and the import. 639 tests, doc tests included (`just test`), 98.6 % line coverage and an audit at 99.4 of 100 (`audit/2026-12-30-audit.md`).
+- **Evidence of correctness.** Perft on every published count, about 17 billion leaves. 10,000 random games compared with shakmaty at every position, on the moves, check, the outcome, FEN, EPD, SAN, UCI and the hash; a corpus of 14,280 real games compared with pgn-reader. Seeded robustness tests of every reader on every `just check`, and eight fuzz targets over FEN, EPD, SAN, UCI, PGN, the main line and the import. 644 tests, doc tests included (`just test`), 98.6 % line coverage and an audit at 99.4 of 100 (`audit/2026-12-30-audit.md`). CI runs the gates on Linux, macOS and Windows, and fails on a hot path that runs over 5 % more instructions.
 - **Engineering.** No `unsafe` in lucena or edwards, and one block in luigi, to map a file; no allocation on the hot paths; tables built at compile time by `const fn`, with no build script; no CPU-specific feature, so the speed holds on every build.
 - **Strictness to the standards, and leniency where files need it.** A strict reader beside a lenient one for FEN, EPD and SAN, errors that name the fault, and in edwards the reading of moves and `FEN` tags as stored games write them.
 

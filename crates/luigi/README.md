@@ -48,6 +48,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 All of them see the same games, whatever the size of the chunks or the number of threads. On a damaged line, a slice read alone may read otherwise than in its text, which `extract_tags_in_games` and the batches read. The crate stores nothing. A program that wants another shape of concurrency composes the slicer and the extractors itself.
 
+## What it is responsible for
+
+luigi stands between a file and the reader: it opens the file, decodes it, finds the games, and spreads the work. It is the only crate of the workspace that touches files or threads, or that copies what it reads.
+
+It leaves the meaning of a PGN text to `edwards`, and stores nothing: a database, its schema and its transactions are the program's.
+
+## Architecture
+
+```text
+file ─▶ PgnFile ─▶ slicer ─▶ dispatcher ─▶ tags and movetext of each game ─▶ batches
+        UTF-8     one pass    chunks of whole games, one per free thread
+```
+
+- **One pass of the reader finds where the games start**, their moves skipped. It is several times faster than what the threads then do.
+- **The threads take whole games**, in chunks, and read each with the reader as the pass left it. What they find does not depend on the size of the chunks or the number of threads.
+- **Batches wait in a short queue**, so a slow program holds the import back and memory stays bounded.
+
+## Choices
+
+| Choice | Why |
+|---|---|
+| A crate of its own, not a feature of `edwards` | Files, threads and allocation are what the reader does without ([0016](../../docs/decisions/0016-luigi-holds-the-tools-around-pgn-files.md)) |
+| Games are cut where the reader finds them, never at the text `[Event ` | A tag quoted in a comment is no game, and a game may have no `Event` tag ([0018](../../docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md)) |
+| Reading into memory is the default, mapping is `unsafe` | A mapped file that changes breaks Rust's rules, and only the caller can promise that it does not ([0018](../../docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md)) |
+| Raw tags and movetext, not a game model | What a program keeps of a game is its own choice |
+| Damaged games are counted, not hidden | An import can say what it left out |
+
+[The design](../../docs/design.md) places it beside the other crates, [the performance page](../../docs/performance.md) has the figures of the import, and [the changelog](../../CHANGELOG.md) the changes of each version.
+
 ## Licence
 
 MIT, see `LICENSE`.

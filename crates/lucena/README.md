@@ -41,18 +41,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 It takes 0.80 times shakmaty's time on the starting position's perft and 0.61 times to convert SAN; `docs/performance.md` has every figure and how it is measured.
 
-## Documentation
+## What it is responsible for
 
-| Document | What it holds |
+lucena answers what the rules say of a position: which moves are legal, what a move leads to, whether the game is over, and how positions and moves are written. It is the only crate of the workspace that knows them, and `edwards` and `luigi` ask it.
+
+It leaves to others what needs more than a position: the history of a game, so repetition; files, games and PGN (`edwards`, `luigi`); search and evaluation. Variants and Chess960 are left out for good.
+
+## Architecture
+
+```text
+Square, Piece, Bitboard     small Copy values
+        Board               where the pieces are, any arrangement
+        Setup               what a FEN says, not yet checked
+        Position            a setup that passed the checks: moves, play, outcome, hash
+   San, Uci, Epd, Zobrist   notations and the hash, each read and written alone
+```
+
+- **A board is a few bitboards**, and a position 104 bytes, copied when a move is played: there is no undo, and nothing is shared.
+- **A position knows its checkers and pinned pieces**, found once when it is built. Legal moves are then generated directly under check and pin masks, not generated first and tried after.
+- **A move list lives on the stack**, one set of destinations per piece, so counting the moves builds none.
+- **Slider attacks are magic bitboards**, their tables computed at compile time: no build script, nothing to initialise.
+- **The hash is kept with the position** and updated by each move.
+
+## Choices
+
+| Choice | Why |
 |---|---|
-| `docs/scope.md` | What lucena provides, and what it leaves out |
-| `docs/design.md` | The architecture and the choices behind it |
-| `docs/roadmap.md` | The milestones |
-| `docs/decisions/` | The decisions that shape lucena, one file each |
-| `docs/performance.md` | How speed is measured, and the figures |
-| `docs/releasing.md` | How a release is made, and what it freezes |
-| `CHANGELOG.md` | The changes of each version |
-| `crates/lucena/NOTICE.md` | The projects lucena takes ideas or code from |
+| `Setup` and `Position` are two types | A position cannot be built wrong, so moves and play need no error for a missing king ([0003](../../docs/decisions/0003-validation-bounds-piece-counts-and-checkers.md)) |
+| Two readers for each notation, strict and lenient | A tool that checks files and one that opens them want different answers ([0008](../../docs/decisions/0008-san-is-read-strictly-or-leniently.md)) |
+| The en passant square is written after every two-square advance, as the PGN standard has it, and on request only when a capture is legal | Both forms are in use, and a program that compares FENs must know which it has ([0002](../../docs/decisions/0002-fen-and-epd-follow-the-pgn-standard.md), [0013](../../docs/decisions/0013-a-position-is-also-written-with-a-legal-en-passant.md)) |
+| PolyGlot's keys for the hash | They are public and have reference values to check against ([0009](../../docs/decisions/0009-the-zobrist-hash-is-polyglot-s-with-a-legal-en-passant.md)) |
+| The outcome is that of the position alone | Repetition needs the game, which the caller holds ([0006](../../docs/decisions/0006-the-outcome-is-decided-from-the-position-alone.md)) |
+| No dependency and no `unsafe` | Nothing to audit beside the crate itself |
+
+[The design](../../docs/design.md) goes further, [the performance page](../../docs/performance.md) has the figures, and [the changelog](../../CHANGELOG.md) the changes of each version. The projects lucena takes ideas or data from are in [NOTICE.md](NOTICE.md).
 
 ## Licence
 

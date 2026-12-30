@@ -1,32 +1,29 @@
-# lucena-project
+# lucena
 
-Chess libraries in Rust, MIT-licensed, for standard chess: the rules (`lucena`), a streaming PGN reader (`edwards`) and tools around PGN files (`luigi`). Each crate is a folder at the root of this workspace. Any program can depend on them, whatever its own licence.
+Chess for Rust programs, under the MIT licence: the rules of standard chess, a streaming PGN reader, and the import of PGN files. Three crates, each usable without the ones after it, tested against independent references and measured against the libraries they can replace.
 
-## Status
-
-The three library crates are released together, at one version: 0.1.0, the first (`CHANGELOG.md`).
-
-| Crate | State |
-|---|---|
-| [`lucena`](crates/lucena/README.md) | The board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`docs/performance.md`). |
-| [`edwards`](crates/edwards/README.md) | The reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`crates/edwards/docs/main-line.md`). |
-| [`luigi`](crates/luigi/README.md) | Files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
-
-Outside its scope, for good: chess variants and Chess960 (`docs/scope.md`).
-
-## Crates
-
-| Crate | What it is | Depends on |
+| Crate | What it brings | Depends on |
 |---|---|---|
-| `lucena` | The rules: squares, bitboards, the board, positions, legal moves, FEN and EPD, SAN, UCI, Zobrist hashes. With the feature `strategy`, the strategic features of a board: open files, passed and isolated pawns, weak squares, outposts. | nothing |
-| `edwards` | A streaming PGN reader calling a visitor for each tag, move, comment, variation and result, in place and without allocating. With the feature `line-hash`, the main line of a game as text and its SHA-256. | `lucena`; `sha2` with the feature |
-| `luigi` | Tools around PGN files: files opened as UTF-8 whatever their encoding, a slicer into games, a dispatcher across threads, the tags of each game, a simplified import in batches. | `edwards`, `lucena`, and four crates for encodings, memory maps and errors |
-| `lucena-conformance` | Not published: perft, and differential tests against other chess libraries, the only place a GPL-licensed crate appears (`.claude/rules/clean-room.md`). | `lucena`, `edwards` |
-| `xtask` | Not published: the workspace's tooling, the deterministic audit and the search of the magic numbers of the slider attack tables. | none of the crates above |
+| [`lucena`](crates/lucena/README.md) | The rules: a board as bitboards, positions valid by construction, legal moves, play and the outcome of a game; FEN, EPD, SAN and UCI read and written; PolyGlot Zobrist hashes. | nothing |
+| [`edwards`](crates/edwards/README.md) | The PGN reader: tags, moves, comments, variations and results handed to a visitor, in place and without allocating; the replay of a game's moves; the main line of a game and its hash. | `lucena`; `sha2` for the hash, behind a feature |
+| [`luigi`](crates/luigi/README.md) | The tools around PGN files: files opened as UTF-8 whatever their encoding, cut into games, read by several threads, imported in batches. | `edwards`, `lucena`, and four crates for encodings, memory maps and errors |
 
-## Using the crates
+A program that validates moves takes `lucena`; one that reads games adds `edwards`; one that fills a database from PGN files adds `luigi`.
 
-A program depends on them by git, every crate at the same tag:
+## Example
+
+```rust
+use lucena::{Position, San};
+
+let mut position = Position::starting();
+for text in ["e4", "e5", "Nf3"] {
+    let chess_move = San::parse(text)?.to_move(&position)?;
+    position = position.play(chess_move)?;
+}
+assert_eq!(position.fen().to_string(), "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
+```
+
+The crates are used by git, all at the same tag. They ask for Rust 1.101.
 
 ```toml
 [dependencies]
@@ -35,67 +32,87 @@ edwards = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0", fe
 luigi = { git = "https://github.com/obazin/lucena-project", tag = "v0.1.0" }
 ```
 
-Each crate's README shows it at work, and its examples run as doc tests.
+## Performance
 
-## Quick start
+The time each task takes, as a share of the other library's on the same machine: below 1, lucena is faster.
+
+| Task | against shakmaty | against chess |
+|---|---|---|
+| Perft, starting position, depth 5 | 0.80 | 0.75 |
+| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.68 | 0.91 |
+| Legal moves | 0.93 | 1.00 |
+| Moves played with a legality check | 0.78 | 0.28 |
+| Moves written as SAN | 0.81 | no SAN writer |
+| SAN converted to a move | 0.61 | 0.11 |
+| UCI converted to a move | 0.67 | 0.15 |
+
+| Task | against pgn-reader |
+|---|---|
+| Reading PGN, every token (804 MiB/s) | 0.60 |
+| Replaying PGN, every move played (271 MiB/s) | 0.85 |
+| Reading the tags alone, the moves skipped (2.69 GiB/s) | 0.96 |
+
+`luigi` imports a 408 MiB file, 571,200 games as tags and movetext, at 472 MiB/s on one thread and 1,724 MiB/s on eight.
+
+The first table was measured on an AMD Ryzen 7 7840HS, the PGN figures on an Apple M5 Pro; on the Ryzen, reading and replaying PGN take 0.93 and 0.92 of pgn-reader's time. The other libraries were shakmaty 0.30.3, chess 3.2.0 and pgn-reader 0.29.2. A few margins are thin, and a ratio moves by a few hundredths from one build to the next. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
+
+## How they compare
+
+| | Licence | Moves and the end of a game | Notations | PGN | Variants and Chess960 |
+|---|---|---|---|---|---|
+| lucena, edwards, luigi | MIT | yes | FEN, EPD, SAN, UCI | read, replayed, imported | no, by design |
+| [shakmaty](https://crates.io/crates/shakmaty) with [pgn-reader](https://crates.io/crates/pgn-reader) | GPL-3.0-or-later | yes | FEN, EPD, SAN, UCI | read | yes |
+| [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | yes | FEN, UCI | no | Chess960 |
+| [chess](https://crates.io/crates/chess) | MIT | yes, repetition included | FEN, UCI, SAN read only | no | no |
+
+Choose shakmaty for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program. cozy-chess is built for fast move generation, and lucena has not been measured against it yet. lucena writes no PGN, and is no engine. [docs/evaluation.md](docs/evaluation.md) compares them at length, weak points included.
+
+## Why MIT
+
+The rules of chess, its notations and its file format are what every chess program starts from: a database, a study tool, a server, an engine's interface. In Rust, the complete libraries for them, shakmaty and pgn-reader, are under the GPL, and a program distributed with a GPL library has to be offered under the GPL as a whole. That is a fair choice for its authors to make, and it leaves out every program that is closed, or open under another licence. The MIT libraries cover moves and positions, with no SAN writer and no PGN reader.
+
+lucena is meant as a base any program can stand on, whatever its own licence. That only holds if it holds everywhere, so the licence is the same for the three crates, and:
+
+- no published crate depends on copyleft code, which `cargo deny` checks on every change;
+- shakmaty and pgn-reader are used in one place, the tests and benchmarks of `lucena-conformance`, which is never published, to compare results with. Their sources may be read to understand a difference; none of it is included here ([decision 0012](docs/decisions/0012-gpl-licensed-sources-are-read-never-included.md));
+- what is taken from other projects, all of it free to use, is named in [the notices of lucena](crates/lucena/NOTICE.md).
+
+## How it is kept right
+
+- **Correct**: perft on every published count, about 17 billion positions; 10,000 random games compared with shakmaty at every position; 14,280 real games compared with pgn-reader; published PolyGlot hashes.
+- **Robust**: no input makes a reader panic. Seeded tests give each reader tens of thousands of damaged texts on every run, and eight fuzz targets search further.
+- **Fast**: a change that makes a hot path run over 5 % more instructions fails.
+- **Stable**: hashes and written notations are stored by programs, so they are frozen: a released value never changes ([what a release freezes](docs/releasing.md)).
+
+CI runs these gates on every pull request and push, and fuzzes longer every week ([decision 0022](docs/decisions/0022-ci-runs-the-gates-and-counts-instructions.md)).
+
+## Working on it
 
 Everything runs inside the dev shell (`direnv allow`, or `nix develop`), which pins the toolchain and the cargo tools and installs the commit hooks.
 
 ```bash
-just check             # every gate: formatting, Clippy, tests, doc tests, rustdoc, dependency policy
-just perft             # the perft and conformance suites, optimised
-just bench             # the benchmarks (docs/performance.md)
-just audit             # the deterministic audit: writes audit/<date>-audit.md and .json
-just rules             # the rule checks alone
-just publish-check     # a dry run of publishing the three crates
-just fuzz reader       # fuzz a target of fuzz/ for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
+just check               # the gates: formatting, Clippy, tests, doc tests, rustdoc, dependency policy
+just perft               # the perft and conformance suites, optimised
+just performance main    # the instructions of the hot paths, against those of a revision
+just bench               # the benchmarks
+just fuzz reader         # fuzz a target for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
+just audit               # the deterministic audit: writes audit/<date>-audit.md and .json
 ```
 
 `just --list` lists them all.
 
-## Quality gates
-
-There is no CI while the repository is private: every check runs locally (`.claude/rules/quality-gates.md`).
-
-- **`just check`** before a task is done, and `just perft` when the rules code changes.
-- **The commit hooks** (`.githooks/`): the rule checks on the staged files, formatting, rustdoc, the dependency policy when a manifest changes, and the form of the commit's title.
-- **`just audit`** scores the tree from what tools measure, with fixed thresholds, so that two runs on one commit give the same score (`docs/audit.md`). The reports are in `audit/`.
-- **Independent references**: perft counts and PolyGlot hashes from their published sources, and the output of other libraries in differential tests (`.claude/rules/testing.md`).
-
-## Project layout
-
 ```
-lucena/                  # the rules
-├── src/                 # one module per notion: square, bitboard, board, position, generation, play, fen, san, uci, zobrist, strategy…
-├── benches/             # criterion benchmarks
-├── fuzz/                # fuzz targets, a workspace of their own
-└── docs/                # scope, design, roadmap, performance, releasing, decisions/
-edwards/                 # the PGN reader
-├── src/                 # tokens, reader, visitor, replay, words, start_tags, fen_tag, main_line
-├── tests/fixtures/      # PGN files and the main line's conformance cases
-└── docs/main-line.md    # the main line of a game and its hash
-luigi/                   # tools around PGN files
-lucena-conformance/      # perft and differential tests
-xtask/                   # the audit and the magic numbers
+crates/                  # the released crates: lucena, edwards, luigi
+lucena-conformance/      # perft, differential tests, comparison benchmarks; never published
+fuzz/                    # the fuzz targets, a workspace of their own
+xtask/                   # the audit, the count of instructions, the magic numbers
+docs/                    # scope, design, performance, evaluation, roadmap, releasing, audit, decisions/
 audit/                   # the audit reports
-docs/audit.md            # how the audit scores
-.claude/                 # the rules, skills and agents of the agent harness
-.githooks/               # the commit hooks
+.claude/                 # the rules, skills and agents for work with Claude Code
 ```
 
-## Where to look first
-
-- **`docs/scope.md`**: what lucena provides and what it leaves out.
-- **`docs/design.md`**: the architecture and the choices behind it; `docs/decisions/` holds one record per decision.
-- **`CLAUDE.md`**: the index of the mandatory rules in `.claude/rules/`, of the skills and agents, and of the documents. Read it before changing anything, with an agent or without.
-- **`docs/releasing.md`**: how a release is made, and what it freezes.
-- **`CHANGELOG.md`**: every change of the published crates' behaviour or API.
-- **`crates/lucena/NOTICE.md`**: the projects lucena takes ideas or code from.
-
-## Working with an agent
-
-The repository carries a harness for Claude Code. Rules in `.claude/rules/` state what is mandatory and what is forbidden, one topic per file, and the audit checks those a search can verify. Skills take a piece of work from a demand to commits: `/prepare-issue`, `/implement-issue`, `/debug` and `/audit`. Two agents review what a command cannot: `chess-rules-reviewer` the rules code, and `input-reviewer` what reads bytes from outside. `CLAUDE.md` describes them.
+Start with [the scope](docs/scope.md), which says what belongs here and what does not, [the design](docs/design.md), and [the decisions](docs/decisions/), one file each. [CLAUDE.md](CLAUDE.md) indexes the mandatory rules of `.claude/rules/`, for people as for agents. [The changelog](CHANGELOG.md) names every change of the crates' behaviour or API.
 
 ## Licence
 
-MIT, see `LICENSE`. shakmaty and pgn-reader, both GPL-3.0, are dev-dependencies of `lucena-conformance` alone, to compare with; none of their source is included here.
+MIT, see [LICENSE](LICENSE).
