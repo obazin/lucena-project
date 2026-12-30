@@ -12,7 +12,7 @@ const CONFORMANCE_CRATE: &str = "lucena-conformance/";
 /// The GPL-licensed crates lucena replaces, as manifests and sources name them.
 const GPL_CRATES: [&str; 3] = ["shakmaty", "pgn-reader", "pgn_reader"];
 /// The sources `.claude/rules/api.md` covers.
-const API_SOURCES: [&str; 3] = ["lucena/src/", "edwards/src/", "luigi/src/"];
+const API_SOURCES: [&str; 3] = ["crates/lucena/src/", "crates/edwards/src/", "crates/luigi/src/"];
 /// The library crates, each presented by a `README.md` (`.claude/rules/documentation.md`) and holding the workspace's `LICENSE` (`.claude/rules/clean-room.md`).
 const LIBRARY_CRATES: [&str; 3] = ["lucena", "edwards", "luigi"];
 
@@ -67,7 +67,7 @@ pub(crate) fn check(files: &[String], only: Option<&[String]>) -> Result<Vec<Vio
         let copies: Vec<(String, Option<String>)> = LIBRARY_CRATES
             .iter()
             .map(|name| {
-                let path = format!("{name}/LICENSE");
+                let path = format!("crates/{name}/LICENSE");
                 let copy = files.contains(&path).then(|| workspace::read(&path)).transpose()?;
                 Ok(((*name).to_owned(), copy))
             })
@@ -194,9 +194,14 @@ fn public_error_enum(code: &str) -> Option<&str> {
 fn missing_readmes(files: &[String]) -> Vec<Violation> {
     let mut found = Vec::new();
     for name in LIBRARY_CRATES {
-        if !files.contains(&format!("{name}/README.md")) {
+        if !files.contains(&format!("crates/{name}/README.md")) {
             let message = format!("the crate `{name}` has no `{name}/README.md`");
-            found.push(violation("documentation", &format!("{name}/Cargo.toml"), 1, message));
+            found.push(violation(
+                "documentation",
+                &format!("crates/{name}/Cargo.toml"),
+                1,
+                message,
+            ));
         }
     }
     found
@@ -209,11 +214,16 @@ fn licences(licence: &str, copies: &[(String, Option<String>)]) -> Vec<Violation
         match copy {
             None => {
                 let message = format!("the crate `{name}` has no `{name}/LICENSE`");
-                found.push(violation("clean-room", &format!("{name}/Cargo.toml"), 1, message));
+                found.push(violation(
+                    "clean-room",
+                    &format!("crates/{name}/Cargo.toml"),
+                    1,
+                    message,
+                ));
             }
             Some(copy) if copy != licence => {
                 let message = "it is not the `LICENSE` of the workspace's root".to_owned();
-                found.push(violation("clean-room", &format!("{name}/LICENSE"), 1, message));
+                found.push(violation("clean-room", &format!("crates/{name}/LICENSE"), 1, message));
             }
             Some(_) => {}
         }
@@ -368,39 +378,45 @@ mod tests {
     #[test]
     fn a_gpl_crate_is_refused_outside_the_conformance_crate() {
         let manifest = "[dependencies]\nshakmaty = \"0.30\"\n";
-        assert_eq!(clean_room_manifest("lucena/Cargo.toml", manifest).len(), 1);
+        assert_eq!(clean_room_manifest("crates/lucena/Cargo.toml", manifest).len(), 1);
         assert!(clean_room_manifest("lucena-conformance/Cargo.toml", manifest).is_empty());
-        assert_eq!(source_rules("lucena/src/lib.rs", "use shakmaty::Chess;\n").len(), 1);
+        assert_eq!(
+            source_rules("crates/lucena/src/lib.rs", "use shakmaty::Chess;\n").len(),
+            1
+        );
     }
 
     #[test]
     fn unsafe_needs_a_safety_comment() {
-        assert_eq!(source_rules("lucena/src/lib.rs", "let x = unsafe { f() };\n").len(), 1);
+        assert_eq!(
+            source_rules("crates/lucena/src/lib.rs", "let x = unsafe { f() };\n").len(),
+            1
+        );
         assert!(
             source_rules(
-                "lucena/src/lib.rs",
+                "crates/lucena/src/lib.rs",
                 "// SAFETY: f has no precondition.\nlet x = unsafe { f() };\n"
             )
             .is_empty()
         );
-        assert!(source_rules("lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
+        assert!(source_rules("crates/lucena/src/lib.rs", "#![deny(unsafe_code)]\n").is_empty());
     }
 
     #[test]
     fn a_lint_is_silenced_with_expect_only() {
-        let rules: Vec<&str> = source_rules("lucena/src/lib.rs", "#[allow(dead_code)]\nfn unused() {}\n")
+        let rules: Vec<&str> = source_rules("crates/lucena/src/lib.rs", "#[allow(dead_code)]\nfn unused() {}\n")
             .iter()
             .map(|found| found.rule)
             .collect();
         assert_eq!(rules, vec!["quality-gates"]);
         let expected = "#[expect(dead_code, reason = \"kept for the next step\")]\nfn unused() {}\n";
-        assert_eq!(source_rules("lucena/src/lib.rs", expected).len(), 0);
+        assert_eq!(source_rules("crates/lucena/src/lib.rs", expected).len(), 0);
     }
 
     #[test]
     fn a_public_field_is_refused() {
         let text = "pub struct Square {\n    pub index: u8,\n    pub(crate) mask: u64,\n    file: u8,\n}\npub fn index(square: Square) -> u8 {\n    square.index\n}\n";
-        let lines: Vec<usize> = api_rules("lucena/src/square.rs", text)
+        let lines: Vec<usize> = api_rules("crates/lucena/src/square.rs", text)
             .iter()
             .map(|found| found.line)
             .collect();
@@ -410,9 +426,9 @@ mod tests {
     #[test]
     fn a_public_error_enum_is_non_exhaustive() {
         let open = "/// Why a square is refused.\n#[derive(Debug)]\n#[non_exhaustive]\npub enum SquareSyntaxError {\n    Length,\n}\n";
-        assert_eq!(api_rules("lucena/src/square.rs", open).len(), 0);
+        assert_eq!(api_rules("crates/lucena/src/square.rs", open).len(), 0);
         let closed = "/// Why a square is refused.\n#[derive(Debug)]\npub enum SquareSyntaxError {\n    Length,\n}\n\n#[non_exhaustive]\npub enum Color {\n    White,\n}\npub enum Role {\n    Pawn,\n}\n";
-        let messages: Vec<String> = api_rules("lucena/src/square.rs", closed)
+        let messages: Vec<String> = api_rules("crates/lucena/src/square.rs", closed)
             .into_iter()
             .map(|found| found.message)
             .collect();
@@ -424,11 +440,15 @@ mod tests {
 
     #[test]
     fn every_library_crate_has_a_readme() {
-        let files: Vec<String> = ["lucena/README.md", "edwards/README.md", "luigi/src/lib.rs"]
-            .map(String::from)
-            .to_vec();
+        let files: Vec<String> = [
+            "crates/lucena/README.md",
+            "crates/edwards/README.md",
+            "crates/luigi/src/lib.rs",
+        ]
+        .map(String::from)
+        .to_vec();
         let paths: Vec<String> = missing_readmes(&files).into_iter().map(|found| found.path).collect();
-        assert_eq!(paths, vec!["luigi/Cargo.toml"]);
+        assert_eq!(paths, vec!["crates/luigi/Cargo.toml"]);
     }
 
     /// A published crate holds its own licence, which `cargo package` takes from its folder alone, and the same one.
@@ -441,13 +461,13 @@ mod tests {
             copy("luigi", None),
         ];
         let paths: Vec<String> = licences("MIT\n", &copies).into_iter().map(|found| found.path).collect();
-        assert_eq!(paths, vec!["edwards/LICENSE", "luigi/Cargo.toml"]);
+        assert_eq!(paths, vec!["crates/edwards/LICENSE", "crates/luigi/Cargo.toml"]);
     }
 
     #[test]
     fn a_skipped_test_is_refused() {
         assert_eq!(
-            source_rules("lucena/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
+            source_rules("crates/lucena/tests/perft.rs", "#[ignore]\n#[test]\nfn slow() {}\n").len(),
             1
         );
     }
@@ -461,12 +481,12 @@ mod tests {
 
     #[test]
     fn the_rule_index_matches_the_rule_files() {
-        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `lucena/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`lucena/docs/scope.md`](lucena/docs/scope.md) | What lucena provides |\n";
+        let index = "| [`git.md`](.claude/rules/git.md) | Branches | everywhere |\n| [`testing.md`](.claude/rules/testing.md) | Tests | `crates/lucena/**` |\n| [`gone.md`](.claude/rules/gone.md) | x | everywhere |\n| [`docs/scope.md`](docs/scope.md) | What lucena provides |\n";
         let rules = vec![
             ("git.md".to_owned(), "# Git\n".to_owned()),
             (
                 "testing.md".to_owned(),
-                "---\npaths:\n    - 'lucena/**'\n    - 'xtask/**'\n---\n".to_owned(),
+                "---\npaths:\n    - 'crates/lucena/**'\n    - 'xtask/**'\n---\n".to_owned(),
             ),
             ("new.md".to_owned(), "# New\n".to_owned()),
         ];

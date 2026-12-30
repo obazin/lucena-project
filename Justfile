@@ -10,12 +10,12 @@ check: fmt-check clippy test fuzz-check doc-check deny
 # Format every member, and the fuzz targets.
 fmt:
     cargo fmt --all
-    cargo fmt --manifest-path lucena/fuzz/Cargo.toml
+    cargo fmt --manifest-path fuzz/Cargo.toml
 
 # Check the formatting without changing a file.
 fmt-check:
     cargo fmt --all --check
-    cargo fmt --manifest-path lucena/fuzz/Cargo.toml --check
+    cargo fmt --manifest-path fuzz/Cargo.toml --check
 
 # Clippy over every target, warnings as errors, lucena with its feature `strategy`; lucena also alone without it, and edwards without its feature `line-hash`, which the workspace turns on.
 clippy:
@@ -39,33 +39,33 @@ doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features lucena/strategy,edwards/line-hash --no-deps
 
-# The licence, ban and source policy of deny.toml, for the workspace and for lucena/fuzz/.
+# The licence, ban and source policy of deny.toml, for the workspace and for fuzz/.
 deny:
     cargo deny check licenses bans sources
-    cargo deny --manifest-path lucena/fuzz/Cargo.toml check licenses bans sources
+    cargo deny --manifest-path fuzz/Cargo.toml check licenses bans sources
 
-# The benchmarks (lucena/docs/performance.md).
+# The benchmarks (docs/performance.md).
 bench *arguments:
     cargo bench --workspace --bench '*' {{arguments}}
 
-# The magic numbers of the slider attack tables: writes lucena/src/attacks/magic_numbers.rs.
+# The magic numbers of the slider attack tables: writes crates/lucena/src/attacks/magic_numbers.rs.
 magics:
     cargo run --quiet --package xtask -- magics
 
 # Compile the fuzz targets, with the stable toolchain: a change of the API they call shows here and not at the next `just fuzz`.
 fuzz-check:
-    cargo check --manifest-path lucena/fuzz/Cargo.toml --locked
+    cargo check --manifest-path fuzz/Cargo.toml --locked
 
-# Fuzzes a target of lucena/fuzz/ (reader, replay, main_line, import, fen, epd, san or uci) for the given seconds with the nightly of the fuzz dev shell; not a gate. The seeds of the target in lucena/fuzz/seeds/ start the corpus, or edwards's fixtures when it has none; a finding lands in lucena/fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and calls no unsafe code of ours.
+# Fuzzes a target of fuzz/ (reader, replay, main_line, import, fen, epd, san or uci) for the given seconds with the nightly of the fuzz dev shell; not a gate. The seeds of the target in fuzz/seeds/ start the corpus, or edwards's fixtures when it has none; a finding lands in fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and calls no unsafe code of ours.
 fuzz target seconds="600":
-    mkdir -p lucena/fuzz/corpus/{{target}}
-    nix develop .#fuzz --command cargo fuzz run --sanitizer {{ if target == "import" { "none" } else { "address" } }} --fuzz-dir lucena/fuzz {{target}} lucena/fuzz/corpus/{{target}} {{ if path_exists("lucena/fuzz/seeds/" + target) == "true" { "lucena/fuzz/seeds/" + target } else { "edwards/tests/fixtures" } }} -- -max_total_time={{seconds}} -timeout=10
+    mkdir -p fuzz/corpus/{{target}}
+    nix develop .#fuzz --command cargo fuzz run --sanitizer {{ if target == "import" { "none" } else { "address" } }} --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} {{ if path_exists("fuzz/seeds/" + target) == "true" { "fuzz/seeds/" + target } else { "crates/edwards/tests/fixtures" } }} -- -max_total_time={{seconds}} -timeout=10
 
 # The deterministic audit (docs/audit.md): writes audit/<date>-audit.md and .json.
 audit *arguments:
     cargo run --quiet --release --package xtask -- audit {{arguments}}
 
-# A dry run of publishing the three library crates: each packaged, and built from its package. Not a gate; it wants a clean tree (lucena/docs/releasing.md).
+# A dry run of publishing the three library crates: each packaged, and built from its package. Not a gate; it wants a clean tree (docs/releasing.md).
 publish-check:
     cargo publish --workspace --dry-run
 

@@ -15,9 +15,9 @@ The rules live in `.claude/rules/`, one file per topic, each stating what is man
 | [`documentation.md`](.claude/rules/documentation.md) | Docs describe the present; decisions; no hard wrap | everywhere |
 | [`code-search.md`](.claude/rules/code-search.md) | ast-grep and the LSP over text search | everywhere |
 | [`git.md`](.claude/rules/git.md) | Branches, commit titles, squashing, fast-forward merges | everywhere |
-| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `lucena/**`, `edwards/**`, `luigi/**`, `lucena-conformance/**`, `xtask/**` |
-| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `lucena/**`, `edwards/**`, `luigi/**` |
-| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `lucena/**`, `edwards/**` |
+| [`testing.md`](.claude/rules/testing.md) | Test first, against independent references; no weakened tests | `crates/lucena/**`, `crates/edwards/**`, `crates/luigi/**`, `lucena-conformance/**`, `xtask/**` |
+| [`api.md`](.claude/rules/api.md) | Names, errors, invariants and scope of the public API | `crates/lucena/**`, `crates/edwards/**`, `crates/luigi/**` |
+| [`performance.md`](.claude/rules/performance.md) | No allocation on hot paths, benchmarks, `unsafe` | `crates/lucena/**`, `crates/edwards/**` |
 
 ## Workflows
 
@@ -25,21 +25,21 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 
 ## Where the knowledge lives
 
-Each crate's documents live in its folder, lucena's in `lucena/`, which also holds those every crate shares (the design, the decisions, the changelog); the root holds what serves the whole workspace. A path in a document or a comment is written from the repository's root.
+`docs/` holds the documents the crates share; each crate's folder in `crates/` holds its README and what is its own (`crates/edwards/docs/main-line.md`). A path in a document or a comment is written from the repository's root.
 
 | Document | What it holds |
 |---|---|
 | [`README.md`](README.md) | The workspace: the state of each crate, the commands, the gates, the layout; each crate has its own `README.md` |
-| [`lucena/docs/scope.md`](lucena/docs/scope.md) | What lucena provides, and what it leaves out |
-| [`lucena/docs/design.md`](lucena/docs/design.md) | The architecture and the choices behind it |
-| [`lucena/docs/roadmap.md`](lucena/docs/roadmap.md) | The milestones |
-| [`lucena/docs/decisions/`](lucena/docs/decisions/) | The decision records |
-| [`lucena/docs/performance.md`](lucena/docs/performance.md) | How speed is measured, and the figures |
-| [`lucena/docs/releasing.md`](lucena/docs/releasing.md) | How a release is made, and what it freezes |
-| [`edwards/docs/main-line.md`](edwards/docs/main-line.md) | The main line of a game as text, and its hash: frozen |
-| [`lucena/CHANGELOG.md`](lucena/CHANGELOG.md) | The changes of the published crates' behaviour and API |
+| [`docs/scope.md`](docs/scope.md) | What lucena provides, and what it leaves out |
+| [`docs/design.md`](docs/design.md) | The architecture and the choices behind it |
+| [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
+| [`docs/decisions/`](docs/decisions/) | The decision records |
+| [`docs/performance.md`](docs/performance.md) | How speed is measured, and the figures |
+| [`docs/releasing.md`](docs/releasing.md) | How a release is made, and what it freezes |
+| [`crates/edwards/docs/main-line.md`](crates/edwards/docs/main-line.md) | The main line of a game as text, and its hash: frozen |
+| [`CHANGELOG.md`](CHANGELOG.md) | The changes of the published crates' behaviour and API |
 | [`docs/audit.md`](docs/audit.md) | The deterministic audit (`just audit`) |
-| [`lucena/NOTICE.md`](lucena/NOTICE.md) | The projects lucena takes ideas or code from |
+| [`crates/lucena/NOTICE.md`](crates/lucena/NOTICE.md) | The projects lucena takes ideas or code from |
 
 ## Commands
 

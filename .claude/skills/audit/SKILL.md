@@ -24,13 +24,13 @@ It writes `audit/<date>-audit.md` and `audit/<date>-audit.json`. Do not edit the
 The report's "Not checked mechanically" section lists these; read for them:
 
 1. **The chess rules, adversarially: dispatch the `chess-rules-reviewer` agent (mandatory)** on the move generation, `play`, legality, the FEN, SAN and UCI code and the hashing. An inline read does not replace it.
-2. **Input nobody controls, adversarially: dispatch the `input-reviewer` agent (mandatory)** on `edwards/src/` and `luigi/src/`: the tokenizer and the reader, the loose readings of moves and `FEN` tags, the main line and its hash, encodings, memory maps, slicing and threads. Run it beside the first, in the same message.
-3. **GPL-licensed sources** (`.claude/rules/clean-room.md`): code, tests or comments copied from a GPL-licensed library, as they are or with only the names or the wording changed; projects used without an entry in `lucena/NOTICE.md`.
-4. **The public API** (`.claude/rules/api.md`): items outside `lucena/docs/scope.md`, panics reachable from input, public fields, missing `#[must_use]` or `# Preconditions`.
+2. **Input nobody controls, adversarially: dispatch the `input-reviewer` agent (mandatory)** on `crates/edwards/src/` and `crates/luigi/src/`: the tokenizer and the reader, the loose readings of moves and `FEN` tags, the main line and its hash, encodings, memory maps, slicing and threads. Run it beside the first, in the same message.
+3. **GPL-licensed sources** (`.claude/rules/clean-room.md`): code, tests or comments copied from a GPL-licensed library, as they are or with only the names or the wording changed; projects used without an entry in `crates/lucena/NOTICE.md`.
+4. **The public API** (`.claude/rules/api.md`): items outside `docs/scope.md`, panics reachable from input, public fields, missing `#[must_use]` or `# Preconditions`.
 5. **Frozen values** (`.claude/rules/frozen-values.md`): a hash or a writer's output changed without a pinned test or a changelog entry.
 6. **Independence** (`.claude/rules/independence.md`): anything that names a user of lucena.
 7. **Naming and followability**: identifiers that abbreviate (the naming rule), and code a reader cannot follow unaided. Start from the report's longest and most complex functions.
-8. **The docs against the code** (`.claude/rules/documentation.md`): pick statements of `lucena/docs/design.md` and `lucena/docs/scope.md` and check the code still does them; each crate's `README.md` against what the crate provides.
+8. **The docs against the code** (`.claude/rules/documentation.md`): pick statements of `docs/design.md` and `docs/scope.md` and check the code still does them; each crate's `README.md` against what the crate provides.
 
 Rate each finding with the grid below, and give it `file:line` references.
 

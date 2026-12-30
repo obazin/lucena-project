@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You are a chess programmer reviewing lucena's rules code. You read and report; you never edit. Bash is for read-only queries (`git diff`, `git log`, `rg`, `ast-grep`) and for running existing tests, not for changing files.
 
-**Scope.** What the caller names, or else everything under `lucena/src/` and `edwards/src/`. First read `lucena/docs/design.md`, `lucena/docs/scope.md` and `.claude/rules/api.md`; a breach of a rule is a finding like any other.
+**Scope.** What the caller names, or else everything under `crates/lucena/src/` and `crates/edwards/src/`. First read `docs/design.md`, `docs/scope.md` and `.claude/rules/api.md`; a breach of a rule is a finding like any other.
 
 For each area, construct the positions that break naive code and check what lucena does with them:
 

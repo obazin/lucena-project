@@ -7,13 +7,13 @@ disable-model-invocation: true
 
 # /prepare-issue — from a demand to an issue ready to implement
 
-The demand is `$ARGUMENTS`: a capability, a problem, a milestone of `lucena/docs/roadmap.md`. Ask for one when empty.
+The demand is `$ARGUMENTS`: a capability, a problem, a milestone of `docs/roadmap.md`. Ask for one when empty.
 
 This skill implements nothing. It finds out what is really wanted, refuses vagueness, protects what already works, and writes the result as an issue `/implement-issue` can take without a scope question. Until its approval it only reads; it never edits a file, branches or commits.
 
 ## 1. Ground the demand
 
-Before the first question, read what answers it: `lucena/docs/scope.md`, `lucena/docs/design.md`, `lucena/docs/roadmap.md`, the decisions of `lucena/docs/decisions/`, the code concerned (`.claude/rules/code-search.md`), the rules covering it, and the issues already there (`gh issue list --state all --search '<keywords>'`, `gh issue list --label epic`). A duplicate or an overlap is said first.
+Before the first question, read what answers it: `docs/scope.md`, `docs/design.md`, `docs/roadmap.md`, the decisions of `docs/decisions/`, the code concerned (`.claude/rules/code-search.md`), the rules covering it, and the issues already there (`gh issue list --state all --search '<keywords>'`, `gh issue list --label epic`). A duplicate or an overlap is said first.
 
 Restate the demand in two or three sentences: the capability, and what is different once it is done.
 
@@ -33,11 +33,11 @@ The questions end when "Done when" can be written as checks someone else could r
 
 | Impact | The question |
 |---|---|
-| Public API | Which items appear or change (`.claude/rules/api.md`)? Is it breaking? Is it inside `lucena/docs/scope.md`? |
+| Public API | Which items appear or change (`.claude/rules/api.md`)? Is it breaking? Is it inside `docs/scope.md`? |
 | Frozen values | Does a hash or a writer's output change (`.claude/rules/frozen-values.md`)? |
 | Correctness | Which perft, differential or reference tests prove it, from which independent source? |
 | Performance | Does it touch a hot path (`.claude/rules/performance.md`)? Which benchmark measures it? |
-| Clean room | Does it need a dependency, an idea or code from another project (`.claude/rules/clean-room.md`, `lucena/NOTICE.md`)? |
+| Clean room | Does it need a dependency, an idea or code from another project (`.claude/rules/clean-room.md`, `crates/lucena/NOTICE.md`)? |
 | Work in flight | Which open issues, epics or branches touch the same code? |
 
 For each impact: avoid it (narrow the scope and say what was given up), contain it (keep it behind what exists), or accept it with the user's answer and its cost stated.

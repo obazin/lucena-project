@@ -27,8 +27,8 @@ Take the GitHub issue passed in `$ARGUMENTS` (a number with a leading `#`), impl
 
 - Enter plan mode (`EnterPlanMode`) and investigate read-only: the modules, types and tests the issue touches, the rules covering them (`CLAUDE.md` indexes them).
 - Break the work into discrete, independently committable steps; each step that adds logic names the test written first and the independent source of its expected values (`.claude/rules/testing.md`).
-- Name the public items added or changed and check them against `lucena/docs/scope.md` (`.claude/rules/api.md`); an item outside it is a question in the plan.
-- Name the benchmarks a hot-path change runs (`.claude/rules/performance.md`) and the reviewer it needs (`chess-rules-reviewer` for move generation, legality, notation or hashing; `input-reviewer` for what reads bytes from outside in `edwards/` or `luigi/`).
+- Name the public items added or changed and check them against `docs/scope.md` (`.claude/rules/api.md`); an item outside it is a question in the plan.
+- Name the benchmarks a hot-path change runs (`.claude/rules/performance.md`) and the reviewer it needs (`chess-rules-reviewer` for move generation, legality, notation or hashing; `input-reviewer` for what reads bytes from outside in `crates/edwards/` or `crates/luigi/`).
 - Present the plan with `ExitPlanMode` and wait for approval. Do not edit any file before.
 
 ## 3. Implement — one atomic commit per step
@@ -43,7 +43,7 @@ Track the work with `TaskCreate` / `TaskUpdate`, one task per step.
 
 ## 4. Review loop — at most three passes
 
-1. Run `/code-review high issue-<number>-<short-slug>` on the branch, and check that the files it reviewed are those of `git diff --name-only develop...HEAD`; if not, say so and stop. When the branch touches move generation, legality, notation or hashing, also dispatch the `chess-rules-reviewer` agent on it; when it touches what reads bytes from outside in `edwards/` or `luigi/`, the `input-reviewer` agent.
+1. Run `/code-review high issue-<number>-<short-slug>` on the branch, and check that the files it reviewed are those of `git diff --name-only develop...HEAD`; if not, say so and stop. When the branch touches move generation, legality, notation or hashing, also dispatch the `chess-rules-reviewer` agent on it; when it touches what reads bytes from outside in `crates/edwards/` or `crates/luigi/`, the `input-reviewer` agent.
 2. Triage every finding; fix every correctness bug and valid quality finding. A rejected finding goes in a list with its reason, not re-argued in later passes.
 3. Commit each fix where it belongs: a fixup of the step that wrote the code (`git commit --fixup=<sha>`), or its own commit titled with what it changes. Never a title that only says a review happened.
 4. Run the next pass. The loop ends when a pass finds nothing actionable, only nits or rejected findings, or after the third pass; then list what is still open, with your view of each.
@@ -51,7 +51,7 @@ Track the work with `TaskCreate` / `TaskUpdate`, one task per step.
 ## 5. Finish
 
 - Run every gate of `.claude/rules/quality-gates.md` (`just check`, and `just perft` when it applies). A failure is fixed and committed like a review fix.
-- Update `lucena/CHANGELOG.md`, `lucena/docs/design.md`, `lucena/docs/scope.md` and the `README.md` of each crate changed for what the issue changed (`.claude/rules/documentation.md`), and `lucena/docs/performance.md` for a measured hot path.
+- Update `CHANGELOG.md`, `docs/design.md`, `docs/scope.md` and the `README.md` of each crate changed for what the issue changed (`.claude/rules/documentation.md`), and `docs/performance.md` for a measured hot path.
 - Fold the fixups: `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash develop`; when a conflict's resolution is unclear, abort and ask.
 - Confirm `git status` is clean and `git log --oneline develop..HEAD` lists one commit per step plus standalone fixes.
 - Summarize: the branch, the commits, and how the change meets the issue's "done".

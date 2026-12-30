@@ -4,15 +4,15 @@ Chess libraries in Rust, MIT-licensed, for standard chess: the rules (`lucena`),
 
 ## Status
 
-The three library crates are released together, at one version: 0.1.0, the first (`lucena/CHANGELOG.md`).
+The three library crates are released together, at one version: 0.1.0, the first (`CHANGELOG.md`).
 
 | Crate | State |
 |---|---|
-| [`lucena`](lucena/README.md) | The board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`lucena/docs/performance.md`). |
-| [`edwards`](edwards/README.md) | The reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`edwards/docs/main-line.md`). |
-| [`luigi`](luigi/README.md) | Files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
+| [`lucena`](crates/lucena/README.md) | The board, positions, legal moves, play, the outcome of a game, FEN, EPD, SAN, UCI and the PolyGlot Zobrist hash. Checked by perft and by differential tests, and faster than shakmaty on every measured path (`docs/performance.md`). |
+| [`edwards`](crates/edwards/README.md) | The reader and its visitor, the replay of a main line, the reading of moves and `FEN` tags as stored games write them and, behind the feature `line-hash`, the main line of a game as text and its hash, both frozen (`crates/edwards/docs/main-line.md`). |
+| [`luigi`](crates/luigi/README.md) | Files opened whatever their encoding, their games cut where the reader finds them, tags and batches read by several threads. |
 
-Outside its scope, for good: chess variants and Chess960 (`lucena/docs/scope.md`).
+Outside its scope, for good: chess variants and Chess960 (`docs/scope.md`).
 
 ## Crates
 
@@ -44,11 +44,11 @@ Everything runs inside the dev shell (`direnv allow`, or `nix develop`), which p
 ```bash
 just check             # every gate: formatting, Clippy, tests, doc tests, rustdoc, dependency policy
 just perft             # the perft and conformance suites, optimised
-just bench             # the benchmarks (lucena/docs/performance.md)
+just bench             # the benchmarks (docs/performance.md)
 just audit             # the deterministic audit: writes audit/<date>-audit.md and .json
 just rules             # the rule checks alone
 just publish-check     # a dry run of publishing the three crates
-just fuzz reader       # fuzz a target of lucena/fuzz/ for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
+just fuzz reader       # fuzz a target of fuzz/ for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
 ```
 
 `just --list` lists them all.
@@ -85,12 +85,12 @@ docs/audit.md            # how the audit scores
 
 ## Where to look first
 
-- **`lucena/docs/scope.md`**: what lucena provides and what it leaves out.
-- **`lucena/docs/design.md`**: the architecture and the choices behind it; `lucena/docs/decisions/` holds one record per decision.
+- **`docs/scope.md`**: what lucena provides and what it leaves out.
+- **`docs/design.md`**: the architecture and the choices behind it; `docs/decisions/` holds one record per decision.
 - **`CLAUDE.md`**: the index of the mandatory rules in `.claude/rules/`, of the skills and agents, and of the documents. Read it before changing anything, with an agent or without.
-- **`lucena/docs/releasing.md`**: how a release is made, and what it freezes.
-- **`lucena/CHANGELOG.md`**: every change of the published crates' behaviour or API.
-- **`lucena/NOTICE.md`**: the projects lucena takes ideas or code from.
+- **`docs/releasing.md`**: how a release is made, and what it freezes.
+- **`CHANGELOG.md`**: every change of the published crates' behaviour or API.
+- **`crates/lucena/NOTICE.md`**: the projects lucena takes ideas or code from.
 
 ## Working with an agent
 

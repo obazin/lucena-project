@@ -221,7 +221,7 @@ pub(crate) fn consistency(ledger: &mut Vec<LedgerEntry>) -> Result<usize, String
                 "cargo",
                 "deny",
                 "--manifest-path",
-                "lucena/fuzz/Cargo.toml",
+                "fuzz/Cargo.toml",
                 "check",
                 "licenses",
                 "bans",

@@ -1,8 +1,8 @@
 ---
 paths:
-    - 'lucena/**'
-    - 'edwards/**'
-    - 'luigi/**'
+    - 'crates/lucena/**'
+    - 'crates/edwards/**'
+    - 'crates/luigi/**'
     - 'lucena-conformance/**'
     - 'xtask/**'
 ---

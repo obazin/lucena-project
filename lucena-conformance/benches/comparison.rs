@@ -1,4 +1,4 @@
-//! The same work on lucena, shakmaty and chess, on the same machine (`lucena/docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
+//! The same work on lucena, shakmaty and chess, on the same machine (`docs/performance.md`): perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, their moves played after a legality check, written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -253,7 +253,7 @@ fn prepared() -> Prepared {
             let chess_move_of_chess =
                 ChessMove::from_str(&uci).unwrap_or_else(|error| panic!("chess refuses {uci}: {error}"));
             assert!(chess.legal(chess_move_of_chess), "chess refuses {uci} at {fen}");
-            // chess refuses the promotions with capture d7xc8 of position 5 (lucena/docs/performance.md); any other SAN it reads to the move.
+            // chess refuses the promotions with capture d7xc8 of position 5 (docs/performance.md); any other SAN it reads to the move.
             match ChessMove::from_san(&chess, &san) {
                 Ok(read) => assert_eq!(read, chess_move_of_chess, "chess's reading of {san} at {fen}"),
                 Err(_) => assert!(san.starts_with("dxc8="), "chess refuses {san} at {fen}"),

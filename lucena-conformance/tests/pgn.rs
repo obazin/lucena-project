@@ -1,4 +1,4 @@
-//! lucena's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures, and its replayer against shakmaty on the corpus and on the fixtures with no fault (`lucena/docs/design.md`, Conformance).
+//! lucena's PGN reader against pgn-reader, on a corpus of real games and on the reader's quirk fixtures, and its replayer against shakmaty on the corpus and on the fixtures with no fault (`docs/design.md`, Conformance).
 //!
 //! Each library reads the same bytes through a visitor recording what it is given, as one list of events per game: tags with their raw values, the start of the movetext, each move written in the standard's form, NAGs, comments, variations, results. On the corpus the lists must be equal, game by game; on the quirk fixtures, the stream of all their games' events, lucena's faults counted rather than compared, since pgn-reader reports none. Where the two libraries part ways by design, the difference is resolved from the PGN standard and recorded below with its reason. Release builds (`just perft`) read the whole corpus, debug builds its first games.
 //!
@@ -29,71 +29,83 @@ const GAMES: usize = if cfg!(debug_assertions) { 500 } else { CORPUS_GAMES };
 const QUIRK_FIXTURES: [(&str, &[u8]); 20] = [
     (
         "adjacent-games.pgn",
-        include_bytes!("../../edwards/tests/fixtures/adjacent-games.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/adjacent-games.pgn"),
     ),
     (
         "byte-order-mark.pgn",
-        include_bytes!("../../edwards/tests/fixtures/byte-order-mark.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/byte-order-mark.pgn"),
     ),
     (
         "comments.pgn",
-        include_bytes!("../../edwards/tests/fixtures/comments.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/comments.pgn"),
     ),
     (
         "errors/invalid-nag.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/invalid-nag.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/invalid-nag.pgn"),
     ),
     (
         "errors/invalid-san.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/invalid-san.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/invalid-san.pgn"),
     ),
     (
         "errors/malformed-tag.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/malformed-tag.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/malformed-tag.pgn"),
     ),
     (
         "errors/result-in-variation.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/result-in-variation.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/result-in-variation.pgn"),
     ),
     (
         "errors/unclosed-variation.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/unclosed-variation.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/unclosed-variation.pgn"),
     ),
     (
         "errors/unmatched-closing-parenthesis.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/unmatched-closing-parenthesis.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/unmatched-closing-parenthesis.pgn"),
     ),
     (
         "errors/unterminated-comment.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/unterminated-comment.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/unterminated-comment.pgn"),
     ),
     (
         "errors/unterminated-tag-value.pgn",
-        include_bytes!("../../edwards/tests/fixtures/errors/unterminated-tag-value.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/errors/unterminated-tag-value.pgn"),
     ),
-    ("glyphs.pgn", include_bytes!("../../edwards/tests/fixtures/glyphs.pgn")),
+    (
+        "glyphs.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/glyphs.pgn"),
+    ),
     (
         "missing-result.pgn",
-        include_bytes!("../../edwards/tests/fixtures/missing-result.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/missing-result.pgn"),
     ),
-    ("moves.pgn", include_bytes!("../../edwards/tests/fixtures/moves.pgn")),
-    ("nags.pgn", include_bytes!("../../edwards/tests/fixtures/nags.pgn")),
+    (
+        "moves.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/moves.pgn"),
+    ),
+    (
+        "nags.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/nags.pgn"),
+    ),
     (
         "no-tags.pgn",
-        include_bytes!("../../edwards/tests/fixtures/no-tags.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/no-tags.pgn"),
     ),
     (
         "punctuation.pgn",
-        include_bytes!("../../edwards/tests/fixtures/punctuation.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/punctuation.pgn"),
     ),
     (
         "results.pgn",
-        include_bytes!("../../edwards/tests/fixtures/results.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/results.pgn"),
     ),
-    ("tags.pgn", include_bytes!("../../edwards/tests/fixtures/tags.pgn")),
+    (
+        "tags.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/tags.pgn"),
+    ),
     (
         "variations.pgn",
-        include_bytes!("../../edwards/tests/fixtures/variations.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/variations.pgn"),
     ),
 ];
 
@@ -801,50 +813,56 @@ fn the_corpus_replays_as_shakmaty_plays_it() {
 const REPLAYED_FIXTURES: [(&str, &[u8]); 14] = [
     (
         "replay/rules.pgn",
-        include_bytes!("../../edwards/tests/fixtures/replay/rules.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/replay/rules.pgn"),
     ),
     ("annotated.pgn", include_bytes!("fixtures/annotated.pgn")),
     (
         "replay/punctuation.pgn",
-        include_bytes!("../../edwards/tests/fixtures/replay/punctuation.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/replay/punctuation.pgn"),
     ),
     (
         "replay/standard-example.pgn",
-        include_bytes!("../../edwards/tests/fixtures/replay/standard-example.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/replay/standard-example.pgn"),
     ),
     (
         "replay/variation.pgn",
-        include_bytes!("../../edwards/tests/fixtures/replay/variation.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/replay/variation.pgn"),
     ),
     (
         "replay/fen-start.pgn",
-        include_bytes!("../../edwards/tests/fixtures/replay/fen-start.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/replay/fen-start.pgn"),
     ),
     (
         "variations.pgn",
-        include_bytes!("../../edwards/tests/fixtures/variations.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/variations.pgn"),
     ),
     (
         "results.pgn",
-        include_bytes!("../../edwards/tests/fixtures/results.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/results.pgn"),
     ),
     (
         "missing-result.pgn",
-        include_bytes!("../../edwards/tests/fixtures/missing-result.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/missing-result.pgn"),
     ),
     (
         "comments.pgn",
-        include_bytes!("../../edwards/tests/fixtures/comments.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/comments.pgn"),
     ),
     (
         "no-tags.pgn",
-        include_bytes!("../../edwards/tests/fixtures/no-tags.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/no-tags.pgn"),
     ),
-    ("nags.pgn", include_bytes!("../../edwards/tests/fixtures/nags.pgn")),
-    ("tags.pgn", include_bytes!("../../edwards/tests/fixtures/tags.pgn")),
+    (
+        "nags.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/nags.pgn"),
+    ),
+    (
+        "tags.pgn",
+        include_bytes!("../../crates/edwards/tests/fixtures/tags.pgn"),
+    ),
     (
         "byte-order-mark.pgn",
-        include_bytes!("../../edwards/tests/fixtures/byte-order-mark.pgn"),
+        include_bytes!("../../crates/edwards/tests/fixtures/byte-order-mark.pgn"),
     ),
 ];
 

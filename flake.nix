@@ -33,7 +33,7 @@
         # A nightly for cargo-fuzz, which needs the sanitizers and
         # coverage instrumentation of unstable rustc: pinned by date and by
         # the hash of its manifest, as the stable pin is, and used only by
-        # the fuzz shell (`just fuzz`, lucena/fuzz/).
+        # the fuzz shell (`just fuzz`, fuzz/).
         nightly = lib.mkToolchain {
           file = builtins.toFile "rust-toolchain.toml" ''
             [toolchain]
@@ -73,7 +73,7 @@
       project
       // {
         # The fuzz shell (`nix develop .#fuzz`): the nightly and cargo-fuzz,
-        # for the targets of lucena/fuzz/; the stable pin stays the project's.
+        # for the targets of fuzz/; the stable pin stays the project's.
         devShells = project.devShells // {
           fuzz = lib.mkRustShell {
             name = "lucena-fuzz";

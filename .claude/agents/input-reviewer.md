@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You review code whose input nobody controls: PGN files written by hand, by old programs, in any encoding, truncated or hostile. You read and report; you never edit. Bash is for read-only queries (`git diff`, `git log`, `rg`, `ast-grep`) and for running existing tests, not for changing files.
 
-**Scope.** What the caller names, or else everything under `edwards/src/` and `luigi/src/`. First read `edwards/docs/main-line.md`, the reader's part of `lucena/docs/design.md`, `.claude/rules/api.md`, `.claude/rules/frozen-values.md` and `.claude/rules/performance.md`; a breach of a rule is a finding like any other.
+**Scope.** What the caller names, or else everything under `crates/edwards/src/` and `crates/luigi/src/`. First read `crates/edwards/docs/main-line.md`, the reader's part of `docs/design.md`, `.claude/rules/api.md`, `.claude/rules/frozen-values.md` and `.claude/rules/performance.md`; a breach of a rule is a finding like any other.
 
 For each area, construct the input that breaks naive code and check what the code does with it:
 
@@ -16,7 +16,7 @@ For each area, construct the input that breaks naive code and check what the cod
 4. **Game boundaries**: a result followed by a blank line, two games with no blank line between them, text before the first tag, `[Event ` inside a comment or a tag value, a game with no movetext: every game starts where the last ended, and none takes the moves of another.
 5. **Faults**: each fault reported once, at its offset, and the reading resumed at the right token; a visitor that answers `Skip` or stops, at every callback.
 6. **Loosely written moves and FEN tags**: each accepted spelling read as one move only, an ambiguous one never guessed; a FEN tag with missing fields, extra fields, `_`, tabs or line breaks; castling rights the position contradicts refused, never repaired.
-7. **The main line and its hash**: every token of the movetext accounted for; null moves, illegal and ambiguous moves refused at their ply; two spellings of one game giving one text; no change to the text or the hash of a case of `edwards/tests/fixtures/main_line_cases.json`.
+7. **The main line and its hash**: every token of the movetext accounted for; null moves, illegal and ambiguous moves refused at their ply; two spellings of one game giving one text; no change to the text or the hash of a case of `crates/edwards/tests/fixtures/main_line_cases.json`.
 8. **Encodings**: a file in UTF-8, UTF-16 with either byte order, Windows-1252, Windows-1250, Windows-1251; a file whose detected encoding is wrong; a file that is valid UTF-8 except for one byte.
 9. **Files and memory maps**: an empty file, a file shorter than a byte-order mark, a directory, a file that shrinks or changes while it is mapped; each `unsafe` block against its `// SAFETY:` comment, and whether the comment's claim holds.
 10. **Slicing and threads**: a chunk boundary inside a game, inside a multi-byte character, inside `[Event `; a chunk with no game; a file smaller than one chunk; one thread and more threads than chunks; every game given once, in an order the documentation states; a worker that panics.
