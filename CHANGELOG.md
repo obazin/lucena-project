@@ -4,6 +4,7 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `Position::legal_moves_within`, the legal moves from a set of squares to a set of squares, and `Position::legal_captures`, those that capture, en passant included: each generated without the other moves (decision 0024).
 - `Position::is_legal`, and so `Position::play`, judge a move by itself instead of generating the moves of its piece: the same answers, faster (`docs/performance.md`).
 - `Moves` overrides `Iterator::fold`: `for_each`, `sum` and the other methods built on it walk the legal moves faster than a `for` loop, in the same order.
 
