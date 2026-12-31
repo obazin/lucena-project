@@ -62,6 +62,29 @@ pub enum Suffix {
     Checkmate,
 }
 
+impl Suffix {
+    /// The sign of the move that led to `position` (PGN standard, section 8.2.3.5): [`Suffix::Checkmate`] when the side to move is in check without a legal move, [`Suffix::Check`] when it is in check with one, and `None` when it is not in check, stalemate included. Any position has an answer.
+    ///
+    /// ```
+    /// use lucena::{Position, Suffix};
+    ///
+    /// let fools_mate = Position::from_fen("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")?;
+    /// assert_eq!(Suffix::of(&fools_mate), Some(Suffix::Checkmate));
+    /// assert_eq!(Suffix::of(&Position::starting()), None);
+    /// # Ok::<(), lucena::FenError>(())
+    /// ```
+    #[must_use]
+    pub fn of(position: &Position) -> Option<Suffix> {
+        if !position.is_check() {
+            None
+        } else if position.has_legal_move() {
+            Some(Suffix::Check)
+        } else {
+            Some(Suffix::Checkmate)
+        }
+    }
+}
+
 impl San {
     /// Reads a SAN to the letter of the PGN standard, section 8.2.3: `e4`, `exd5`, `Nbd7`, `R1a3`, `Qh4xe1`, `e8=Q`, `O-O`, `O-O-O`, each with at most one `+` or `#` after it.
     ///
@@ -155,6 +178,32 @@ impl San {
     /// `chess_move` is legal in `position`, as one of its [`Position::legal_moves`]; debug builds check it. Given another move, the SAN is written for it without regard to legality, and nothing panics.
     #[must_use]
     pub fn from_move(position: &Position, chess_move: Move) -> San {
+        let san = San::from_move_without_suffix(position, chess_move);
+        san.with_suffix(Suffix::of(&position.play_unchecked(chess_move)))
+    }
+
+    /// The SAN of a legal move of `position`, as [`San::from_move`] writes it but without its `+` or `#`: the move is not played to find whether it checks.
+    ///
+    /// [`San::suffix`] is `None` on it whatever the move does, so that `None` does not say that the move gives no check. When the move checks or mates, its text is not the PGN standard's export form, which writes the sign (section 8.2.3.5); [`Suffix::of`] gives the sign from the position after the move, and [`San::with_suffix`] adds it.
+    ///
+    /// ```
+    /// use lucena::{Position, San, Suffix, Uci};
+    ///
+    /// let position = Position::from_fen("6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1")?;
+    /// let mate = Uci::parse("a1a8")?.to_move(&position)?;
+    /// let san = San::from_move_without_suffix(&position, mate);
+    /// assert_eq!(san.to_string(), "Ra8");
+    ///
+    /// let after = position.play(mate)?;
+    /// assert_eq!(san.with_suffix(Suffix::of(&after)).to_string(), "Ra8#");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Preconditions
+    ///
+    /// `chess_move` is legal in `position`, as one of its [`Position::legal_moves`]; debug builds check it. Given another move, the SAN is written for it without regard to legality, and nothing panics.
+    #[must_use]
+    pub fn from_move_without_suffix(position: &Position, chess_move: Move) -> San {
         debug_assert!(
             position.is_legal(chess_move),
             "{chess_move:?} is not legal in {}",
@@ -180,15 +229,25 @@ impl San {
                 promotion: chess_move.promotion(),
             }
         };
-        let after = position.play_unchecked(chess_move);
-        let suffix = if !after.is_check() {
-            None
-        } else if after.has_legal_move() {
-            Some(Suffix::Check)
-        } else {
-            Some(Suffix::Checkmate)
-        };
-        San { movement, suffix }
+        San { movement, suffix: None }
+    }
+
+    /// The same SAN with `suffix` in place of its own; `None` removes it.
+    ///
+    /// ```
+    /// use lucena::{San, Suffix};
+    ///
+    /// let check = San::parse("Qh7+")?;
+    /// assert_eq!(check.with_suffix(Some(Suffix::Checkmate)).to_string(), "Qh7#");
+    /// assert_eq!(check.with_suffix(None).to_string(), "Qh7");
+    /// # Ok::<(), lucena::SanSyntaxError>(())
+    /// ```
+    #[must_use]
+    pub const fn with_suffix(self, suffix: Option<Suffix>) -> San {
+        San {
+            movement: self.movement,
+            suffix,
+        }
     }
 
     /// The legal move of `position` this SAN names, its `x` agreeing with whether the move captures, en passant included; its suffix is not looked at (decision 0008).
@@ -1051,6 +1110,119 @@ mod tests {
         ];
         for (fen, text, expected) in cases {
             assert_eq!(converted(fen, text), expected, "{text} in {fen}");
+        }
+    }
+
+    /// The sign is the one of the position after the move (PGN standard, section 8.2.3.5), whatever gives the check: the piece moved, a rook that castles, a promoted piece, a line an en passant capture opens, two pieces at once. Stalemate has none.
+    #[test]
+    fn the_sign_is_asked_of_the_position_after_the_move() {
+        for (fen, origin, destination, promotion, bare, sign) in [
+            (
+                "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
+                Square::A1,
+                Square::A8,
+                None,
+                "Ra8",
+                Some(Suffix::Check),
+            ),
+            (
+                "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1",
+                Square::A1,
+                Square::A8,
+                None,
+                "Ra8",
+                Some(Suffix::Checkmate),
+            ),
+            (
+                "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1",
+                Square::F1,
+                Square::F7,
+                None,
+                "Qf7",
+                None,
+            ),
+            (
+                "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+                Square::E1,
+                Square::G1,
+                None,
+                "O-O",
+                Some(Suffix::Check),
+            ),
+            (
+                "6k1/P4ppp/8/8/8/8/8/4K3 w - - 0 1",
+                Square::A7,
+                Square::A8,
+                Some(Role::Queen),
+                "a8=Q",
+                Some(Suffix::Checkmate),
+            ),
+            (
+                "4k3/8/8/3pP3/8/8/8/K3R3 w - d6 0 1",
+                Square::E5,
+                Square::D6,
+                None,
+                "exd6",
+                Some(Suffix::Check),
+            ),
+            (
+                "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
+                Square::A1,
+                Square::A7,
+                None,
+                "Ra7",
+                None,
+            ),
+            (
+                "4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1",
+                Square::E4,
+                Square::F6,
+                None,
+                "Nf6",
+                Some(Suffix::Check),
+            ),
+            (
+                "3qkr2/3p1p2/8/8/4N3/8/8/4RK2 w - - 0 1",
+                Square::E4,
+                Square::F6,
+                None,
+                "Nf6",
+                Some(Suffix::Checkmate),
+            ),
+        ] {
+            let position = Position::from_fen(fen).expect(fen);
+            let chess_move = position
+                .legal_moves()
+                .iter()
+                .find(|found| {
+                    (found.origin(), found.destination(), found.promotion()) == (origin, destination, promotion)
+                })
+                .expect(fen);
+            let without = San::from_move_without_suffix(&position, chess_move);
+            assert_eq!((without.to_string().as_str(), without.suffix()), (bare, None), "{fen}");
+            let after = position.play_unchecked(chess_move);
+            assert_eq!(Suffix::of(&after), sign, "{fen}");
+            assert_eq!(
+                without.with_suffix(sign),
+                San::from_move(&position, chess_move),
+                "{fen}"
+            );
+        }
+        let stalemate = Position::from_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").expect("a stalemate");
+        assert!(stalemate.is_stalemate());
+        assert_eq!(Suffix::of(&stalemate), None);
+    }
+
+    /// A SAN's sign is replaced or taken away, and nothing else changes.
+    #[test]
+    fn the_sign_of_a_san_is_replaced_and_removed() {
+        for text in ["Nbd7", "exd5", "fxg1=Q", "O-O-O"] {
+            let san = |sign: &str| San::parse(&format!("{text}{sign}")).expect(text);
+            for sign in ["", "+", "#"] {
+                assert_eq!(san(sign).with_suffix(None), san(""), "{text}{sign}");
+                assert_eq!(san(sign).with_suffix(Some(Suffix::Check)), san("+"), "{text}{sign}");
+                assert_eq!(san(sign).with_suffix(Some(Suffix::Checkmate)), san("#"), "{text}{sign}");
+            }
         }
     }
 }
