@@ -4,10 +4,12 @@
 
 mod list;
 mod piece;
+mod sets;
 mod walk;
 
 pub use list::{MoveList, Moves};
 pub use piece::{PieceMoves, PieceMovesIterator};
+pub(crate) use sets::SetSink;
 
 use crate::{CastlingSide, File, Role, Square};
 use core::fmt::{self, Debug, Formatter};

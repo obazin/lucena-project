@@ -2,41 +2,16 @@
 //!
 //! A [`MoveList`] holds sets of destinations and not moves (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): move generation fills it, counting it builds no move, and [`Moves`] builds each [`Move`] as it is walked.
 
+use super::sets::{Entry, PLAIN, PROMOTING, STEPPING, SetSink, TAKING_EN_PASSANT, UNUSED};
 use super::walk::{RoleSets, SetWalk};
 use super::{Move, PROMOTIONS, PieceMoves, role_bits};
-use crate::{Bitboard, Board, Role, Square};
+use crate::{Board, Role, Square};
 use core::fmt::{self, Debug, Formatter};
 use core::iter::FusedIterator;
 use core::slice;
 
 /// The most entries a list holds (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): a side has at most 16 pieces (decision 0003). Each piece other than a pawn, and each pinned pawn, takes one entry. The unpinned pawns take at most 7 together: an advance of one square and a capture on each side, each split into a promoting entry and another, and an advance of two squares, which never promotes; and at most 4 for each pawn. Each en passant capture takes one, at most 2. With `free` unpinned pawns that is at most 16 − free + min(7, 4 × free) + 2, which is largest, 23, at two.
 const CAPACITY: usize = 23;
-
-/// What an entry's destinations are, as flags: plain moves (none), promotions (four moves a destination), an en passant capture, and moves of pawns whose origins are found from the destination by the entry's step. A king's entry holds its castlings too, as its moves of two files.
-const PLAIN: u8 = 0;
-pub(super) const PROMOTING: u8 = 1;
-pub(super) const TAKING_EN_PASSANT: u8 = 2;
-pub(super) const STEPPING: u8 = 4;
-
-/// One piece of the side to move and the squares it may go to, or pawns that all move by the same step: 16 bytes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Entry {
-    pub(super) destinations: Bitboard,
-    pub(super) origin: Square,
-    pub(super) role: Role,
-    pub(super) kind: u8,
-    // For a stepping entry, the destination's index minus the origin's, modulo 256.
-    pub(super) step: u8,
-}
-
-/// The value of the entries not in use: all zero bytes, so that a new list is cheap to make.
-const UNUSED: Entry = Entry {
-    destinations: Bitboard::EMPTY,
-    origin: Square::A1,
-    role: Role::Pawn,
-    kind: PLAIN,
-    step: 0,
-};
 
 /// The legal moves of a position, held on the stack as each piece's set of destinations.
 ///
@@ -73,33 +48,6 @@ impl MoveList {
         }
     }
 
-    /// Adds an entry, unless it has no destination.
-    ///
-    /// # Preconditions
-    ///
-    /// The list is not full: generation adds one entry per piece and per en passant capture, at most [`CAPACITY`].
-    fn push(&mut self, origin: Square, role: Role, destinations: Bitboard, kind: u8, step: u8) {
-        if destinations.is_empty() {
-            return;
-        }
-        debug_assert!(usize::from(self.count) < CAPACITY, "more than {CAPACITY} entries");
-        if let Some(slot) = self.entries.get_mut(usize::from(self.count)) {
-            *slot = Entry {
-                destinations,
-                origin,
-                role,
-                kind,
-                step,
-            };
-            self.count += 1;
-        }
-    }
-
-    /// Adds the moves of the piece of `role` on `origin` to `destinations`; for the king, a move of two files is castling.
-    pub(crate) fn push_moves(&mut self, origin: Square, role: Role, destinations: Bitboard) {
-        self.push(origin, role, destinations, PLAIN, 0);
-    }
-
     /// Adds the moves of one piece, those of the board the list is made on.
     pub(crate) fn push_piece(&mut self, moves: PieceMoves<'_>) {
         let (origin, role, destinations) = (moves.origin(), moves.role(), moves.destinations());
@@ -113,38 +61,6 @@ impl MoveList {
         } else {
             self.push_moves(origin, role, destinations);
         }
-    }
-
-    /// Adds the pawn's moves from `origin` to `destinations` on the last rank, each as its four promotions.
-    pub(crate) fn push_promotions(&mut self, origin: Square, destinations: Bitboard) {
-        self.push(origin, Role::Pawn, destinations, PROMOTING, 0);
-    }
-
-    /// Adds the moves of pawns to `destinations`, each from the square `step` indexes before it (8 for White's advance of one square, −8 for Black's).
-    pub(crate) fn push_pawn_moves(&mut self, destinations: Bitboard, step: i8) {
-        self.push(Square::A1, Role::Pawn, destinations, STEPPING, step.cast_unsigned());
-    }
-
-    /// Adds the moves of pawns to `destinations` on the last rank, each from the square `step` indexes before it, and each as its four promotions.
-    pub(crate) fn push_pawn_promotions(&mut self, destinations: Bitboard, step: i8) {
-        self.push(
-            Square::A1,
-            Role::Pawn,
-            destinations,
-            STEPPING | PROMOTING,
-            step.cast_unsigned(),
-        );
-    }
-
-    /// Adds the en passant capture of the pawn on `origin` to `destination`.
-    pub(crate) fn push_en_passant(&mut self, origin: Square, destination: Square) {
-        self.push(
-            origin,
-            Role::Pawn,
-            Bitboard::EMPTY.with(destination),
-            TAKING_EN_PASSANT,
-            0,
-        );
     }
 
     /// The entries in use.
@@ -200,31 +116,31 @@ impl MoveList {
 
     /// The move of `entry` to `destination`, promoting to `promotion` when the entry promotes, its captured role read from the board.
     fn build(&self, entry: &Entry, destination: Square, promotion: Role) -> Move {
-        build(
-            entry,
-            destination,
-            role_bits(self.board.role_at(destination)),
-            promotion,
-        )
+        let captured = role_bits(self.board.role_at(destination));
+        let origin = origin(entry, destination);
+        match entry.kind {
+            PLAIN if entry.role == Role::King && origin.file().index().abs_diff(destination.file().index()) == 2 => {
+                Move::castling(origin, destination)
+            }
+            PLAIN | STEPPING => Move::capturing_bits(origin, destination, entry.role, captured, None),
+            TAKING_EN_PASSANT => Move::en_passant(origin, destination),
+            _ => Move::capturing_bits(origin, destination, Role::Pawn, captured, Some(promotion)),
+        }
     }
 }
 
-/// The move of `entry` to `destination`, capturing the role `captured` gives the bits of, promoting to `promotion` when the entry promotes.
-fn build(entry: &Entry, destination: Square, captured: u8, promotion: Role) -> Move {
-    match entry.kind {
-        PLAIN if entry.role == Role::King && entry.origin.file().index().abs_diff(destination.file().index()) == 2 => {
-            Move::castling(entry.origin, destination)
+impl SetSink for MoveList {
+    /// Keeps the set as an entry.
+    ///
+    /// # Preconditions
+    ///
+    /// The list is not full: generation adds one entry per piece and per en passant capture, at most [`CAPACITY`].
+    fn push(&mut self, entry: Entry) {
+        debug_assert!(usize::from(self.count) < CAPACITY, "more than {CAPACITY} entries");
+        if let Some(slot) = self.entries.get_mut(usize::from(self.count)) {
+            *slot = entry;
+            self.count += 1;
         }
-        PLAIN => Move::capturing_bits(entry.origin, destination, entry.role, captured, None),
-        STEPPING => Move::capturing_bits(origin(entry, destination), destination, Role::Pawn, captured, None),
-        TAKING_EN_PASSANT => Move::en_passant(entry.origin, destination),
-        _ => Move::capturing_bits(
-            origin(entry, destination),
-            destination,
-            Role::Pawn,
-            captured,
-            Some(promotion),
-        ),
     }
 }
 
@@ -323,6 +239,7 @@ impl Debug for MoveList {
 #[cfg(test)]
 mod tests {
     use super::MoveList;
+    use crate::moves::sets::SetSink;
     use crate::moves::{Move, PROMOTIONS};
     use crate::{Bitboard, Role, Square};
 

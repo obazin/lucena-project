@@ -6,6 +6,7 @@ use crate::attacks::{
     attackers, attackers_through, between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks,
     queen_attacks, rook_attacks,
 };
+use crate::moves::SetSink;
 use crate::{Bitboard, Board, CastlingSide, Color, File, MoveList, Piece, Position, Rank, Role, Square};
 
 mod existence;
@@ -81,13 +82,13 @@ impl Position {
     }
 }
 
-/// Adds the legal moves of `position` from a square of `origins` to a square of `destinations` to `list`.
+/// Adds the legal moves of `position` from a square of `origins` to a square of `destinations` to `sink`.
 #[expect(
     clippy::inline_always,
     reason = "the full generation is this one with every square, which costs it nothing only once inlined there (just performance)"
 )]
 #[inline(always)]
-fn generate(position: &Position, origins: Bitboard, destinations: Bitboard, list: &mut MoveList) {
+fn generate(position: &Position, origins: Bitboard, destinations: Bitboard, sink: &mut impl SetSink) {
     let board = position.board_reference();
     let mover = position.side_to_move();
     // A position always has a king of each side: validation checks it.
@@ -100,7 +101,7 @@ fn generate(position: &Position, origins: Bitboard, destinations: Bitboard, list
         if checkers.is_empty() {
             king_reach |= castling_destinations(position, board, king, mover, destinations);
         }
-        list.push_moves(king, Role::King, king_reach);
+        sink.push_moves(king, Role::King, king_reach);
     }
     if checkers.count() > 1 {
         return;
@@ -122,24 +123,24 @@ fn generate(position: &Position, origins: Bitboard, destinations: Bitboard, list
     };
     let ours = board.by_color(mover) & origins;
     for origin in board.by_role(Role::Knight) & ours & !pinned {
-        list.push_moves(origin, Role::Knight, knight_attacks(origin) & targets);
+        sink.push_moves(origin, Role::Knight, knight_attacks(origin) & targets);
     }
     for origin in board.by_role(Role::Bishop) & ours {
-        list.push_moves(origin, Role::Bishop, bishop_attacks(origin, occupied) & allowed(origin));
+        sink.push_moves(origin, Role::Bishop, bishop_attacks(origin, occupied) & allowed(origin));
     }
     for origin in board.by_role(Role::Rook) & ours {
-        list.push_moves(origin, Role::Rook, rook_attacks(origin, occupied) & allowed(origin));
+        sink.push_moves(origin, Role::Rook, rook_attacks(origin, occupied) & allowed(origin));
     }
     for origin in board.by_role(Role::Queen) & ours {
-        list.push_moves(origin, Role::Queen, queen_attacks(origin, occupied) & allowed(origin));
+        sink.push_moves(origin, Role::Queen, queen_attacks(origin, occupied) & allowed(origin));
     }
     let pawns = board.by_role(Role::Pawn) & ours;
-    pawn_moves(board, king, mover, pawns, targets, pinned, list);
+    pawn_moves(board, king, mover, pawns, targets, pinned, sink);
     if position
         .en_passant_square()
         .is_some_and(|square| destinations.contains(square))
     {
-        en_passant_moves(position, board, king, origins, list);
+        en_passant_moves(position, board, king, origins, sink);
     }
 }
 
@@ -183,12 +184,12 @@ impl Masks {
 }
 
 /// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1), by a pawn of `origins`, that leave the mover's king safe.
-fn en_passant_moves(position: &Position, board: &Board, king: Square, origins: Bitboard, list: &mut MoveList) {
+fn en_passant_moves(position: &Position, board: &Board, king: Square, origins: Bitboard, sink: &mut impl SetSink) {
     let Some(destination) = position.en_passant_square() else {
         return;
     };
     for origin in legal_en_passant_origins(position, board, king, position.side_to_move(), origins) {
-        list.push_en_passant(origin, destination);
+        sink.push_en_passant(origin, destination);
     }
 }
 
@@ -290,10 +291,10 @@ fn pawn_moves(
     pawns: Bitboard,
     targets: Bitboard,
     pinned: Bitboard,
-    list: &mut MoveList,
+    sink: &mut impl SetSink,
 ) {
     for origin in pawns & pinned {
-        one_pawn_moves(board, mover, origin, line(king, origin) & targets, list);
+        one_pawn_moves(board, mover, origin, line(king, origin) & targets, sink);
     }
     let last_rank = Bitboard::from_rank(if mover == Color::White {
         Rank::Eighth
@@ -302,8 +303,8 @@ fn pawn_moves(
     });
     for (destinations, step) in free_pawn_steps(board, mover, pawns & !pinned) {
         let destinations = destinations & targets;
-        list.push_pawn_moves(destinations & !last_rank, step);
-        list.push_pawn_promotions(destinations & last_rank, step);
+        sink.push_pawn_moves(destinations & !last_rank, step);
+        sink.push_pawn_promotions(destinations & last_rank, step);
     }
 }
 
@@ -342,7 +343,7 @@ fn free_pawn_steps(board: &Board, mover: Color, free: Bitboard) -> [(Bitboard, i
 }
 
 /// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's, along its pin line.
-fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard, list: &mut MoveList) {
+fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard, sink: &mut impl SetSink) {
     let last_but_one = if mover == Color::White {
         Rank::Seventh
     } else {
@@ -350,9 +351,9 @@ fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard
     };
     let reach = one_pawn_reach(board, mover, origin) & allowed;
     if origin.rank() == last_but_one {
-        list.push_promotions(origin, reach);
+        sink.push_promotions(origin, reach);
     } else {
-        list.push_moves(origin, Role::Pawn, reach);
+        sink.push_moves(origin, Role::Pawn, reach);
     }
 }
 

@@ -2,7 +2,7 @@
 //!
 //! What the moves share is settled once, when the set is reached ([`SetWalk::of`]), and each move then costs the same few instructions whatever its set: a caller's loop asks for the moves one by one, and what it asks again at every move it pays at every move. The role each move captures is read from [`RoleSets`].
 
-use super::list::{Entry, PROMOTING, STEPPING, TAKING_EN_PASSANT};
+use super::sets::{Entry, PROMOTING, STEPPING, TAKING_EN_PASSANT};
 use super::{Move, PROMOTIONS};
 use crate::{Bitboard, Board, Role, Square};
 
