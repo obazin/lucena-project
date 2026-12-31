@@ -61,13 +61,13 @@ impl Position {
     /// ```
     #[must_use]
     pub fn is_checkmate(&self) -> bool {
-        self.is_check() && self.legal_moves().is_empty()
+        self.is_check() && !self.has_legal_move()
     }
 
     /// Whether the side to move is stalemated: not in check, with no legal move (FIDE Laws, Article 5.2.1).
     #[must_use]
     pub fn is_stalemate(&self) -> bool {
-        !self.is_check() && self.legal_moves().is_empty()
+        !self.is_check() && !self.has_legal_move()
     }
 
     /// Whether no series of legal moves can end in checkmate, whoever moves, because of the material left on the board (FIDE Laws, Article 5.2.2): no pawn, rook or queen, and either at most one knight or bishop in all, or only bishops, every one on squares of the same colour.
@@ -104,7 +104,7 @@ impl Position {
     /// `None` does not rule out every draw. Repetition is not decided: it needs the game's history, which a position does not hold. A position dead for a reason other than its material, such as locked pawns or a single legal move that leaves bare kings, is not detected (decision 0006).
     #[must_use]
     pub fn outcome(&self) -> Option<Outcome> {
-        let no_legal_move = self.legal_moves().is_empty();
+        let no_legal_move = !self.has_legal_move();
         if no_legal_move && self.is_check() {
             Some(Outcome::Checkmate {
                 winner: !self.side_to_move(),

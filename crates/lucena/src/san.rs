@@ -183,10 +183,10 @@ impl San {
         let after = position.play_unchecked(chess_move);
         let suffix = if !after.is_check() {
             None
-        } else if after.legal_moves().is_empty() {
-            Some(Suffix::Checkmate)
-        } else {
+        } else if after.has_legal_move() {
             Some(Suffix::Check)
+        } else {
+            Some(Suffix::Checkmate)
         };
         San { movement, suffix }
     }
