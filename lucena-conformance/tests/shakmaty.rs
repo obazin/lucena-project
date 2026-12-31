@@ -130,6 +130,7 @@ fn compare_legal_en_passant_texts(position: &Position, reference: &Chess, contex
 )]
 struct Answers {
     moves: Vec<String>,
+    captures: Vec<String>,
     check: bool,
     checkers: Vec<u8>,
     checkmate: bool,
@@ -146,8 +147,15 @@ fn lucena_answers(position: &Position) -> Answers {
         .map(|chess_move| Uci::from_move(chess_move).to_string())
         .collect();
     moves.sort();
+    let mut captures: Vec<String> = position
+        .legal_captures()
+        .iter()
+        .map(|chess_move| Uci::from_move(chess_move).to_string())
+        .collect();
+    captures.sort();
     Answers {
         moves,
+        captures,
         check: position.is_check(),
         checkers: position.checkers().into_iter().map(lucena::Square::index).collect(),
         checkmate: position.is_checkmate(),
@@ -178,8 +186,15 @@ fn shakmaty_answers(position: &Chess) -> Answers {
         .map(|chess_move| chess_move.to_uci(CastlingMode::Standard).to_string())
         .collect();
     moves.sort();
+    let mut captures: Vec<String> = position
+        .capture_moves()
+        .iter()
+        .map(|chess_move| chess_move.to_uci(CastlingMode::Standard).to_string())
+        .collect();
+    captures.sort();
     Answers {
         moves,
+        captures,
         check: position.is_check(),
         checkers: position.checkers().into_iter().map(|square| square as u8).collect(),
         checkmate: position.is_checkmate(),
