@@ -169,6 +169,27 @@ fn tokenizing(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// The corpus with a variation of one move after every move, so that a skipped movetext holds a parenthesis every few bytes.
+fn corpus_full_of_variations() -> Vec<u8> {
+    let mut input = Vec::with_capacity(2 * CORPUS.len());
+    for line in CORPUS.split_inclusive(|&byte| byte == b'\n') {
+        if line.starts_with(b"[") {
+            input.extend_from_slice(line);
+            continue;
+        }
+        for word in line.split_inclusive(u8::is_ascii_whitespace) {
+            let text = word.trim_ascii_end();
+            input.extend_from_slice(text);
+            let after_number = text.rsplit(|&byte| byte == b'.').next().unwrap_or_default();
+            if after_number.first().is_some_and(u8::is_ascii_alphabetic) {
+                input.extend_from_slice(b" (e4)");
+            }
+            input.extend_from_slice(&word[text.len()..]);
+        }
+    }
+    input
+}
+
 fn skipping(criterion: &mut Criterion) {
     let read = tokenize(CORPUS);
     let skipped = skip_movetexts(CORPUS);
@@ -177,10 +198,18 @@ fn skipping(criterion: &mut Criterion) {
         (read.games, read.tags, read.tag_bytes),
         "games and tags of the corpus"
     );
+    let with_variations = corpus_full_of_variations();
+    assert_eq!(skip_movetexts(&with_variations), skipped, "the same games and tags");
+    let variations = tokenize(&with_variations).variations;
+    assert!(variations > read.moves / 100 * 99, "{variations} variations");
     let mut group = criterion.benchmark_group("skipping");
     group.sample_size(20);
     group.throughput(Throughput::Bytes(length(CORPUS)));
     group.bench_function("corpus", |bencher| bencher.iter(|| skip_movetexts(black_box(CORPUS))));
+    group.throughput(Throughput::Bytes(length(&with_variations)));
+    group.bench_function("corpus-full-of-variations", |bencher| {
+        bencher.iter(|| skip_movetexts(black_box(&with_variations)));
+    });
     group.finish();
 }
 
