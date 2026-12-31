@@ -11,6 +11,8 @@ impl Position {
     ///
     /// A square that has no piece of the side to move gives no move, and an empty set neither. Castling is at the squares of the king, which moves two files, not at the rook's; an en passant capture ends on the empty square the pawn passes over, not on the pawn taken. Another piece may go to that square without capturing, so no set of destinations gives the captures alone: [`Position::legal_captures`] does.
     ///
+    /// The list owns its moves and stands without the position; [`Position::legal_moves_from`] gives the moves of one square without a list, borrowing the position.
+    ///
     /// ```
     /// use lucena::{Bitboard, Position, Rank, Square};
     ///

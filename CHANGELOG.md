@@ -5,6 +5,7 @@ Every change visible to a user of the published crates, newest first. The format
 ## Unreleased
 
 - `Position::legal_moves_within`, the legal moves from a set of squares to a set of squares, and `Position::legal_captures`, those that capture, en passant included: each generated without the other moves (decision 0024).
+- `Position::legal_moves_from`, the legal moves of the piece on one square as a `PieceMoves`: its destinations as a set, and its moves counted, searched and walked (`PieceMovesIterator`) without a `MoveList`. `Uci::to_move` and `San::to_move` look their move up in it: the same answers, faster.
 - `Position::has_legal_move`, whether the side to move has a legal move, answered at the first one found; `Position::is_checkmate`, `Position::is_stalemate`, `Position::outcome` and the suffix of `San::from_move` ask it: the same answers, faster.
 - `San::from_move_without_suffix`, a move written as SAN without its `+` or `#`, for which the move is not played; `Suffix::of`, the sign a position calls for; and `San::with_suffix`, which puts a sign in place of a SAN's own. `San::from_move` gives the same SAN as before.
 - The `Display` of `San` writes its text at once: the same text, faster.
