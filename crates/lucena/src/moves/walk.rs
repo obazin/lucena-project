@@ -2,9 +2,10 @@
 //!
 //! What the moves share is settled once, when the set is reached ([`SetWalk::of`]), and each move then costs the same few instructions whatever its set: a caller's loop asks for the moves one by one, and what it asks again at every move it pays at every move. The role each move captures is read from [`RoleSets`].
 
-use super::sets::{Entry, PROMOTING, STEPPING, TAKING_EN_PASSANT};
+use super::sets::{Entry, PROMOTING, STEPPING, SetSink, TAKING_EN_PASSANT};
 use super::{Move, PROMOTIONS};
 use crate::{Bitboard, Board, Role, Square};
+use core::ops::ControlFlow;
 
 /// The role standing on each square of a board, as three sets: a square is in the set of each bit its role has in [`role_bits`](super::role_bits), and in none when it is empty.
 ///
@@ -171,6 +172,47 @@ impl SetWalk {
             Move::castling(origin, destination)
         } else {
             Move::capturing_bits(origin, destination, self.role, captured, None)
+        }
+    }
+}
+
+/// Gives the moves of each set it takes to a function, until one is answered with a `Break`; the sets after it are dropped.
+pub(crate) struct MoveGiver<Each, Break> {
+    each: Each,
+    roles: RoleSets,
+    answer: ControlFlow<Break>,
+}
+
+impl<Each: FnMut(Move) -> ControlFlow<Break>, Break> MoveGiver<Each, Break> {
+    /// Gives to `each` the moves played on `board`.
+    #[inline]
+    pub(crate) fn new(board: &Board, each: Each) -> MoveGiver<Each, Break> {
+        MoveGiver {
+            each,
+            roles: RoleSets::of(board),
+            answer: ControlFlow::Continue(()),
+        }
+    }
+
+    /// The `Break` a move was answered with, or `Continue` when none was.
+    #[inline]
+    pub(crate) fn answer(self) -> ControlFlow<Break> {
+        self.answer
+    }
+}
+
+impl<Each: FnMut(Move) -> ControlFlow<Break>, Break> SetSink for MoveGiver<Each, Break> {
+    #[inline]
+    fn push(&mut self, entry: Entry) {
+        if self.answer.is_break() {
+            return;
+        }
+        let mut set = SetWalk::of(entry);
+        while let Some(chess_move) = set.next(self.roles) {
+            self.answer = (self.each)(chess_move);
+            if self.answer.is_break() {
+                return;
+            }
         }
     }
 }

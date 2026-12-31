@@ -13,6 +13,7 @@ mod existence;
 mod legality;
 mod parts;
 mod piece;
+mod walk;
 
 impl Position {
     /// The legal moves of the side to move (FIDE Laws, Articles 3.1 to 3.9), in an unspecified order.

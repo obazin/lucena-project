@@ -10,6 +10,8 @@
     reason = "the helpers of these tests fail them by panicking, as the tests themselves do"
 )]
 
+use std::ops::ControlFlow;
+
 use lucena::{Epd, Position, Role, San, Suffix, Uci};
 use shakmaty::fen::{self, Fen};
 use shakmaty::san::SanPlus;
@@ -145,6 +147,8 @@ struct Answers {
     moves: Vec<String>,
     // Those of the 64 squares, each asked alone; for shakmaty, the same moves.
     moves_by_square: Vec<String>,
+    // Those given one by one to a function; for shakmaty, the same moves.
+    moves_given: Vec<String>,
     captures: Vec<String>,
     check: bool,
     checkers: Vec<u8>,
@@ -168,6 +172,13 @@ fn lucena_answers(position: &Position) -> Answers {
         .map(|chess_move| Uci::from_move(chess_move).to_string())
         .collect();
     moves_by_square.sort();
+    let mut moves_given: Vec<String> = Vec::new();
+    let answer = position.try_for_each_legal_move(|chess_move| {
+        moves_given.push(Uci::from_move(chess_move).to_string());
+        ControlFlow::<()>::Continue(())
+    });
+    assert!(answer.is_continue());
+    moves_given.sort();
     let mut captures: Vec<String> = position
         .legal_captures()
         .iter()
@@ -177,6 +188,7 @@ fn lucena_answers(position: &Position) -> Answers {
     Answers {
         moves,
         moves_by_square,
+        moves_given,
         captures,
         check: position.is_check(),
         checkers: position.checkers().into_iter().map(lucena::Square::index).collect(),
@@ -216,6 +228,7 @@ fn shakmaty_answers(position: &Chess) -> Answers {
     captures.sort();
     Answers {
         moves_by_square: moves.clone(),
+        moves_given: moves.clone(),
         moves,
         captures,
         check: position.is_check(),

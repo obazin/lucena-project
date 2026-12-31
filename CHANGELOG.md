@@ -6,11 +6,12 @@ Every change visible to a user of the published crates, newest first. The format
 
 - `Position::legal_moves_within`, the legal moves from a set of squares to a set of squares, and `Position::legal_captures`, those that capture, en passant included: each generated without the other moves (decision 0024).
 - `Position::legal_moves_from`, the legal moves of the piece on one square as a `PieceMoves`: its destinations as a set, and its moves counted, searched and walked (`PieceMovesIterator`) without a `MoveList`. `Uci::to_move` looks its move up in it: the same answers, faster.
+- `Position::try_for_each_legal_move`, each legal move given to a function without a `MoveList`, until the function answers `ControlFlow::Break`, which is returned.
 - `Position::has_legal_move`, whether the side to move has a legal move, answered at the first one found; `Position::is_checkmate`, `Position::is_stalemate`, `Position::outcome` and the suffix of `San::from_move` ask it: the same answers, faster.
 - `San::from_move_without_suffix`, a move written as SAN without its `+` or `#`, for which the move is not played; `Suffix::of`, the sign a position calls for; and `San::with_suffix`, which puts a sign in place of a SAN's own. `San::from_move` gives the same SAN as before.
 - The `Display` of `San` writes its text at once: the same text, faster.
 - `Position::is_legal`, and so `Position::play`, judge a move by itself instead of generating the moves of its piece: the same answers, faster (`docs/performance.md`).
-- `Moves` overrides `Iterator::fold`: `for_each`, `sum` and the other methods built on it walk the legal moves faster than a `for` loop, in the same order.
+- `Moves` works out what the moves of a set share once and not at every move: a `for` loop over the legal moves is faster, and `for_each`, `sum` and the other methods built on `Iterator::fold` faster still, in the same order.
 
 ## 0.1.0 - 2026-12-30
 
