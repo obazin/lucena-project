@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Strategic features**, with the feature `strategy`, which is off by default: open and semi-open files, passed and isolated pawns, weak squares and potential outposts, as methods of `Board` that allocate nothing. They name what players see, not rules: their definitions may still change while the rest of the API is held to its promises (`docs/decisions/0019-strategic-features-are-a-feature-of-lucena.md`).
 - **Frozen outputs**: the Zobrist hash and the text of the writers do not change once released (`.claude/rules/frozen-values.md`).
 
-It takes 0.78 times shakmaty's time on the starting position's perft and 0.61 times to convert SAN; `docs/performance.md` has every figure and how it is measured.
+It takes 0.81 times shakmaty's time on the starting position's perft and 0.60 times to convert SAN; `docs/performance.md` has every figure and how it is measured.
 
 ## What it is responsible for
 

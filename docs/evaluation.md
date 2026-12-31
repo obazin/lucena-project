@@ -6,9 +6,9 @@ What this page is: a comparison of lucena, edwards and luigi with the Rust chess
 
 - **lucena, edwards and luigi are the only MIT-licensed set of the table with a PGN reader**, with EPD and with the PolyGlot hash. shakmaty and pgn-reader cover more chess, under the GPL. cozy-chess and chess cover moves, positions and most notations.
 - **lucena is ahead on most whole answers**: counting moves, checking and playing a move, writing SAN with its sign. Walking the moves, and on the Ryzen reading SAN and UCI, cozy-chess is faster.
-- **lucena is furthest behind where a part is enough**: one square's moves take it 10 times as long as cozy-chess, whether any move exists 13 times, the captures twice, because it has no contract for a part and computes the whole.
+- **A part of an answer has a contract of its own**, and is far ahead of shakmaty and chess, which compute the whole or most of it. Against cozy-chess lucena takes 0.89 of the time for the captures, 1.37 times for whether any move exists, and 2.24 times for one square's moves, its furthest behind.
 - **shakmaty plays a known legal move faster**, since its position keeps less; lucena gets the time back as soon as the check, the hash or the legality is asked.
-- **Reading PGN, the leader depends on the machine and the work**: edwards takes from 0.60 to 0.97 of pgn-reader's time for every token, and 0.96 to 1.78 for the tags alone.
+- **Reading PGN, the leader depends on the machine and the work**: edwards takes from 0.60 to 0.99 of pgn-reader's time for every token, and 0.96 to 1.76 for the tags alone.
 
 ## Contracts
 
@@ -40,11 +40,12 @@ Read in the sources of the versions measured: shakmaty 0.30.3, pgn-reader 0.29.2
 | A position keeps, beside the board and the rights | hash, checkers, pins, both clocks | both clocks | hash, checkers, pins; no clock | hash, checkers, pins, both clocks |
 | A move holds | origin, destination, role, captured role, promotion, whether it castles or takes en passant | the same | origin, destination, promotion | origin, destination, promotion |
 | The legal moves come as | a list of destination sets, each move built when walked | a list of moves already built | an iterator over destination sets | destination sets given to a function of the caller |
-| Moves of chosen pieces only | no | those of a role to one square; castlings; promotions; en passant | no | yes |
-| Moves to chosen squares only | no | those of a role to one square | yes, by a mask on the iterator | by the caller, on each set |
-| Stops at the first legal move | no | no | no | yes |
+| Moves of chosen pieces only | yes, any set of squares | those of a role to one square; castlings; promotions; en passant | no | yes |
+| Moves to chosen squares only | yes, any set of squares | those of a role to one square | yes, by a mask on the iterator | by the caller, on each set |
+| The captures, en passant included | yes | yes | by a mask, en passant aside | by the caller, on each set |
+| Whether a legal move exists, answered at the first | yes | no | no | yes |
 | Whether a move is legal | judged alone | looked for among the moves of its role to its square | looked for among all the moves | judged alone |
-| SAN written | always with its sign | with or without | no | always with its sign |
+| SAN written | with or without its sign | with or without | no | always with its sign |
 | The hash | PolyGlot's, read | PolyGlot's among others, computed when asked, or updated by the caller | its own, read | its own, read |
 
 shakmaty also has a function for the captures; for standard chess it generates every move and keeps some, so it saves the caller a filter and no time.
@@ -55,25 +56,26 @@ lucena's time over each library's, on an AMD Ryzen 7 7840HS: below 1, lucena is 
 
 | Work | over shakmaty's | over chess's | over cozy-chess's |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
-| Perft, position 2, depth 4 | 0.67 | 0.88 | 0.85 |
-| Legal moves, walked by a `for` loop | 1.01 | 1.06 | 1.52 |
-| Legal moves, walked by `for_each` | 0.79 | 0.83 | 1.20 |
-| The captures | 0.70 | 1.40 | 1.91 |
-| The moves of one square | 0.67 | 0.77 | 9.66 |
-| Whether there is a legal move | 0.34 | 0.71 | 12.75 |
-| A legal move played unchecked | 1.19 | 0.80 | 0.73 |
-| A legal move played after a check | 0.69 | 0.20 | 0.92 |
-| A move played, and the new position hashed | 0.91 | another hash | another hash |
-| A move written as SAN | 0.83 | not offered | 0.77 |
-| SAN converted to the move | 0.61 | 0.11 | 1.18 |
-| UCI converted to the move | 0.64 | 0.15 | 1.36 |
+| Perft, starting position, depth 5 | 0.81 | 0.76 | 0.72 |
+| Perft, position 2, depth 4 | 0.66 | 0.89 | 0.84 |
+| Legal moves, walked by a `for` loop | 1.04 | 1.08 | 1.56 |
+| Legal moves, walked by `for_each` | 0.81 | 0.83 | 1.21 |
+| The captures | 0.34 | 0.68 | 0.89 |
+| The moves of one square | 0.16 | 0.18 | 2.24 |
+| Whether there is a legal move | 0.04 | 0.08 | 1.37 |
+| A legal move played unchecked | 1.15 | 0.81 | 0.72 |
+| A legal move played after a check | 0.70 | 0.20 | 0.92 |
+| A move played, and the new position hashed | 0.92 | another hash | another hash |
+| A move written as SAN | 0.63 | not offered | 0.60 |
+| A move written as SAN without its sign | 0.73 | not offered | not offered |
+| SAN converted to the move | 0.60 | 0.11 | 1.17 |
+| UCI converted to the move | 0.64 | 0.15 | 1.38 |
 
 | Work | over pgn-reader's, on the Ryzen | on an Apple M5 Pro |
 |---|---|---|
-| PGN read, every token | 0.97 | 0.60 |
-| PGN replayed, every move of the main lines played | 0.89 | 0.85 |
-| PGN read for its tags, the movetexts skipped | 1.78 | 0.96 |
+| PGN read, every token | 0.99 | 0.60 |
+| PGN replayed, every move of the main lines played | 0.90 | 0.85 |
+| PGN read for its tags, the movetexts skipped | 1.76 | 0.96 |
 
 ## Why
 
@@ -89,25 +91,29 @@ It does not explain the gap. The list costs something too: it owns its moves, wi
 
 A `for` loop asks for one move at a time and can stop at any; `for_each` promises to take them all, so it looks once at what each entry is. That is why the same list has two figures.
 
-### A part of the moves: behind, for want of a contract
+### A part of the moves: a contract each, ahead of the libraries that compute the whole
 
-These are lucena's weakest results, and code is not the reason. A caller who wants one square's moves, the captures or a yes or no has only `legal_moves()`, which promises every move, and throws the rest away. cozy-chess lets a caller choose the pieces and stop at the first set; chess lets one choose the destinations. lucena already generates one square's moves alone, to read UCI, and that takes 27 % of the time of filtering them all (`docs/performance.md`), but the function is private.
+A caller who wants one square's moves, the captures or a yes or no asks for that, and pays for no other move (`docs/decisions/0024-the-api-exposes-contracts-and-presumes-no-use.md`): 0.24, 0.48 and 0.11 of the time of cutting them from the whole (`docs/performance.md`). shakmaty and chess generate every piece's moves first, but for shakmaty's moves of one role to one square, hence their ratios.
+
+cozy-chess has the same contracts but two. It leaves the captures to its caller, who cuts each set by the opponent's squares and looks for en passant apart; `legal_captures` gives them whole, and is a little the faster on the Ryzen, a little the slower on the Apple. And it hands each set over where `legal_moves_within` promises a list the caller keeps, counts and walks again. For one square that list, with its copy of the board, is made for a single set, which is the likely reason for the 2.24; it was read in the sources, not measured.
+
+`has_legal_move` and cozy-chess both stop at the first piece that has a move. What separates them, 5.5 ns against 4.0, was not looked for.
 
 ### Playing a move: behind shakmaty unchecked, ahead when anything is asked after
 
 A lucena position promises its hash, its checkers and its pins, and so do chess's and cozy-chess's. `play_unchecked` pays for them: 38 % of its time for the checkers and the pins, 9 % for the hash. shakmaty's position keeps none of the three and plays a move faster.
 
-The cost comes back at the first question. Judging a move needs the checkers and the pins: lucena reads them and judges the move alone, so a move checked and played takes 0.69 of shakmaty's time. Hashing the new position takes a read, so a move played and hashed takes 0.91. A caller who asks nothing of a position but its board pays for all three and cannot avoid it. That stays a choice: a position without them would be a second type, or one whose cost moves to each question.
+The cost comes back at the first question. Judging a move needs the checkers and the pins: lucena reads them and judges the move alone, so a move checked and played takes 0.70 of shakmaty's time. Hashing the new position takes a read, so a move played and hashed takes 0.92. A caller who asks nothing of a position but its board pays for all three and cannot avoid it. That stays a choice: a position without them would be a second type, or one whose cost moves to each question.
 
 chess keeps the same as lucena and promises the same legality, but looks for the move among all those it generates, hence 0.20.
 
-### Writing SAN: ahead with the sign, no contract without it
+### Writing SAN: ahead, with the sign and without
 
-The PGN standard's form ends with `+` or `#`, so writing it takes playing the move and, on a check, looking for a reply. lucena, shakmaty and cozy-chess pay for this, and lucena is the fastest of the three. But the sign is 64 % of the time of `San::from_move`, and only shakmaty offers SAN without it: against that, lucena takes 1.62 times as long, for more than was asked.
+The PGN standard's form ends with `+` or `#`, so writing it takes playing the move and, on a check, looking for a reply. lucena, shakmaty and cozy-chess pay for this, and lucena is the fastest of the three. A caller who does not want the sign, or who holds the position after the move, asks for the SAN without it, and for the sign apart: lucena then takes 0.58 of its own time and 0.73 of that of shakmaty, the only other one to offer it.
 
 ### Reading SAN and UCI: ahead of shakmaty and chess, not of cozy-chess on every machine
 
-cozy-chess goes from the text to the move in one function. lucena reads the text into a `San` or a `Uci` that stands without a position, then converts it, and promises more on the way: an error that names the fault of the text, one that tells an ambiguous move from an illegal one, and, for SAN, a refusal when the `x` disagrees with the board, which cozy-chess ignores. The move it returns holds its captured role. On the Ryzen this takes 1.18 times cozy-chess's time for SAN and 1.36 times for UCI; on the Apple 0.83 to 0.87 and 1.04 to 1.12. What each promise costs is not measured.
+cozy-chess goes from the text to the move in one function. lucena reads the text into a `San` or a `Uci` that stands without a position, then converts it, and promises more on the way: an error that names the fault of the text, one that tells an ambiguous move from an illegal one, and, for SAN, a refusal when the `x` disagrees with the board, which cozy-chess ignores. The move it returns holds its captured role. On the Ryzen this takes 1.17 times cozy-chess's time for SAN and 1.38 times for UCI; on the Apple 0.83 to 0.87 and 1.04 to 1.12. What each promise costs is not measured.
 
 chess looks for the move among all the legal ones, for SAN and for UCI, hence 0.11 and 0.15.
 
@@ -115,16 +121,12 @@ chess looks for the move among all the legal ones, for SAN and for UCI, hence 0.
 
 edwards reads a slice of bytes in place and hands out slices of it; pgn-reader reads any `Read` through a buffer of its own, so it takes a file larger than memory or a compressed stream without a memory map. Each gives its visitor every move already read as SAN, so a visitor that only copies the text pays for the reading in both; edwards gives the bytes beside it. What that costs is not measured.
 
-For the tags alone, the two promise different ends. pgn-reader ends a skipped game at the first empty line, or line starting with `[`, outside a comment, which it finds by jumping from one line feed to the next. edwards promises that a game skipped ends where it ends when read, so it looks at every byte; two of the corpus's 14,280 games hold an empty line before their result, and pgn-reader gives each as two games. The promise is what lets a caller skip and read the same file and count the same games. Its price depends on the processor: 0.96 of pgn-reader's time on the Apple, 1.78 on the Ryzen.
+For the tags alone, the two promise different ends. pgn-reader ends a skipped game at the first empty line, or line starting with `[`, outside a comment, which it finds by jumping from one line feed to the next. edwards promises that a game skipped ends where it ends when read, so it looks at every byte; two of the corpus's 14,280 games hold an empty line before their result, and pgn-reader gives each as two games. The promise is what lets a caller skip and read the same file and count the same games. Its price depends on the processor: 0.96 of pgn-reader's time on the Apple, 1.76 on the Ryzen.
 
 ## What a caller of lucena cannot avoid paying
 
 | Paid for | Share | Another contract without it |
 |---|---|---|
-| Every move, for one square's | 73 % | none: #58 |
-| The sign of a SAN | 64 % | none: #60 |
-| Every move, for the captures | 42 % | none: #58 |
-| Every move, to know whether there is one | not measured apart; cozy-chess answers in a thirteenth of the time | none: #59 |
 | The checkers and the pins, when a move is played | 38 % | none, by choice: every question of legality reads them |
 | The hash, when a move is played | 9 % | none, by choice: kept, it is a read |
 | The captured role, when moves are walked | 4 % | none, by choice: it would take a second type of move |
@@ -153,7 +155,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 | What the program needs | Choose |
 |---|---|
 | Variants, Chess960 with PGN, endgame tablebases, and the GPL suits it | shakmaty and pgn-reader |
-| Chess960 under MIT; the moves of chosen pieces, or whether there is one, as fast as possible | cozy-chess |
+| Chess960 under MIT; the moves of chosen pieces, or a walk of all of them, as fast as possible | cozy-chess |
 | Standard chess with every notation, the PolyGlot hash, PGN or its import, under MIT | lucena, edwards, luigi |
 | PGN from a stream, or its tags alone on a processor like the Ryzen measured, and the GPL suits it | pgn-reader |
 | Repetition over a game under MIT | chess, with no release since 2021 |
@@ -167,8 +169,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 
 ## What comes next
 
-1. The contracts for a part of an answer: moves restricted to chosen squares and the captures, whether there is a legal move, SAN without its sign (#57).
-2. The scan of a skipped movetext on x86-64.
-3. What reading each SAN costs a PGN visitor that does not use it.
-4. The same measures against shakmaty 0.31 and pgn-reader 0.30.
-5. Repetition, then PolyGlot books (`docs/roadmap.md`).
+1. The scan of a skipped movetext on x86-64.
+2. What reading each SAN costs a PGN visitor that does not use it.
+3. The same measures against shakmaty 0.31 and pgn-reader 0.30.
+4. Repetition, then PolyGlot books (`docs/roadmap.md`).

@@ -38,30 +38,31 @@ The time each task takes, as a share of the other library's on the same machine:
 
 | Task | against shakmaty | against chess | against cozy-chess |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
-| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.67 | 0.88 | 0.85 |
-| Legal moves, walked by a `for` loop | 1.01 | 1.06 | 1.52 |
-| Legal moves, walked by `for_each` | 0.79 | 0.83 | 1.20 |
-| The captures alone | 0.70 | 1.40 | 1.91 |
-| The moves of one square alone | 0.67 | 0.77 | 9.66 |
-| Whether there is a legal move | 0.34 | 0.71 | 12.75 |
-| Moves played without a check | 1.19 | 0.80 | 0.73 |
-| Moves played with a legality check | 0.69 | 0.20 | 0.92 |
-| Moves written as SAN | 0.83 | no SAN writer | 0.77 |
-| SAN converted to a move | 0.61 | 0.11 | 1.18 |
-| UCI converted to a move | 0.64 | 0.15 | 1.36 |
+| Perft, starting position, depth 5 | 0.81 | 0.76 | 0.72 |
+| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.66 | 0.89 | 0.84 |
+| Legal moves, walked by a `for` loop | 1.04 | 1.08 | 1.56 |
+| Legal moves, walked by `for_each` | 0.81 | 0.83 | 1.21 |
+| The captures alone | 0.34 | 0.68 | 0.89 |
+| The moves of one square alone | 0.16 | 0.18 | 2.24 |
+| Whether there is a legal move | 0.04 | 0.08 | 1.37 |
+| Moves played without a check | 1.15 | 0.81 | 0.72 |
+| Moves played with a legality check | 0.70 | 0.20 | 0.92 |
+| Moves written as SAN | 0.63 | no SAN writer | 0.60 |
+| Moves written as SAN, without `+` or `#` | 0.73 | no SAN writer | not offered |
+| SAN converted to a move | 0.60 | 0.11 | 1.17 |
+| UCI converted to a move | 0.64 | 0.15 | 1.38 |
 
 | Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
 |---|---|---|
-| Reading PGN, every token | 0.97 | 0.60 |
-| Replaying PGN, every move played | 0.89 | 0.85 |
-| Reading the tags alone, the moves skipped | 1.78 | 0.96 |
+| Reading PGN, every token | 0.99 | 0.60 |
+| Replaying PGN, every move played | 0.90 | 0.85 |
+| Reading the tags alone, the moves skipped | 1.76 | 0.96 |
 
 `luigi` imports a 408 MiB file, 571,200 games as tags and movetext, at 472 MiB/s on one thread and 1,724 MiB/s on eight.
 
-lucena is mostly ahead where the whole answer is asked, and furthest behind where a part is enough, since it has no function for a part of the moves; [docs/evaluation.md](docs/evaluation.md) explains each result.
+lucena is mostly ahead of shakmaty and chess, by far where a part of the moves is enough, and behind cozy-chess to take the legal moves one by one, all of them or those of one square, and to ask whether there is one; [docs/evaluation.md](docs/evaluation.md) explains each result.
 
-The first table was measured on the Ryzen, and the import on the Apple. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. lucena is measured on the code after version 0.1.0; that version takes about 1.5 times as long to play moves with a legality check, and gains nothing from `for_each`. The works on moves are timed on 8,192 distinct positions. A few margins are thin: a ratio moves by a few hundredths from one build to the next, and more from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
+The first table was measured on the Ryzen, and the import on the Apple. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. lucena is measured on the code after version 0.1.0; that version has no function for a part of the moves or for SAN without its sign, takes about 1.5 times as long to play moves with a legality check and 1.3 times to write SAN, and gains nothing from `for_each`. The works on moves are timed on 8,192 distinct positions. A few margins are thin: a ratio moves by a few hundredths from one build to the next, and more from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
 
 ## How they compare
 
@@ -72,7 +73,7 @@ The first table was measured on the Ryzen, and the import on the Apple. The othe
 | [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | yes | FEN, SAN, UCI | no | Chess960 |
 | [chess](https://crates.io/crates/chess) | MIT | yes, repetition included | FEN, UCI, SAN read only | no | no |
 
-Choose shakmaty for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program. Choose cozy-chess for Chess960 under MIT, or when your program spends its time taking the legal moves one by one, a few of them, or asking whether there is one. Choose pgn-reader, under the GPL too, to read PGN from a stream. lucena writes no PGN, and is no engine. [docs/evaluation.md](docs/evaluation.md) compares them at length, with the reasons and the weak points.
+Choose shakmaty for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program. Choose cozy-chess for Chess960 under MIT, or when your program spends its time taking the legal moves one by one, all of them or those of one square. Choose pgn-reader, under the GPL too, to read PGN from a stream. lucena writes no PGN, and is no engine. [docs/evaluation.md](docs/evaluation.md) compares them at length, with the reasons and the weak points.
 
 ## Why MIT
 
