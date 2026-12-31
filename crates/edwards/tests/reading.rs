@@ -792,6 +792,61 @@ fn a_skipped_movetext_ends_with_its_game() {
     }
 }
 
+/// A skipped movetext ends right after its result, or right before the next game's tags, whatever the length of the moves before: the place the test puts the end at, and the one reading gives.
+#[test]
+fn a_skipped_movetext_ends_at_the_same_byte_after_any_number_of_moves() {
+    let endings: [&[u8]; 12] = [
+        b"1-0",
+        b"0-1",
+        b"1/2-1/2",
+        b"*",
+        b"O-O 1-0",
+        b"O-O-O 0-1",
+        b"$1-0 1/2-1/2",
+        b"$14 1-0",
+        b"(1. d4 1-0) *",
+        b"{1-0} 0-1",
+        b"\xEF\xBB\xBF1-0",
+        b"",
+    ];
+    let next_games: [&[u8]; 2] = [b"\n[Event \"B\"]\n\n1. d4 *\n", b"\n1. d4 *\n"];
+    for ending in endings {
+        for next in next_games {
+            if ending.is_empty() && !next.starts_with(b"\n[") {
+                continue;
+            }
+            for length in 0..=48 {
+                let mut input = b"[Event \"A\"]\n\n".to_vec();
+                input.extend(b"1. Nf3 Nc6 2. bxc8=Q+ e5 ".iter().cycle().take(length));
+                input.push(b' ');
+                input.extend_from_slice(ending);
+                let end = input.len() + 1;
+                input.extend_from_slice(next);
+                for control in [Control::Continue, Control::Skip] {
+                    let mut reader = Reader::new(&input);
+                    let mut recorder = Recorder {
+                        events: Vec::new(),
+                        control: if control == Control::Skip {
+                            |event| {
+                                if *event == BeginMovetext {
+                                    Control::Skip
+                                } else {
+                                    Control::Continue
+                                }
+                            }
+                        } else {
+                            |_| Control::Continue
+                        },
+                        moves: false,
+                    };
+                    assert!(reader.read_game(&mut recorder).is_some());
+                    assert_eq!(reader.offset(), end, "{control:?}: {}", input.escape_ascii());
+                }
+            }
+        }
+    }
+}
+
 /// `Stop` in the movetext ends the game there, its rest read to its end without events, the next game read whole.
 #[test]
 fn stop_in_the_movetext_ends_the_game_there() {

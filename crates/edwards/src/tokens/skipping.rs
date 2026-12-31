@@ -83,3 +83,93 @@ impl Cursor<'_> {
         self.offset = start + word;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::tokens::Cursor;
+
+    /// The bytes that may matter in a skipped movetext, each standing for its token (PGN standard, sections 5 to 8), and the first byte of a byte-order mark.
+    const STOPS: [u8; 9] = *b"{;()[*-%\xEF";
+
+    /// The first `length` bytes of a run of moves, none of which may matter.
+    fn moves(length: usize) -> Vec<u8> {
+        b"1. Nf3 Nc6 2. bxc8=Q+ e5 $14 "
+            .iter()
+            .copied()
+            .cycle()
+            .take(length)
+            .collect()
+    }
+
+    /// Where a cursor on the first byte of `input` stops once it has skipped the moves.
+    fn stop(input: &[u8]) -> usize {
+        let mut cursor = Cursor::new(input, 0);
+        cursor.skip_moves();
+        cursor.offset()
+    }
+
+    /// A run of moves up to `offset`, its last byte a space so that no word is open, then `byte`.
+    fn moves_then(offset: usize, byte: u8) -> Vec<u8> {
+        let mut input = moves(offset);
+        if let Some(last) = input.last_mut() {
+            *last = b' ';
+        }
+        input.push(byte);
+        input
+    }
+
+    /// Each byte that may matter stops the scan where it stands, at any place of a block and whatever follows it.
+    #[test]
+    fn a_byte_that_may_matter_stops_the_scan_at_any_offset() {
+        for byte in STOPS {
+            for offset in 0..=48 {
+                let mut input = moves_then(offset, byte);
+                assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
+                input.extend(moves(40));
+                assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
+            }
+        }
+    }
+
+    /// Of two bytes that may matter, the first stops the scan, wherever they stand.
+    #[test]
+    fn the_first_of_two_bytes_stops_the_scan() {
+        for first in STOPS {
+            for second in STOPS {
+                for offset in 0..=32 {
+                    for distance in 0..=16 {
+                        let mut input = moves_then(offset, first);
+                        input.extend(moves(distance));
+                        input.push(second);
+                        input.extend(moves(20));
+                        assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moves alone are passed to the input's end, whatever their length.
+    #[test]
+    fn moves_alone_are_passed_to_the_end() {
+        for length in 0..=48 {
+            assert_eq!(stop(&moves(length)), length);
+        }
+    }
+
+    /// From a `-` inside a word, the scan goes back to the word's start, or to the `$` of the NAG its digits belong to, across any number of blocks.
+    #[test]
+    fn a_dash_gives_the_start_of_its_word() {
+        for offset in 1..=48 {
+            for length in 1..=40 {
+                for (opening, back) in [(b' ', 0), (b'$', 1)] {
+                    let mut input = moves(offset);
+                    input[offset - 1] = opening;
+                    input.extend(vec![b'1'; length]);
+                    input.extend_from_slice(b"-0 e4");
+                    assert_eq!(stop(&input), offset - back, "{}", input.escape_ascii());
+                }
+            }
+        }
+    }
+}
