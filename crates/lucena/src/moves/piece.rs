@@ -111,8 +111,18 @@ impl<'position> PieceMoves<'position> {
         promotion_fits.then(|| self.build(destination, promotion))
     }
 
+    /// The role of the piece on the origin; without a destination, any role.
+    pub(super) const fn role(&self) -> Role {
+        self.role
+    }
+
+    /// The destination of the pawn's en passant capture, when it is one of the moves: the one empty square a pawn leaves its file for.
+    pub(super) fn en_passant_destination(&self) -> Option<Square> {
+        (self.destinations - self.board.occupied() - Bitboard::from_file(self.origin.file())).first()
+    }
+
     /// Whether the moves are promotions: a pawn reaches the last rank by all its moves or by none.
-    const fn promotes(&self) -> bool {
+    pub(super) const fn promotes(&self) -> bool {
         matches!(self.role, Role::Pawn) && !self.destinations.intersection(LAST_RANKS).is_empty()
     }
 

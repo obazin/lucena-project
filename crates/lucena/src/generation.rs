@@ -182,54 +182,6 @@ impl Masks {
     }
 }
 
-/// Adds the legal moves of the piece of the side to move on `origin` to a square of `destinations` to `list`, the same as those [`generate`] gives from that square alone, with fewer instructions: nothing when the square holds no piece of the side to move.
-// Out of line: inlined, its list and its boards enlarge the stack frame of its callers, which a UCI move of a pawn, judged without a list, would pay for.
-#[inline(never)]
-fn generate_from(position: &Position, origin: Square, destinations: Bitboard, list: &mut MoveList) {
-    let board = position.board_reference();
-    let mover = position.side_to_move();
-    let Some(piece) = board.piece_at(origin).filter(|piece| piece.color() == mover) else {
-        return;
-    };
-    let role = piece.role();
-    if role == Role::King {
-        let mut reach = king_destinations(board, origin, mover, destinations);
-        if position.checkers().is_empty() {
-            reach |= castling_destinations(position, board, origin, mover, destinations);
-        }
-        list.push_moves(origin, Role::King, reach);
-        return;
-    }
-    let Some(masks) = Masks::of(position) else {
-        return;
-    };
-    // Under a double check only the king moves.
-    if masks.checkers.count() > 1 {
-        return;
-    }
-    let allowed = masks.allowed(origin) & destinations;
-    let occupied = masks.occupied;
-    let reach = match role {
-        Role::Pawn => {
-            one_pawn_moves(board, mover, origin, allowed, list);
-            // Only a pawn beside the passed pawn can take it: the board is copied to judge the capture only then.
-            if let Some(destination) = position.en_passant_square()
-                && (pawn_attacks(mover, origin) & destinations).contains(destination)
-                && legal_en_passant_origins(position, board, masks.king, mover, Bitboard::FULL).contains(origin)
-            {
-                list.push_en_passant(origin, destination);
-            }
-            return;
-        }
-        // A pinned knight keeps no move: its attacks never lie on its pin line.
-        Role::Knight => knight_attacks(origin),
-        Role::Bishop => bishop_attacks(origin, occupied),
-        Role::Rook => rook_attacks(origin, occupied),
-        _ => queen_attacks(origin, occupied),
-    };
-    list.push_moves(origin, role, reach & allowed);
-}
-
 /// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1), by a pawn of `origins`, that leave the mover's king safe.
 fn en_passant_moves(position: &Position, board: &Board, king: Square, origins: Bitboard, list: &mut MoveList) {
     let Some(destination) = position.en_passant_square() else {
@@ -389,7 +341,7 @@ fn free_pawn_steps(board: &Board, mover: Color, free: Bitboard) -> [(Bitboard, i
     ]
 }
 
-/// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's in a full generation, along its pin line, and any pawn's when the moves of one square are generated.
+/// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's, along its pin line.
 fn one_pawn_moves(board: &Board, mover: Color, origin: Square, allowed: Bitboard, list: &mut MoveList) {
     let last_but_one = if mover == Color::White {
         Rank::Seventh
@@ -803,9 +755,8 @@ mod tests {
         for position in legality_positions() {
             let all = position.legal_moves();
             for origin in Square::ALL {
-                let mut list = MoveList::new(position.board());
-                super::generate_from(&position, origin, Bitboard::FULL, &mut list);
-                let mut found: Vec<Move> = list.iter().collect();
+                let one = position.legal_moves_within(Bitboard::from(origin), Bitboard::FULL);
+                let mut found: Vec<Move> = one.iter().collect();
                 let mut expected: Vec<Move> = all.iter().filter(|chess_move| chess_move.origin() == origin).collect();
                 found.sort_by_key(|chess_move| format!("{chess_move:?}"));
                 expected.sort_by_key(|chess_move| format!("{chess_move:?}"));

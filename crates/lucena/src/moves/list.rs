@@ -2,7 +2,7 @@
 //!
 //! A [`MoveList`] holds sets of destinations and not moves (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): move generation fills it, counting it builds no move, and [`Moves`] builds each [`Move`] as it is walked.
 
-use super::{Move, PROMOTIONS, role_bits};
+use super::{Move, PROMOTIONS, PieceMoves, role_bits};
 use crate::{Bitboard, Board, Role, Square};
 use core::fmt::{self, Debug, Formatter};
 use core::iter::FusedIterator;
@@ -96,6 +96,21 @@ impl MoveList {
     /// Adds the moves of the piece of `role` on `origin` to `destinations`; for the king, a move of two files is castling.
     pub(crate) fn push_moves(&mut self, origin: Square, role: Role, destinations: Bitboard) {
         self.push(origin, role, destinations, PLAIN, 0);
+    }
+
+    /// Adds the moves of one piece, those of the board the list is made on.
+    pub(crate) fn push_piece(&mut self, moves: PieceMoves<'_>) {
+        let (origin, role, destinations) = (moves.origin(), moves.role(), moves.destinations());
+        if role != Role::Pawn {
+            self.push_moves(origin, role, destinations);
+        } else if moves.promotes() {
+            self.push_promotions(origin, destinations);
+        } else if let Some(en_passant) = moves.en_passant_destination() {
+            self.push_moves(origin, role, destinations.without(en_passant));
+            self.push_en_passant(origin, en_passant);
+        } else {
+            self.push_moves(origin, role, destinations);
+        }
     }
 
     /// Adds the pawn's moves from `origin` to `destinations` on the last rank, each as its four promotions.

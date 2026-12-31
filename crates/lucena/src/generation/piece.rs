@@ -28,7 +28,7 @@ impl Position {
 }
 
 /// The legal moves of the piece of the side to move on `origin` to a square of `destinations`, the same as those [`generate`](super::generate) gives from that square alone, with fewer instructions: none when the square holds no piece of the side to move.
-fn piece_moves(position: &Position, origin: Square, destinations: Bitboard) -> PieceMoves<'_> {
+pub(super) fn piece_moves(position: &Position, origin: Square, destinations: Bitboard) -> PieceMoves<'_> {
     let board = position.board_reference();
     let mover = position.side_to_move();
     let none = PieceMoves::new(board, origin, Role::Pawn, Bitboard::EMPTY);

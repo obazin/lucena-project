@@ -2,7 +2,8 @@
 //!
 //! The restriction is applied before the generation, never to a full list: a piece left out costs nothing, and the squares left out join the check mask.
 
-use super::{en_passant_moves, generate, generate_from};
+use super::piece::piece_moves;
+use super::{en_passant_moves, generate};
 use crate::{Bitboard, MoveList, Piece, Position, Role};
 
 impl Position {
@@ -23,7 +24,7 @@ impl Position {
     pub fn legal_moves_within(&self, origins: Bitboard, destinations: Bitboard) -> MoveList {
         let mut moves = MoveList::new(self.board());
         match origins.first() {
-            Some(origin) if origins.count() == 1 => generate_from(self, origin, destinations, &mut moves),
+            Some(origin) if origins.count() == 1 => moves.push_piece(piece_moves(self, origin, destinations)),
             _ => generate(self, origins, destinations, &mut moves),
         }
         moves
