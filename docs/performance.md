@@ -14,10 +14,10 @@ Between two revisions, `just performance <revision>` counts the instructions eac
 
 ## Figures
 
-Criterion medians of the comparison bench on an AMD Ryzen 7 7840HS, commit 9a19751, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2 with one second of warm-up and three of measurement, shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2; the figures are the mean of two runs' medians, which agree within 2.5 %, but for lucena's perft of the starting position and its writing of SAN (5 %), shakmaty's play with the hash (3 %), and lucena's one-square moves as a list, given as its two medians. The PGN figures of the Ryzen are those of commit 56a603f, whose reader is the same: another program ran on the machine during one pass over the corpus. Each library is used through its public API, and its answers are checked against the others' before timing (`lucena-conformance/benches/comparison.rs`):
+Criterion medians of the comparison bench on an AMD Ryzen 7 7840HS, commit cdd4d06, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2 with one second of warm-up and three of measurement, shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2; the figures are the mean of two runs' medians, which agree within 3 %, but for lucena's writing of SAN and its SAN converted to the move (7 %), shakmaty's captures (6 %), and the moves of one square, cozy-chess's answer to whether there is a move and lucena's SAN without its suffix (4 %). The PGN figures of the Ryzen are those of commit 56a603f, whose reader is the same. Each library is used through its public API, and its answers are checked against the others' before timing (`lucena-conformance/benches/comparison.rs`):
 
 - each perft counts the last level in bulk;
-- the legal moves are generated and every move walked, by a `for` loop for lucena and, on its own row, by the `for_each` of its iterator;
+- the legal moves are generated and every move walked, by a `for` loop for lucena and, on their own rows, by the `for_each` of its iterator and by `try_for_each_legal_move`, which gives each move to a function without a list, as cozy-chess gives its sets;
 - in checked play each legal move is played after a legality check, by lucena's `play`, which checks the move it plays, and by cozy-chess's `is_legal` then `play_unchecked` on a copy of the board;
 - the captures are those of a piece on the destination: lucena's `legal_captures` and shakmaty's list of captures hold en passant, chess and cozy-chess keep the destinations the opponent holds, so without it;
 - one square's moves are generated alone by lucena's `legal_moves_from`, and as a list by `legal_moves_within`, and by cozy-chess, and filtered from all the moves by the others;
@@ -27,50 +27,56 @@ The walk and checked play run on two sets of positions, the other works on moves
 
 | Work | lucena | shakmaty | chess | cozy-chess |
 |---|---|---|---|---|
-| Perft, starting position, depth 5 (4,865,609 leaves) | 10.38 ms | 12.77 ms | 13.69 ms | 14.50 ms |
-| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.53 ms | 11.34 ms | 8.43 ms | 9.02 ms |
-| Legal moves of a distinct position, walked by a `for` loop | 157.0 ns | 162.2 ns | 153.2 ns | 108.7 ns |
-| The same, walked by `for_each` | 129.2 ns | the same | the same | the same |
-| Legal moves of the wiki's six positions, walked by a `for` loop | 473 ns | 519 ns | 486 ns | 264 ns |
-| The same, walked by `for_each` | 447 ns | the same | the same | the same |
-| Captures of a distinct position | 70.2 ns | 206.3 ns | 103.5 ns | 78.0 ns |
-| Moves of one square of a distinct position | 15.3 ns | 190.5 ns | 164.0 ns | 13.1 ns |
-| The same, as a list | 30.7 and 35.4 ns | the same | the same | makes none |
-| Whether a distinct position has a legal move | 5.5 ns | 150.7 ns | 73.6 ns | 4.1 ns |
-| A legal move of a distinct position, played unchecked | 14.7 ns | 12.6 ns | 18.2 ns | 20.3 ns |
-| A legal move of a distinct position, played checked | 22.4 ns | 32.3 ns | 110.5 ns | 24.3 ns |
-| Every legal move of the wiki's six positions, played checked | 2.78 µs | 5.00 µs | 16.32 µs | 2.70 µs |
+| Perft, starting position, depth 5 (4,865,609 leaves) | 9.99 ms | 12.82 ms | 13.74 ms | 14.47 ms |
+| Perft, Chess Programming Wiki position 2, depth 4 (4,085,603 leaves) | 7.49 ms | 11.32 ms | 8.47 ms | 8.95 ms |
+| Legal moves of a distinct position, walked by a `for` loop | 151.1 ns | 160.2 ns | 154.0 ns | 107.1 ns |
+| The same, walked by `for_each` | 133.6 ns | the same | the same | the same |
+| The same, given to a function without a list | 119.2 ns | the same | the same | the same |
+| Legal moves of the wiki's six positions, walked by a `for` loop | 478 ns | 519 ns | 486 ns | 264 ns |
+| The same, walked by `for_each` | 462 ns | the same | the same | the same |
+| The same, given to a function without a list | 323 ns | the same | the same | the same |
+| Captures of a distinct position | 73.3 ns | 213.2 ns | 103.0 ns | 77.8 ns |
+| Moves of one square of a distinct position | 15.3 ns | 191.7 ns | 164.1 ns | 12.9 ns |
+| The same, as a list | 32.3 ns | the same | the same | makes none |
+| Whether a distinct position has a legal move | 5.5 ns | 149.4 ns | 73.3 ns | 4.1 ns |
+| A legal move of a distinct position, played unchecked | 14.9 ns | 12.2 ns | 18.5 ns | 20.6 ns |
+| A legal move of a distinct position, played checked | 22.3 ns | 32.0 ns | 110.1 ns | 24.5 ns |
+| Every legal move of the wiki's six positions, played checked | 2.76 µs | 5.01 µs | 16.43 µs | 2.71 µs |
 
 lucena's time over each library's:
 
 | Work | over shakmaty's | over chess's | over cozy-chess's |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.81 | 0.76 | 0.72 |
-| Perft, position 2, depth 4 | 0.66 | 0.89 | 0.84 |
-| Legal moves of distinct positions, by a `for` loop | 0.97 | 1.02 | 1.44 |
-| Legal moves of distinct positions, by `for_each` | 0.80 | 0.84 | 1.19 |
-| Legal moves of the six positions, by a `for` loop | 0.91 | 0.97 | 1.79 |
-| Legal moves of the six positions, by `for_each` | 0.86 | 0.92 | 1.69 |
-| Captures of distinct positions | 0.34 | 0.68 | 0.90 |
-| Moves of one square of distinct positions | 0.08 | 0.09 | 1.16 |
-| Whether distinct positions have a legal move | 0.04 | 0.07 | 1.35 |
-| Legal moves of distinct positions, played unchecked | 1.17 | 0.81 | 0.72 |
-| Legal moves of distinct positions, played checked | 0.69 | 0.20 | 0.92 |
-| Legal moves of the six positions, played checked | 0.56 | 0.17 | 1.03 |
+| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
+| Perft, position 2, depth 4 | 0.66 | 0.88 | 0.84 |
+| Legal moves of distinct positions, by a `for` loop | 0.94 | 0.98 | 1.41 |
+| Legal moves of distinct positions, by `for_each` | 0.83 | 0.87 | 1.25 |
+| Legal moves of distinct positions, given to a function | 0.74 | 0.77 | 1.11 |
+| Legal moves of the six positions, by a `for` loop | 0.92 | 0.98 | 1.81 |
+| Legal moves of the six positions, by `for_each` | 0.89 | 0.95 | 1.75 |
+| Legal moves of the six positions, given to a function | 0.62 | 0.66 | 1.22 |
+| Captures of distinct positions | 0.34 | 0.71 | 0.94 |
+| Moves of one square of distinct positions | 0.08 | 0.09 | 1.19 |
+| Whether distinct positions have a legal move | 0.04 | 0.08 | 1.33 |
+| Legal moves of distinct positions, played unchecked | 1.22 | 0.80 | 0.72 |
+| Legal moves of distinct positions, played checked | 0.70 | 0.20 | 0.91 |
+| Legal moves of the six positions, played checked | 0.55 | 0.17 | 1.02 |
 
-`docs/evaluation.md` explains these ratios by what each library's functions promise. They move by a few hundredths from one build to the next, as the code's layout changes, and further from one machine to another. The same bench run four times on an Apple M5 Pro gives, for the works whose ratio moves the most or changes side, one square's moves, SAN and UCI at commit 9a19751, the captures and whether a move exists at commit 4edb540, and the others at commit 2d32108:
+`docs/evaluation.md` explains these ratios by what each library's functions promise. They move by a few hundredths from one build to the next, as the code's layout changes, and further from one machine to another. The same bench run four times on an Apple M5 Pro gives, for the works whose ratio moves the most or changes side, the walks of the legal moves at commit cdd4d06, one square's moves, SAN and UCI at commit 9a19751, the captures and whether a move exists at commit 4edb540, and the others at commit 2d32108:
 
 | Work | on the Ryzen | on the Apple M5 Pro |
 |---|---|---|
-| Perft, starting position, depth 5, over chess's | 0.76 | 0.88 to 0.96 |
-| Legal moves of distinct positions, by a `for` loop, over chess's | 1.02 | 1.24 to 1.33 |
-| Captures of distinct positions, over cozy-chess's | 0.90 | 1.03 to 1.06 |
-| Moves of one square of distinct positions, over cozy-chess's | 1.16 | 1.36 to 1.37 |
-| Whether distinct positions have a legal move, over cozy-chess's | 1.35 | 1.80 to 1.81 |
-| Legal moves of distinct positions, by `for_each`, over cozy-chess's | 1.19 | 1.06 to 1.21 |
-| Legal moves of distinct positions, played checked, over shakmaty's | 0.69 | 0.78 to 0.85 |
-| SAN converted to the move, over cozy-chess's | 1.19 | 0.83 to 0.87 |
-| UCI converted to the move, over cozy-chess's | 1.09 | 0.90 to 0.99 |
+| Perft, starting position, depth 5, over chess's | 0.73 | 0.88 to 0.96 |
+| Legal moves of distinct positions, by a `for` loop, over chess's | 0.98 | 0.97 to 1.00 |
+| Captures of distinct positions, over cozy-chess's | 0.94 | 1.03 to 1.06 |
+| Moves of one square of distinct positions, over cozy-chess's | 1.19 | 1.36 to 1.37 |
+| Whether distinct positions have a legal move, over cozy-chess's | 1.33 | 1.80 to 1.81 |
+| Legal moves of distinct positions, by `for_each`, over cozy-chess's | 1.25 | 1.12 to 1.14 |
+| Legal moves of distinct positions, given to a function, over cozy-chess's | 1.11 | 1.02 to 1.03 |
+| Legal moves of the six positions, given to a function, over cozy-chess's | 1.22 | 1.60 to 1.63 |
+| Legal moves of distinct positions, played checked, over shakmaty's | 0.70 | 0.78 to 0.85 |
+| SAN converted to the move, over cozy-chess's | 1.13 | 0.83 to 0.87 |
+| UCI converted to the move, over cozy-chess's | 1.11 | 0.90 to 0.99 |
 
 lucena alone (`crates/lucena/benches/moves.rs`), same machine and toolchain, commit 9ce6e7c:
 
@@ -100,7 +106,38 @@ Perft alone: 10.00 ms for the starting position at depth 5, 7.49 ms for position
 | Perft, starting position, depth 5 | 10.34 ms | 10.10 ms | -2.4 % |
 | Perft, position 2, depth 4 | 7.66 ms | 7.60 ms | -0.8 % |
 
-Each part has its share of the walk's gain. Without the three sets, the captured roles read from the board, `for_each` takes 1.20 ms over the 8,192 distinct positions and 409 ns over the six; with them, 1.06 ms and 451 ns: they win where the captures cannot be foreseen and lose where a processor has learnt them, and both forms are faster than the build before. They serve `fold` alone: read by `next` too, they took 4 % off a `for` loop over the distinct positions and added 26 % to one over the six.
+Each part has its share of the walk's gain. Without the three sets, the captured roles read from the board, `for_each` takes 1.20 ms over the 8,192 distinct positions and 409 ns over the six; with them, 1.06 ms and 451 ns: they win where the captures cannot be foreseen and lose where a processor has learnt them, and both forms are faster than the build before.
+
+### The moves asked for one by one, and given without a list
+
+`Moves::next` works out what the moves of an entry share when it reaches the entry, and is inlined in the caller's loop; `try_for_each_legal_move` gives each move to a function and makes no list. The build before both (commit 2923300) and the build with them (commit cdd4d06) were run in turn on the Ryzen, the mean of two runs' medians, which agree within 2.2 %, and on an Apple M5 Pro, the mean of four:
+
+| Walk of the legal moves | Ryzen, before | after | change | Apple, before | after | change |
+|---|---|---|---|---|---|---|
+| A distinct position, by a `for` loop | 157.1 ns | 151.1 ns | -3.8 % | 119.2 ns | 93.5 ns | -22 % |
+| A distinct position, by `for_each` | 129.3 ns | 133.6 ns | +3.3 % | 83.4 ns | 82.2 ns | -1.4 % |
+| A distinct position, given to a function | no such function | 119.2 ns | | no such function | 74.6 ns | |
+| The six positions, by a `for` loop | 481 ns | 478 ns | -0.6 % | 359 ns | 314 ns | -12 % |
+| The six positions, by `for_each` | 454 ns | 462 ns | +1.6 % | 274 ns | 277 ns | +1.0 % |
+| The six positions, given to a function | no such function | 323 ns | | no such function | 269 ns | |
+
+The gain of the `for` loop is mostly the Apple's; why the Ryzen gains so much less is not known. How `next` reads the captured role was chosen on the Ryzen, where each way was run beside the build before, which took 160.1 ns and 483 ns:
+
+| The captured role in `next` | A distinct position | The six positions |
+|---|---|---|
+| Read from the board | 167.2 ns | 492 ns |
+| Read from three sets of squares | 148.1 ns | 544 ns |
+| The same, an empty square told apart first | 152.6 ns | 478 ns |
+
+The last is the one kept: it alone is slower on neither set of positions.
+
+What a list costs was measured on the Apple, on the distinct positions, the first two rows in a copy of lucena that is not kept:
+
+| Step | lucena | cozy-chess |
+|---|---|---|
+| The sets of destinations found, no move built | 15.9 ns | 18.8 ns |
+| The list filled, not walked | 32 ns | makes none |
+| Each move given to a function | 74.6 ns | 72.5 ns |
 
 ### A part of an answer, and the whole
 
@@ -108,10 +145,10 @@ Each part has its share of the walk's gain. Without the three sets, the captured
 
 | Work | cut from the whole | asked for alone | share |
 |---|---|---|---|
-| Captures of a distinct position | 142.8 ns | 70.2 ns | 0.49 |
-| Moves of one square of a distinct position | 126.8 ns | 15.3 ns | 0.12 |
-| Whether a distinct position has a legal move | 52.3 ns | 5.5 ns | 0.11 |
-| Every legal move of the six positions written as SAN, its suffix not wanted | 4.66 µs | 2.76 µs | 0.59 |
+| Captures of a distinct position | 149.1 ns | 73.3 ns | 0.49 |
+| Moves of one square of a distinct position | 126.0 ns | 15.3 ns | 0.12 |
+| Whether a distinct position has a legal move | 51.5 ns | 5.5 ns | 0.11 |
+| Every legal move of the six positions written as SAN, its suffix not wanted | 4.53 µs | 2.75 µs | 0.61 |
 
 The SAN row writes the text too, the same cost on both sides. Without it, on an Apple M5 Pro, a move is named in 2.6 ns by `San::from_move_without_suffix` and in 7.8 ns by `San::from_move`: a share of 0.33.
 
@@ -179,10 +216,10 @@ From the same runs as the first table. Each new position goes to `black_box` wit
 
 | Work | lucena | shakmaty |
 |---|---|---|
-| The hash of each of the wiki's six positions | 2.26 ns | 62.6 ns |
-| Every legal move of the six positions played and the new position's hash taken | 2.17 µs | 2.43 µs |
+| The hash of each of the wiki's six positions | 2.85 ns | 62.7 ns |
+| Every legal move of the six positions played and the new position's hash taken | 2.12 µs | 2.37 µs |
 
-lucena takes 0.89 times shakmaty's time to play a move and hash the result, the work that compares like with like. For the hash of a position it takes 0.04 times shakmaty's time, which measures a hash kept and read against one computed from the board, not two ways of computing it: lucena pays for its hash in play, in the row above. None of the six positions has an en passant square, so lucena reads its kept hash without looking for a legal capture.
+lucena takes 0.90 times shakmaty's time to play a move and hash the result, the work that compares like with like. For the hash of a position it takes 0.05 times shakmaty's time (2.26 ns in the build of commit 2923300, whose hash is the same code), which measures a hash kept and read against one computed from the board, not two ways of computing it: lucena pays for its hash in play, in the row above. None of the six positions has an en passant square, so lucena reads its kept hash without looking for a legal capture.
 
 lucena alone (`crates/lucena/benches/zobrist.rs`), same machine, commit 5caf878, rustc 1.99.0: the hash of each position, every legal move played with `play_unchecked` and its hash taken, and, for reference, `Position::from_setup`, lucena's only way to a hash without a position, which computes the hash from scratch together with the validation, the checkers and the pins.
 
@@ -201,19 +238,19 @@ From the same runs as the first table. Every legal move of the wiki's six positi
 
 | Work | lucena | shakmaty | chess | cozy-chess |
 |---|---|---|---|---|
-| Every legal move of the six positions written as SAN | 4.66 µs | 7.35 µs | no SAN writer | 7.96 µs |
-| The same without the suffix | 2.76 µs | 3.70 µs | no SAN writer | not offered |
-| The SAN of every legal move converted to the move | 3.12 µs | 5.11 µs | 27.36 µs | 2.61 µs |
-| The UCI of every legal move converted to the move | 2.01 µs | 4.00 µs | 17.42 µs | 1.85 µs |
+| Every legal move of the six positions written as SAN | 4.53 µs | 7.38 µs | no SAN writer | 7.78 µs |
+| The same without the suffix | 2.75 µs | 3.75 µs | no SAN writer | not offered |
+| The SAN of every legal move converted to the move | 3.01 µs | 5.10 µs | 27.74 µs | 2.65 µs |
+| The UCI of every legal move converted to the move | 2.00 µs | 3.98 µs | 17.45 µs | 1.79 µs |
 
 lucena's time over each library's:
 
 | Work | over shakmaty's | over chess's | over cozy-chess's |
 |---|---|---|---|
-| Moves written as SAN | 0.63 | no SAN writer | 0.59 |
-| Moves written as SAN without the suffix | 0.75 | no SAN writer | not offered |
-| SAN converted to the move | 0.61 | 0.11 | 1.19 |
-| UCI converted to the move | 0.50 | 0.12 | 1.09 |
+| Moves written as SAN | 0.61 | no SAN writer | 0.58 |
+| Moves written as SAN without the suffix | 0.73 | no SAN writer | not offered |
+| SAN converted to the move | 0.59 | 0.11 | 1.13 |
+| UCI converted to the move | 0.50 | 0.11 | 1.11 |
 
 chess refuses the four promotions with capture `dxc8=Q`, `dxc8=R`, `dxc8=B` and `dxc8=N` of position 5, and returns an error for them inside its timing.
 
@@ -256,7 +293,7 @@ A program that chooses games by their tags skips the movetext of the others with
 | On the Apple M5 Pro | 3.70 ms, 2.69 GiB/s, 3.86 million games/s | 3.86 ms, 2.58 GiB/s, 3.70 million games/s | 0.96 |
 | On the AMD Ryzen 7 7840HS | 5.24 ms, 1.90 GiB/s, 2.72 million games/s | 2.98 ms, 3.34 GiB/s, 4.79 million games/s | 1.76 |
 
-On the Ryzen pgn-reader is much the faster. The two do not promise the same end of a game: a movetext pgn-reader skips ends at the first empty line, or line starting with `[`, outside a comment, so it goes from one line feed to the next with the vectorised searches of `memchr`; one lucena skips ends where it ends when read, at its result or at the next game's tags, so lucena tests every byte against a table (`crates/edwards/src/tokens/skipping.rs`). This is read from the two sources; how much of the difference it makes was not measured.
+On the Ryzen pgn-reader is much the faster. By how much moves from one build to another, for the same reader: 1.76 again at commit 2923300, and 1.43 at commit cdd4d06, where tokenizing gives 0.97 and replaying 0.88. The two do not promise the same end of a game: a movetext pgn-reader skips ends at the first empty line, or line starting with `[`, outside a comment, so it goes from one line feed to the next with the vectorised searches of `memchr`; one lucena skips ends where it ends when read, at its result or at the next game's tags, so lucena tests every byte against a table (`crates/edwards/src/tokens/skipping.rs`). This is read from the two sources; how much of the difference it makes was not measured.
 
 lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, rustc 1.99.0, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
 

@@ -38,31 +38,32 @@ The time each task takes, as a share of the other library's on the same machine:
 
 | Task | against shakmaty | against chess | against cozy-chess |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.81 | 0.76 | 0.72 |
-| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.66 | 0.89 | 0.84 |
-| Legal moves, walked by a `for` loop | 0.97 | 1.02 | 1.44 |
-| Legal moves, walked by `for_each` | 0.80 | 0.84 | 1.19 |
-| The captures alone | 0.34 | 0.68 | 0.90 |
-| The moves of one square alone | 0.08 | 0.09 | 1.16 |
-| Whether there is a legal move | 0.04 | 0.07 | 1.35 |
-| Moves played without a check | 1.17 | 0.81 | 0.72 |
-| Moves played with a legality check | 0.69 | 0.20 | 0.92 |
-| Moves written as SAN | 0.63 | no SAN writer | 0.59 |
-| Moves written as SAN, without `+` or `#` | 0.75 | no SAN writer | not offered |
-| SAN converted to a move | 0.61 | 0.11 | 1.19 |
-| UCI converted to a move | 0.50 | 0.12 | 1.09 |
+| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
+| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.66 | 0.88 | 0.84 |
+| Legal moves, walked by a `for` loop | 0.94 | 0.98 | 1.41 |
+| Legal moves, walked by `for_each` | 0.83 | 0.87 | 1.25 |
+| Legal moves, given to a function without a list | 0.74 | 0.77 | 1.11 |
+| The captures alone | 0.34 | 0.71 | 0.94 |
+| The moves of one square alone | 0.08 | 0.09 | 1.19 |
+| Whether there is a legal move | 0.04 | 0.08 | 1.33 |
+| Moves played without a check | 1.22 | 0.80 | 0.72 |
+| Moves played with a legality check | 0.70 | 0.20 | 0.91 |
+| Moves written as SAN | 0.61 | no SAN writer | 0.58 |
+| Moves written as SAN, without `+` or `#` | 0.73 | no SAN writer | not offered |
+| SAN converted to a move | 0.59 | 0.11 | 1.13 |
+| UCI converted to a move | 0.50 | 0.11 | 1.11 |
 
 | Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
 |---|---|---|
 | Reading PGN, every token | 0.99 | 0.60 |
 | Replaying PGN, every move played | 0.90 | 0.85 |
-| Reading the tags alone, the moves skipped | 1.76 | 0.96 |
+| Reading the tags alone, the moves skipped | 1.43 to 1.76 | 0.96 |
 
 `luigi` imports a 408 MiB file, 571,200 games as tags and movetext, at 472 MiB/s on one thread and 1,724 MiB/s on eight.
 
 lucena is mostly ahead of shakmaty and chess, by far where a part of the moves is enough, and behind cozy-chess to take the legal moves one by one, all of them or those of one square, and to ask whether there is one; [docs/evaluation.md](docs/evaluation.md) explains each result.
 
-The first table was measured on the Ryzen, and the import on the Apple. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. lucena is measured on the code after version 0.1.0; that version has no function for a part of the moves or for SAN without its sign, takes about 1.5 times as long to play moves with a legality check and 1.3 times to write SAN, and gains nothing from `for_each`. The works on moves are timed on 8,192 distinct positions. A few margins are thin: a ratio moves by a few hundredths from one build to the next, and more from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
+The first table was measured on the Ryzen, and the import on the Apple. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. lucena is measured on the code after version 0.1.0; that version has no function for a part of the moves, for the moves without a list or for SAN without its sign, takes about 1.5 times as long to play moves with a legality check and 1.3 times to write SAN, and gains nothing from `for_each`. The works on moves are timed on 8,192 distinct positions. A few margins are thin: a ratio moves by a few hundredths from one build to the next, that of the tags alone by more, and all move further from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
 
 ## How they compare
 
