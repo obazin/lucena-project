@@ -30,7 +30,7 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 17] = [
+const WORKLOADS: [Workload; 18] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
     ("legal-moves", || {
@@ -44,6 +44,20 @@ const WORKLOADS: [Workload; 17] = [
                 .map(|origin| {
                     position
                         .legal_moves_within(Bitboard::from(black_box(origin)), Bitboard::FULL)
+                        .iter()
+                        .map(black_box)
+                        .count()
+                })
+                .sum()
+        })
+    }),
+    ("legal-moves-from", || {
+        over_positions(|position| {
+            let ours = position.board().by_color(position.side_to_move());
+            ours.into_iter()
+                .map(|origin| {
+                    position
+                        .legal_moves_from(black_box(origin))
                         .iter()
                         .map(black_box)
                         .count()

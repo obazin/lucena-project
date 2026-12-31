@@ -648,22 +648,22 @@ fn cozy_captures_of(board: &cozy_chess::Board, mut each: impl FnMut(cozy_chess::
     });
 }
 
-/// The legal moves from one square that has some, at each distinct position, each library's way: lucena and cozy-chess generate that piece's alone, the others filter all their moves, as `lucena-filtered` does. The counts are checked against lucena's before timing. The throughput counts positions.
-fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
-    let origins: Vec<lucena::Square> = distinct.lucena.iter().map(|(_, moves)| moves[0].origin()).collect();
-    let shakmaty_origins: Vec<shakmaty::Square> = origins
-        .iter()
-        .map(|origin| shakmaty::Square::new(u32::from(origin.index())))
-        .collect();
-    let chess_origins: Vec<chess::Square> = distinct.chess.iter().map(|(_, moves)| moves[0].get_source()).collect();
-    let cozy_origins: Vec<cozy_chess::Square> = distinct.cozy_chess.iter().map(|(_, moves)| moves[0].from).collect();
+/// Checks that every way of asking for the moves of one square, at each distinct position, gives as many as lucena's legal moves hold.
+fn check_moves_of_one_square(
+    distinct: &Distinct,
+    origins: &[lucena::Square],
+    shakmaty_origins: &[shakmaty::Square],
+    cozy_origins: &[cozy_chess::Square],
+) {
     for (index, (position, moves)) in distinct.lucena.iter().enumerate() {
         let expected = moves
             .iter()
             .filter(|chess_move| chess_move.origin() == origins[index])
             .count();
         let within = position.legal_moves_within(lucena::Bitboard::from(origins[index]), lucena::Bitboard::FULL);
-        assert_eq!(within.len(), expected, "lucena, {}", position.fen());
+        assert_eq!(within.len(), expected, "lucena-list, {}", position.fen());
+        let from = position.legal_moves_from(origins[index]);
+        assert_eq!(from.len(), expected, "lucena, {}", position.fen());
         let mut found = 0;
         distinct.cozy_chess[index]
             .0
@@ -679,10 +679,31 @@ fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
             .count();
         assert_eq!(shakmaty_found, expected, "shakmaty, {}", position.fen());
     }
+}
+
+/// The legal moves from one square that has some, at each distinct position, each library's way: lucena and cozy-chess generate that piece's alone, `lucena-list` as a list, and the others filter all their moves, as `lucena-filtered` does. The counts are checked against lucena's before timing. The throughput counts positions.
+fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
+    let origins: Vec<lucena::Square> = distinct.lucena.iter().map(|(_, moves)| moves[0].origin()).collect();
+    let shakmaty_origins: Vec<shakmaty::Square> = origins
+        .iter()
+        .map(|origin| shakmaty::Square::new(u32::from(origin.index())))
+        .collect();
+    let chess_origins: Vec<chess::Square> = distinct.chess.iter().map(|(_, moves)| moves[0].get_source()).collect();
+    let cozy_origins: Vec<cozy_chess::Square> = distinct.cozy_chess.iter().map(|(_, moves)| moves[0].from).collect();
+    check_moves_of_one_square(distinct, &origins, &shakmaty_origins, &cozy_origins);
     let mut group = criterion.benchmark_group("one_square/distinct-positions");
     group.sample_size(30);
     group.throughput(Throughput::Elements(count(distinct.lucena.len())));
     group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for ((position, _), origin) in black_box(&distinct.lucena).iter().zip(&origins) {
+                position.legal_moves_from(*origin).iter().for_each(|chess_move| {
+                    black_box(chess_move);
+                });
+            }
+        });
+    });
+    group.bench_function("lucena-list", |bencher| {
         bencher.iter(|| {
             for ((position, _), origin) in black_box(&distinct.lucena).iter().zip(&origins) {
                 position
