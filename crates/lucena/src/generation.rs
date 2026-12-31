@@ -8,6 +8,7 @@ use crate::attacks::{
 };
 use crate::{Bitboard, Board, CastlingSide, Color, File, MoveList, Piece, Position, Rank, Role, Square};
 
+mod existence;
 mod legality;
 mod parts;
 
@@ -345,44 +346,53 @@ fn pawn_moves(
     pinned: Bitboard,
     list: &mut MoveList,
 ) {
-    let empty = !board.occupied();
-    let opponents = board.by_color(!mover);
     for origin in pawns & pinned {
         one_pawn_moves(board, mover, origin, line(king, origin) & targets, list);
     }
-    let free = (pawns & !pinned).bits();
+    let last_rank = Bitboard::from_rank(if mover == Color::White {
+        Rank::Eighth
+    } else {
+        Rank::First
+    });
+    for (destinations, step) in free_pawn_steps(board, mover, pawns & !pinned) {
+        let destinations = destinations & targets;
+        list.push_pawn_moves(destinations & !last_rank, step);
+        list.push_pawn_promotions(destinations & last_rank, step);
+    }
+}
+
+/// Where the pawns `free` of `mover`, none pinned, may go, checks aside: each set of destinations with its step, the difference between the indices of a destination and of its origin. An advance of one square, of two, a capture towards the a-file and one towards the h-file.
+#[expect(
+    clippy::inline_always,
+    reason = "inside the generation, whose copies a call would slow (just performance)"
+)]
+#[inline(always)]
+fn free_pawn_steps(board: &Board, mover: Color, free: Bitboard) -> [(Bitboard, i8); 4] {
+    let free = free.bits();
+    let empty = !board.occupied().bits();
+    let opponents = board.by_color(!mover).bits();
     let can_take_towards_a = free & !Bitboard::from_file(File::A).bits();
     let can_take_towards_h = free & !Bitboard::from_file(File::H).bits();
-    let (advance, advance_twice, towards_a, towards_h, last_rank) = if mover == Color::White {
-        let advance = (free << 8) & empty.bits();
-        (
-            advance,
-            ((advance & Bitboard::from_rank(Rank::Third).bits()) << 8) & empty.bits(),
-            (can_take_towards_a << 7) & opponents.bits(),
-            (can_take_towards_h << 9) & opponents.bits(),
-            Bitboard::from_rank(Rank::Eighth),
-        )
+    let (steps, forward) = if mover == Color::White {
+        let advance = (free << 8) & empty;
+        let advance_twice = ((advance & Bitboard::from_rank(Rank::Third).bits()) << 8) & empty;
+        let towards_a = (can_take_towards_a << 7) & opponents;
+        let towards_h = (can_take_towards_h << 9) & opponents;
+        ([advance, advance_twice, towards_a, towards_h], 8)
     } else {
-        let advance = (free >> 8) & empty.bits();
-        (
-            advance,
-            ((advance & Bitboard::from_rank(Rank::Sixth).bits()) >> 8) & empty.bits(),
-            (can_take_towards_a >> 9) & opponents.bits(),
-            (can_take_towards_h >> 7) & opponents.bits(),
-            Bitboard::from_rank(Rank::First),
-        )
+        let advance = (free >> 8) & empty;
+        let advance_twice = ((advance & Bitboard::from_rank(Rank::Sixth).bits()) >> 8) & empty;
+        let towards_a = (can_take_towards_a >> 9) & opponents;
+        let towards_h = (can_take_towards_h >> 7) & opponents;
+        ([advance, advance_twice, towards_a, towards_h], -8)
     };
-    let forward: i8 = if mover == Color::White { 8 } else { -8 };
-    for (destinations, step) in [
+    let [advance, advance_twice, towards_a, towards_h] = steps.map(Bitboard::from_bits);
+    [
         (advance, forward),
         (advance_twice, 2 * forward),
         (towards_a, forward - 1),
         (towards_h, forward + 1),
-    ] {
-        let destinations = Bitboard::from_bits(destinations) & targets;
-        list.push_pawn_moves(destinations & !last_rank, step);
-        list.push_pawn_promotions(destinations & last_rank, step);
-    }
+    ]
 }
 
 /// The moves of the one pawn on `origin` to the squares of `allowed`, en passant aside: a pinned pawn's in a full generation, along its pin line, and any pawn's when the moves of one square are generated.
