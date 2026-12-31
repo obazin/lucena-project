@@ -1,4 +1,4 @@
-//! The same work on lucena and other libraries, on the same machine (`docs/performance.md`): on lucena, shakmaty, chess and cozy-chess, perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check, then both on thousands of distinct positions, whose branches a processor cannot learn by heart as it does those of six; on lucena, shakmaty and chess, those moves written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
+//! The same work on lucena and other libraries, on the same machine (`docs/performance.md`): on lucena, shakmaty, chess and cozy-chess, perft of the starting position at depth 5 and of the Chess Programming Wiki's position 2 at depth 4, the legal moves of the wiki's six positions, and their moves played after a legality check, then both on thousands of distinct positions, whose branches a processor cannot learn by heart as it does those of six; on these, the moves played without a check, the captures alone, one square's moves alone, and whether there is any move; those of the six positions written as SAN, and read back from SAN and from UCI; on lucena and shakmaty, whose hashes agree, the Zobrist hash of the six positions and every legal move played with the new position's hash taken; and on edwards and pgn-reader, the corpus of the conformance tests read with a visitor touching every event, its tags read and its movetexts skipped, and every game's main line replayed, by lucena's `Replay` and by pgn-reader with shakmaty.
 //!
 //! Each library is used through its own public API, each perft counting the last level in bulk by the length of the legal move list, or of the sets of moves cozy-chess gives. shakmaty and pgn-reader are GPL-licensed and used here only (`.claude/rules/clean-room.md`).
 
@@ -506,10 +506,264 @@ fn play_checked_on_distinct_positions(criterion: &mut Criterion, distinct: &Dist
     group.finish();
 }
 
+/// Every legal move of the distinct positions played without a check, as a program plays a move it knows to be legal: on a copy of the position, which lucena and chess return and shakmaty and cozy-chess change in place. The throughput counts moves.
+fn play_unchecked_on_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
+    let mut group = criterion.benchmark_group("play_unchecked/distinct-positions");
+    group.sample_size(20);
+    group.throughput(Throughput::Elements(count(distinct.moves)));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&distinct.lucena) {
+                for chess_move in moves {
+                    black_box(position.play_unchecked(*chess_move));
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&distinct.shakmaty) {
+                for chess_move in moves {
+                    let mut next = position.clone();
+                    next.play_unchecked(*chess_move);
+                    black_box(next);
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&distinct.chess) {
+                for chess_move in moves {
+                    black_box(board.make_move_new(*chess_move));
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&distinct.cozy_chess) {
+                for chess_move in moves {
+                    let mut next = board.clone();
+                    next.play_unchecked(*chess_move);
+                    black_box(next);
+                }
+            }
+        });
+    });
+    group.finish();
+}
+
+/// The moves taking a piece on their destination, at each distinct position, each library's way: lucena filters all its moves, shakmaty lists its captures, en passant included, and chess and cozy-chess keep the destinations the opponent holds. The counts are checked against lucena's before timing. The throughput counts positions.
+fn captures_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
+    for (index, (position, moves)) in distinct.lucena.iter().enumerate() {
+        let en_passant = moves.iter().filter(|chess_move| chess_move.is_en_passant()).count();
+        let captures = moves.iter().filter(|chess_move| chess_move.is_capture()).count() - en_passant;
+        let fen = position.fen();
+        assert_eq!(
+            distinct.shakmaty[index].0.capture_moves().len(),
+            captures + en_passant,
+            "shakmaty, {fen}"
+        );
+        assert_eq!(
+            chess_captures(&distinct.chess[index].0).count(),
+            captures,
+            "chess, {fen}"
+        );
+        let mut cozy_captures = 0;
+        cozy_captures_of(&distinct.cozy_chess[index].0, |_| cozy_captures += 1);
+        assert_eq!(cozy_captures, captures, "cozy-chess, {fen}");
+    }
+    let mut group = criterion.benchmark_group("captures/distinct-positions");
+    group.sample_size(30);
+    group.throughput(Throughput::Elements(count(distinct.lucena.len())));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                position
+                    .legal_moves()
+                    .iter()
+                    .filter(|chess_move| chess_move.is_capture() && !chess_move.is_en_passant())
+                    .for_each(|chess_move| {
+                        black_box(chess_move);
+                    });
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.shakmaty) {
+                black_box(position.capture_moves());
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.chess) {
+                for chess_move in chess_captures(board) {
+                    black_box(chess_move);
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.cozy_chess) {
+                cozy_captures_of(board, |chess_move| {
+                    black_box(chess_move);
+                });
+            }
+        });
+    });
+    group.finish();
+}
+
+/// chess's moves to the squares the opponent holds.
+fn chess_captures(board: &Board) -> MoveGen {
+    let mut moves = MoveGen::new_legal(board);
+    moves.set_iterator_mask(*board.color_combined(!board.side_to_move()));
+    moves
+}
+
+/// cozy-chess's moves to the squares the opponent holds.
+fn cozy_captures_of(board: &cozy_chess::Board, mut each: impl FnMut(cozy_chess::Move)) {
+    let opponents = board.colors(!board.side_to_move());
+    board.generate_moves(|mut moves| {
+        // Its castling goes to a rook of the side to move, never to an opponent.
+        moves.to &= opponents;
+        for chess_move in moves {
+            each(chess_move);
+        }
+        false
+    });
+}
+
+/// The legal moves from one square that has some, at each distinct position, each library's way: cozy-chess generates that piece's alone, the others filter all their moves. The counts are checked against lucena's before timing. The throughput counts positions.
+fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
+    let origins: Vec<lucena::Square> = distinct.lucena.iter().map(|(_, moves)| moves[0].origin()).collect();
+    let shakmaty_origins: Vec<shakmaty::Square> = origins
+        .iter()
+        .map(|origin| shakmaty::Square::new(u32::from(origin.index())))
+        .collect();
+    let chess_origins: Vec<chess::Square> = distinct.chess.iter().map(|(_, moves)| moves[0].get_source()).collect();
+    let cozy_origins: Vec<cozy_chess::Square> = distinct.cozy_chess.iter().map(|(_, moves)| moves[0].from).collect();
+    for (index, (position, moves)) in distinct.lucena.iter().enumerate() {
+        let expected = moves
+            .iter()
+            .filter(|chess_move| chess_move.origin() == origins[index])
+            .count();
+        let mut found = 0;
+        distinct.cozy_chess[index]
+            .0
+            .generate_moves_for(cozy_origins[index].bitboard(), |moves| {
+                found += moves.len();
+                false
+            });
+        assert_eq!(found, expected, "cozy-chess, {}", position.fen());
+        let shakmaty_moves = distinct.shakmaty[index].0.legal_moves();
+        let shakmaty_found = shakmaty_moves
+            .iter()
+            .filter(|chess_move| chess_move.from() == Some(shakmaty_origins[index]))
+            .count();
+        assert_eq!(shakmaty_found, expected, "shakmaty, {}", position.fen());
+    }
+    let mut group = criterion.benchmark_group("one_square/distinct-positions");
+    group.sample_size(30);
+    group.throughput(Throughput::Elements(count(distinct.lucena.len())));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for ((position, _), origin) in black_box(&distinct.lucena).iter().zip(&origins) {
+                position
+                    .legal_moves()
+                    .iter()
+                    .filter(|chess_move| chess_move.origin() == *origin)
+                    .for_each(|chess_move| {
+                        black_box(chess_move);
+                    });
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for ((position, _), origin) in black_box(&distinct.shakmaty).iter().zip(&shakmaty_origins) {
+                for chess_move in position
+                    .legal_moves()
+                    .iter()
+                    .filter(|chess_move| chess_move.from() == Some(*origin))
+                {
+                    black_box(chess_move);
+                }
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for ((board, _), origin) in black_box(&distinct.chess).iter().zip(&chess_origins) {
+                for chess_move in MoveGen::new_legal(board).filter(|chess_move| chess_move.get_source() == *origin) {
+                    black_box(chess_move);
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for ((board, _), origin) in black_box(&distinct.cozy_chess).iter().zip(&cozy_origins) {
+                board.generate_moves_for(origin.bitboard(), |moves| {
+                    for chess_move in moves {
+                        black_box(chess_move);
+                    }
+                    false
+                });
+            }
+        });
+    });
+    group.finish();
+}
+
+/// Whether each distinct position has a legal move, the question behind checkmate and stalemate: cozy-chess stops at the first piece that has one, the others generate every piece's. The throughput counts positions.
+fn any_move_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
+    let mut group = criterion.benchmark_group("any_move/distinct-positions");
+    group.sample_size(30);
+    group.throughput(Throughput::Elements(count(distinct.lucena.len())));
+    group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                black_box(position.legal_moves().is_empty());
+            }
+        });
+    });
+    group.bench_function("shakmaty", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.shakmaty) {
+                black_box(position.legal_moves().is_empty());
+            }
+        });
+    });
+    group.bench_function("chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.chess) {
+                black_box(MoveGen::new_legal(board).len() == 0);
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, _) in black_box(&distinct.cozy_chess) {
+                black_box(board.generate_moves(|_| true));
+            }
+        });
+    });
+    group.finish();
+}
+
 fn distinct_positions(criterion: &mut Criterion) {
     let distinct = distinct();
     legal_moves_of_distinct_positions(criterion, &distinct);
     play_checked_on_distinct_positions(criterion, &distinct);
+    play_unchecked_on_distinct_positions(criterion, &distinct);
+    captures_of_distinct_positions(criterion, &distinct);
+    moves_of_one_square(criterion, &distinct);
+    any_move_of_distinct_positions(criterion, &distinct);
 }
 
 /// Each legal move of a position as one library's move, with its SAN and its UCI.
@@ -520,6 +774,7 @@ struct Prepared {
     lucena: Notated<Position, lucena::Move>,
     shakmaty: Notated<Chess, shakmaty::Move>,
     chess: Notated<Board, ChessMove>,
+    cozy_chess: Notated<cozy_chess::Board, cozy_chess::Move>,
 }
 
 fn prepared() -> Prepared {
@@ -527,12 +782,15 @@ fn prepared() -> Prepared {
         lucena: Vec::new(),
         shakmaty: Vec::new(),
         chess: Vec::new(),
+        cozy_chess: Vec::new(),
     };
     for fen in POSITIONS {
         let lucena = lucena_position(fen);
         let shakmaty = shakmaty_position(fen);
         let chess = chess_board(fen);
+        let cozy_chess = cozy_board(fen);
         let (mut lucena_moves, mut shakmaty_moves, mut chess_moves) = (Vec::new(), Vec::new(), Vec::new());
+        let mut cozy_moves = Vec::new();
         for chess_move in &lucena.legal_moves() {
             let san = San::from_move(&lucena, chess_move).to_string();
             let uci = Uci::from_move(chess_move).to_string();
@@ -561,6 +819,21 @@ fn prepared() -> Prepared {
                 Ok(read) => assert_eq!(read, chess_move_of_chess, "chess's reading of {san} at {fen}"),
                 Err(_) => assert!(san.starts_with("dxc8="), "chess refuses {san} at {fen}"),
             }
+            let cozy_move = cozy_chess::util::parse_uci_move(&cozy_chess, &uci)
+                .ok()
+                .filter(|read| cozy_chess.is_legal(*read))
+                .unwrap_or_else(|| panic!("cozy-chess refuses {uci} at {fen}"));
+            assert_eq!(
+                cozy_chess::util::display_san_move(&cozy_chess, cozy_move).to_string(),
+                san,
+                "cozy-chess's SAN of {uci} at {fen}"
+            );
+            assert_eq!(
+                cozy_chess::util::parse_san_move(&cozy_chess, &san).ok(),
+                Some(cozy_move),
+                "cozy-chess's reading of {san} at {fen}"
+            );
+            cozy_moves.push((cozy_move, san.clone(), uci.clone()));
             lucena_moves.push((chess_move, san.clone(), uci.clone()));
             shakmaty_moves.push((shakmaty_move, san.clone(), uci.clone()));
             chess_moves.push((chess_move_of_chess, san, uci));
@@ -568,11 +841,12 @@ fn prepared() -> Prepared {
         prepared.lucena.push((lucena, lucena_moves));
         prepared.shakmaty.push((shakmaty, shakmaty_moves));
         prepared.chess.push((chess, chess_moves));
+        prepared.cozy_chess.push((cozy_chess, cozy_moves));
     }
     prepared
 }
 
-/// Every legal move of the six positions written as SAN with its suffix, into one buffer cleared before each move. chess has no SAN writer.
+/// Every legal move of the six positions written as SAN with its suffix, into one buffer cleared before each move, and by shakmaty without its suffix too, which lucena and cozy-chess always write. chess has no SAN writer.
 fn san_from_move(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("san_from_move/six-positions");
     let prepared = prepared();
@@ -594,6 +868,28 @@ fn san_from_move(criterion: &mut Criterion) {
                 for (chess_move, _, _) in moves {
                     text.clear();
                     write!(text, "{}", SanPlus::from_move(position.clone(), *chess_move)).ok();
+                    black_box(&text);
+                }
+            }
+        });
+    });
+    group.bench_function("shakmaty-without-suffix", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.shakmaty) {
+                for (chess_move, _, _) in moves {
+                    text.clear();
+                    write!(text, "{}", shakmaty::san::San::from_move(position, *chess_move)).ok();
+                    black_box(&text);
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&prepared.cozy_chess) {
+                for (chess_move, _, _) in moves {
+                    text.clear();
+                    write!(text, "{}", cozy_chess::util::display_san_move(board, *chess_move)).ok();
                     black_box(&text);
                 }
             }
@@ -637,6 +933,15 @@ fn san_to_move(criterion: &mut Criterion) {
             }
         });
     });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&prepared.cozy_chess) {
+                for (_, san, _) in moves {
+                    black_box(cozy_chess::util::parse_san_move(board, san).ok());
+                }
+            }
+        });
+    });
     group.finish();
 }
 
@@ -671,6 +976,19 @@ fn uci_to_move(criterion: &mut Criterion) {
             for (board, moves) in black_box(&prepared.chess) {
                 for (_, _, uci) in moves {
                     black_box(ChessMove::from_str(uci).ok().filter(|read| board.legal(*read)));
+                }
+            }
+        });
+    });
+    group.bench_function("cozy-chess", |bencher| {
+        bencher.iter(|| {
+            for (board, moves) in black_box(&prepared.cozy_chess) {
+                for (_, _, uci) in moves {
+                    black_box(
+                        cozy_chess::util::parse_uci_move(board, uci)
+                            .ok()
+                            .filter(|read| board.is_legal(*read)),
+                    );
                 }
             }
         });
