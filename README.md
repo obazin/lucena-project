@@ -40,17 +40,17 @@ The time each task takes, as a share of the other library's on the same machine:
 |---|---|---|---|
 | Perft, starting position, depth 5 | 0.81 | 0.76 | 0.72 |
 | Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.66 | 0.89 | 0.84 |
-| Legal moves, walked by a `for` loop | 1.04 | 1.08 | 1.56 |
-| Legal moves, walked by `for_each` | 0.81 | 0.83 | 1.21 |
-| The captures alone | 0.34 | 0.68 | 0.89 |
-| The moves of one square alone | 0.16 | 0.18 | 2.24 |
-| Whether there is a legal move | 0.04 | 0.08 | 1.37 |
-| Moves played without a check | 1.15 | 0.81 | 0.72 |
-| Moves played with a legality check | 0.70 | 0.20 | 0.92 |
-| Moves written as SAN | 0.63 | no SAN writer | 0.60 |
-| Moves written as SAN, without `+` or `#` | 0.73 | no SAN writer | not offered |
-| SAN converted to a move | 0.60 | 0.11 | 1.17 |
-| UCI converted to a move | 0.64 | 0.15 | 1.38 |
+| Legal moves, walked by a `for` loop | 0.97 | 1.02 | 1.44 |
+| Legal moves, walked by `for_each` | 0.80 | 0.84 | 1.19 |
+| The captures alone | 0.34 | 0.68 | 0.90 |
+| The moves of one square alone | 0.08 | 0.09 | 1.16 |
+| Whether there is a legal move | 0.04 | 0.07 | 1.35 |
+| Moves played without a check | 1.17 | 0.81 | 0.72 |
+| Moves played with a legality check | 0.69 | 0.20 | 0.92 |
+| Moves written as SAN | 0.63 | no SAN writer | 0.59 |
+| Moves written as SAN, without `+` or `#` | 0.75 | no SAN writer | not offered |
+| SAN converted to a move | 0.61 | 0.11 | 1.19 |
+| UCI converted to a move | 0.50 | 0.12 | 1.09 |
 
 | Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
 |---|---|---|
