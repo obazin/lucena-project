@@ -1,10 +1,14 @@
 # edwards
 
-A streaming PGN reader for standard chess, in Rust, built on `lucena`. It reads the games of a byte slice in place, one after the other, and calls a visitor for each tag, move, NAG, comment, variation and result. Nothing is copied and nothing is allocated. MIT-licensed. The package is named `lucena-edwards`, the crate in code `edwards`.
+A PGN reader for Rust that copies nothing, allocates nothing, and does not give up on the first bad game.
+
+PGN is a simple format that nobody writes quite the same way. A large file may hold comments never closed, results missing and moves spelled `e2e4`, and one damaged game must not cost the thousands after it. edwards walks the bytes in place and calls your visitor for each tag, move, NAG, comment, variation and result; what is wrong goes to the visitor too, and the reading goes on.
+
+It is built on `lucena`, for standard chess, and MIT-licensed. The package is named `lucena-edwards`, the crate in code `edwards`.
 
 ## Example
 
-A visitor keeps what it needs and skips the rest:
+You write a visitor, which keeps what it needs and skips the rest. This one keeps the main line and walks past the variations:
 
 ```rust
 use edwards::{Control, Reader, Visitor};
@@ -46,7 +50,15 @@ assert_eq!(reader.read_game(&mut MainLine::default()), None);
 - **Moves and `FEN` tags as stored games write them**: `read_word`, `read_refused_word` and `read_fen_tag` read the spellings the standards refuse and real files contain, such as `e2e4`, `Pe4` or a FEN with `_` for spaces.
 - **The main line of a game and its hash**, behind the feature `line-hash`, the only one that brings a dependency (`sha2`).
 
+## How fast it is
+
+On an Apple M5 Pro, edwards reads every token of 14,280 real games in 12.7 ms, 804 MiB/s: 0.60 of pgn-reader's time. When a visitor wants the tags alone and skips the moves, it goes through five million games a second. On an AMD Ryzen 7 7840HS the race is closer: 0.97 of pgn-reader's time for every token, and 1.19 for the tags alone, where pgn-reader leads.
+
+One promise has a price there: **a game skipped ends at the same byte as a game read**, so the tags, the counts and the offsets agree whatever a visitor skips. [The performance page](../../docs/performance.md) tells how it is kept, and what it costs.
+
 ## The main line and its hash
+
+Is this game already in the collection? The text will not say: one copy has clock times, another has variations. The moves will.
 
 ```toml
 lucena-edwards = { version = "0.1", features = ["line-hash"] }

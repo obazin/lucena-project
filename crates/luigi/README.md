@@ -1,6 +1,10 @@
 # luigi
 
-Tools around PGN files, in Rust, built on `edwards`, the PGN reader. A program that imports PGN files writes the same things around a reader: opening a file whatever its encoding, cutting megabytes into games, spreading the work across threads, and collecting what it stores of each game. This crate holds them. MIT-licensed. The package is named `lucena-luigi`, the crate in code `luigi`.
+From a PGN file on a disk to games in your program: 571,200 of them in a quarter of a second, on eight threads.
+
+Around a PGN reader, every import needs the same plumbing: open a file whatever its encoding, cut hundreds of megabytes into games, spread them over threads without losing one, and collect what is kept of each. luigi is that plumbing. Whatever the size of the chunks or the number of threads, it finds the same games.
+
+It is built on `edwards`, the PGN reader, and MIT-licensed. The package is named `lucena-luigi`, the crate in code `luigi`.
 
 ## Example
 
@@ -48,6 +52,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 All of them see the same games, whatever the size of the chunks or the number of threads. On a damaged line, a slice read alone may read otherwise than in its text, which `extract_tags_in_games` and the batches read. The crate stores nothing. A program that wants another shape of concurrency composes the slicer and the extractors itself.
 
+## How fast it is
+
+A 408 MiB file, 571,200 games as tags and movetext, on an Apple M5 Pro, the file already in the system's cache:
+
+| Threads | Time | Throughput |
+|---|---|---|
+| 1 | 0.863 s | 472 MiB/s |
+| 4 | 0.330 s | 1,236 MiB/s |
+| 8 | 0.236 s | 1,724 MiB/s |
+
+Eight threads are not eight times faster: a single pass finds where the games start, in about 0.16 s, and no number of threads goes below it.
+
 ## What it is responsible for
 
 luigi stands between a file and the reader: it opens the file, decodes it, finds the games, and spreads the work. It is the only crate of the workspace that touches files or threads, or that copies what it reads.
@@ -61,7 +77,7 @@ file ─▶ PgnFile ─▶ slicer ─▶ dispatcher ─▶ tags and movetext of 
         UTF-8     one pass    chunks of whole games, one per free thread
 ```
 
-- **One pass of the reader finds where the games start**, their moves skipped. It is several times faster than what the threads then do.
+- **One pass of the reader finds where the games start**, their moves skipped. It is several times faster than reading the games on one thread.
 - **The threads take whole games**, in chunks, and read each with the reader as the pass left it. What they find does not depend on the size of the chunks or the number of threads.
 - **Batches wait in a short queue**, so a slow program holds the import back and memory stays bounded.
 

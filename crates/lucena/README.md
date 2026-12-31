@@ -1,8 +1,10 @@
 # lucena
 
-Chess rules for standard chess, in Rust: the board as bitboards, validated positions, legal move generation, play and the outcome of a game, FEN, EPD, SAN and UCI notation, and the PolyGlot Zobrist hash. MIT-licensed, with no dependency.
+The rules of standard chess for Rust programs, in one crate with no dependency, no `unsafe` and an MIT licence.
 
-Its licence lets any program depend on it, whatever its own licence. It covers standard chess only: no variants and no Chess960.
+Every chess program needs the same questions answered. Which moves are legal? What does this one lead to? Is the game over? How is it written? lucena answers them, and holds to one idea: **a `Position` is always legal to play from**. What is wrong with a FEN is found once, at the door, and the rest of the API never meets a board without a king.
+
+It reads and writes FEN, EPD, SAN and UCI, and keeps the PolyGlot Zobrist hash of each position. Variants and Chess960 are left out.
 
 ## Example
 
@@ -31,8 +33,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## What it provides
 
+Ask for exactly what you need: each question has its function, which does not generate the moves you did not ask for.
+
 - **Positions that are always legal to play from.** A `Setup` is what a FEN says; a `Position` is a setup that passed the checks, so the rest of the API never meets a board with two kings of one colour.
-- **Legal moves only**, generated with check and pin masks into a list on the stack: all of them, those from chosen squares to chosen squares (`legal_moves_within`), or the captures (`legal_captures`), each generated without the others; the moves of one square are also given without a list, as its set of destinations (`legal_moves_from`), and each legal move is also given to a function that may stop, without a list (`try_for_each_legal_move`); `has_legal_move` says whether there is one, and stops at the first; `play` checks a move, `play_unchecked` trusts it.
+- **Legal moves, whole or in part**, generated with check and pin masks, never tried and taken back:
+
+  | You want | You ask |
+  |---|---|
+  | all of them, to count, walk and keep | `legal_moves` |
+  | each one as it is found, with no list | `try_for_each_legal_move` |
+  | those of one square, as a set of destinations | `legal_moves_from` |
+  | those from some squares to some others | `legal_moves_within` |
+  | the captures | `legal_captures` |
+  | whether there is one | `has_legal_move` |
+
+- **Moves played checked or trusted**: `play` refuses an illegal move, `play_unchecked` takes your word for it.
 - **Notation read strictly or leniently**: `from_fen` and `San::parse` hold to the standards, their `_lenient` forms read what real files contain.
 - **SAN with or without its sign**: `San::from_move` writes the `+` or `#`; `San::from_move_without_suffix` leaves it out and does not play the move, and `Suffix::of` gives it from the position after.
 - **Errors, never panics, on input**: each parser returns a typed error.
@@ -40,7 +55,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Strategic features**, with the feature `strategy`, which is off by default: open and semi-open files, passed and isolated pawns, weak squares and potential outposts, as methods of `Board` that allocate nothing. They name what players see, not rules: their definitions may still change while the rest of the API is held to its promises (`docs/decisions/0019-strategic-features-are-a-feature-of-lucena.md`).
 - **Frozen outputs**: the Zobrist hash and the text of the writers do not change once released (`.claude/rules/frozen-values.md`).
 
-It takes 0.81 times shakmaty's time on the starting position's perft and 0.61 times to convert SAN; `docs/performance.md` has every figure and how it is measured.
+## How fast it is
+
+On an AMD Ryzen 7 7840HS, whether a position has a legal move takes 5.5 ns, the moves of one square 15 ns, and a move checked and played 22 ns. Against shakmaty that is 0.04, 0.08 and 0.70 of the time; against cozy-chess, the fastest of the libraries measured at handing over moves, 1.33, 1.19 and 0.91. [The performance page](../../docs/performance.md) has every figure and how it is measured.
 
 ## What it is responsible for
 
