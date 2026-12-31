@@ -30,7 +30,7 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 16] = [
+const WORKLOADS: [Workload; 17] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
     ("legal-moves", || {
@@ -68,7 +68,8 @@ const WORKLOADS: [Workload; 16] = [
             usize::from(black_box(hash) != 0)
         })
     }),
-    ("san-write", san_write),
+    ("san-write", || san_write(San::from_move)),
+    ("san-write-without-suffix", || san_write(San::from_move_without_suffix)),
     ("san-read", || {
         over_texts(
             |position, chess_move| San::from_move(position, chess_move).to_string(),
@@ -156,7 +157,8 @@ fn legal_moves_for_each() -> usize {
     captures
 }
 
-fn san_write() -> usize {
+/// The SAN of every legal move of the six positions, given by `name` and written into one buffer.
+fn san_write(name: impl Fn(&Position, Move) -> San) -> usize {
     let mut text = String::new();
     let positions: Vec<Position> = (0..POSITIONS.len()).map(position).collect();
     let mut written = 0;
@@ -165,7 +167,7 @@ fn san_write() -> usize {
             for chess_move in &position.legal_moves() {
                 text.clear();
                 // Writing to a String never fails.
-                let _ = write!(text, "{}", San::from_move(black_box(position), chess_move));
+                let _ = write!(text, "{}", name(black_box(position), chess_move));
                 written += text.len();
             }
         }

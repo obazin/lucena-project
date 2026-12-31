@@ -877,7 +877,7 @@ fn prepared() -> Prepared {
     prepared
 }
 
-/// Every legal move of the six positions written as SAN with its suffix, into one buffer cleared before each move, and by shakmaty without its suffix too, which lucena and cozy-chess always write. chess has no SAN writer.
+/// Every legal move of the six positions written as SAN with its suffix, into one buffer cleared before each move, and by lucena and shakmaty without its suffix too, which cozy-chess always writes. chess has no SAN writer.
 fn san_from_move(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("san_from_move/six-positions");
     let prepared = prepared();
@@ -888,6 +888,17 @@ fn san_from_move(criterion: &mut Criterion) {
                 for (chess_move, _, _) in moves {
                     text.clear();
                     write!(text, "{}", San::from_move(position, *chess_move)).ok();
+                    black_box(&text);
+                }
+            }
+        });
+    });
+    group.bench_function("lucena-without-suffix", |bencher| {
+        bencher.iter(|| {
+            for (position, moves) in black_box(&prepared.lucena) {
+                for (chess_move, _, _) in moves {
+                    text.clear();
+                    write!(text, "{}", San::from_move_without_suffix(position, *chess_move)).ok();
                     black_box(&text);
                 }
             }
