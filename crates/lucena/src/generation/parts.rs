@@ -1,0 +1,209 @@
+//! A part of the legal moves, generated without the others (decision 0024): those between chosen squares, and the captures.
+//!
+//! The restriction is applied before the generation, never to a full list: a piece left out costs nothing, and the squares left out join the check mask.
+
+use super::generate;
+use crate::{Bitboard, MoveList, Position};
+
+impl Position {
+    /// The legal moves from a square of `origins` to a square of `destinations`, in an unspecified order: exactly those of [`Position::legal_moves`] whose [`Move::origin`](crate::Move::origin) and [`Move::destination`](crate::Move::destination) are in the two sets, generated without the others. [`Bitboard::FULL`] restricts nothing.
+    ///
+    /// A square that has no piece of the side to move gives no move, and an empty set neither. Castling is at the squares of the king, which moves two files, not at the rook's; an en passant capture ends on the empty square the pawn passes over, not on the pawn taken. Another piece may go to that square without capturing, so no set of destinations gives the captures alone.
+    ///
+    /// ```
+    /// use lucena::{Bitboard, Position, Rank, Square};
+    ///
+    /// let start = Position::starting();
+    /// let knight = start.legal_moves_within(Bitboard::from(Square::G1), Bitboard::FULL);
+    /// assert_eq!(knight.len(), 2);
+    /// let to_the_fourth_rank = start.legal_moves_within(Bitboard::FULL, Bitboard::from_rank(Rank::Fourth));
+    /// assert_eq!(to_the_fourth_rank.len(), 8);
+    /// ```
+    #[must_use]
+    pub fn legal_moves_within(&self, origins: Bitboard, destinations: Bitboard) -> MoveList {
+        let mut moves = MoveList::new(self.board());
+        generate(self, origins, destinations, &mut moves);
+        moves
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::generation::tests::{legality_positions, list_tuples, random_positions};
+    use crate::naive::{self, MoveTuple};
+    use crate::random::Xorshift;
+    use crate::{Bitboard, Move, Position, Rank, Role, Square};
+
+    fn position(fen: &str) -> Position {
+        Position::from_fen(fen).expect(fen)
+    }
+
+    /// The moves from `origins` to `destinations` in `fen`, as (origin, destination, promotion), sorted.
+    fn within(fen: &str, origins: Bitboard, destinations: Bitboard) -> Vec<(Square, Square, Option<Role>)> {
+        let mut found: Vec<_> = position(fen)
+            .legal_moves_within(origins, destinations)
+            .iter()
+            .map(|found| (found.origin(), found.destination(), found.promotion()))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// The positions the parts are compared on: those of the tests of legality, games among them, and random ones with castling rights and en passant squares.
+    fn positions() -> Vec<Position> {
+        let mut positions = legality_positions();
+        positions.extend(random_positions(0x9A27_0000_0000_0058, 400, true, true));
+        positions
+    }
+
+    /// From any squares to any squares, the moves are the naive ones that start and end there: each square alone, sets drawn at random, no square, and every square.
+    #[test]
+    fn the_moves_within_are_the_naive_ones_between_those_squares() {
+        let mut generator = Xorshift::new(0x5E75_0000_0000_0058);
+        let mut given = 0;
+        for position in positions() {
+            let naive = naive::legal_moves(&position.into_setup());
+            let mut pairs = vec![
+                (Bitboard::FULL, Bitboard::FULL),
+                (Bitboard::EMPTY, Bitboard::FULL),
+                (Bitboard::FULL, Bitboard::EMPTY),
+            ];
+            for square in Square::ALL {
+                pairs.push((Bitboard::from(square), Bitboard::FULL));
+                pairs.push((Bitboard::FULL, Bitboard::from(square)));
+            }
+            for _ in 0..32 {
+                pairs.push((
+                    Bitboard::from_bits(generator.next()),
+                    Bitboard::from_bits(generator.next()),
+                ));
+            }
+            for (origins, destinations) in pairs {
+                let expected: Vec<MoveTuple> = naive
+                    .iter()
+                    .copied()
+                    .filter(|(origin, destination, ..)| {
+                        origins.contains(*origin) && destinations.contains(*destination)
+                    })
+                    .collect();
+                let found = list_tuples(&position.legal_moves_within(origins, destinations));
+                assert_eq!(
+                    found,
+                    expected,
+                    "from {origins:?} to {destinations:?} in {}",
+                    position.fen()
+                );
+                given += found.len();
+            }
+        }
+        assert!(given > 100_000, "the parts hold moves: {given}");
+    }
+
+    /// An en passant capture goes to the square the pawn passes over (FIDE Laws, Article 3.7.4.1), where another piece may go too, and not to the pawn taken.
+    #[test]
+    fn an_en_passant_capture_is_at_the_square_passed_over() {
+        let plain = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
+        let to_the_square = position(plain).legal_moves_within(Bitboard::FULL, Bitboard::from(Square::D6));
+        assert_eq!(
+            to_the_square.iter().collect::<Vec<_>>(),
+            [Move::en_passant(Square::E5, Square::D6)]
+        );
+        assert_eq!(within(plain, Bitboard::FULL, Bitboard::from(Square::D5)), []);
+        assert!(
+            within(
+                "8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1",
+                Bitboard::FULL,
+                Bitboard::from(Square::D6)
+            )
+            .is_empty(),
+            "it would uncover the king along the rank"
+        );
+        assert_eq!(
+            within(
+                "8/8/8/3pP3/4K3/8/8/7k w - d6 0 1",
+                Bitboard::from(Square::E5),
+                Bitboard::FULL
+            ),
+            [(Square::E5, Square::D6, None)],
+            "it takes the pawn that gives check"
+        );
+        assert_eq!(
+            within(
+                "4k3/8/8/3pP3/2N5/8/8/4K3 w - d6 0 1",
+                Bitboard::FULL,
+                Bitboard::from(Square::D6)
+            ),
+            [(Square::C4, Square::D6, None), (Square::E5, Square::D6, None)]
+        );
+    }
+
+    /// Castling starts from the king's square and ends on the king's destination (FIDE Laws, Article 3.8.2): the rook's square selects nothing of it.
+    #[test]
+    fn castling_is_at_the_squares_of_the_king() {
+        let castling = position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        let is_castling = |origin: Square, destination: Square| {
+            castling
+                .legal_moves_within(Bitboard::from(origin), Bitboard::from(destination))
+                .iter()
+                .map(Move::is_castling)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(is_castling(Square::E1, Square::G1), [true]);
+        assert_eq!(is_castling(Square::E1, Square::C1), [true]);
+        assert_eq!(is_castling(Square::E1, Square::H1), []);
+        assert_eq!(is_castling(Square::E1, Square::A1), []);
+        assert_eq!(is_castling(Square::H1, Square::F1), [false], "a move of the rook");
+    }
+
+    /// The destination of a promotion gives its four moves (FIDE Laws, Article 3.7.5.1).
+    #[test]
+    fn a_promotion_gives_its_four_moves() {
+        let promoting = "r1n1k3/1P6/8/8/8/8/8/4K3 w - - 0 1";
+        for destination in [Square::A8, Square::B8, Square::C8] {
+            let found = within(promoting, Bitboard::from(Square::B7), Bitboard::from(destination));
+            assert_eq!(found.len(), 4, "{destination}");
+        }
+    }
+
+    /// Pins and checks hold for a part as for the whole (FIDE Laws, Articles 3.9 and 3.10).
+    #[test]
+    fn a_part_keeps_pins_and_checks() {
+        let pinned = "4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1";
+        let rook = Bitboard::from(Square::E2);
+        assert_eq!(within(pinned, rook, Bitboard::from_rank(Rank::Second)), []);
+        assert_eq!(
+            within(pinned, rook, Bitboard::from(Square::E8)),
+            [(Square::E2, Square::E8, None)]
+        );
+        let not_the_king = !Bitboard::from(Square::E1);
+        assert_eq!(
+            within("4k3/8/8/8/8/2B5/2NP4/r3K3 w - - 0 1", not_the_king, Bitboard::FULL),
+            [(Square::C2, Square::A1, None), (Square::C3, Square::A1, None)],
+            "a single check"
+        );
+        assert!(
+            within("4k3/8/8/8/8/2B2n2/8/r3K3 w - - 0 1", not_the_king, Bitboard::FULL).is_empty(),
+            "a double check"
+        );
+    }
+
+    /// An empty square and a piece of the other side have no move, and are no error.
+    #[test]
+    fn squares_without_a_piece_to_move_give_no_move() {
+        let start = Position::starting();
+        for rank in [
+            Rank::Third,
+            Rank::Fourth,
+            Rank::Fifth,
+            Rank::Sixth,
+            Rank::Seventh,
+            Rank::Eighth,
+        ] {
+            assert!(
+                start
+                    .legal_moves_within(Bitboard::from_rank(rank), Bitboard::FULL)
+                    .is_empty()
+            );
+        }
+    }
+}

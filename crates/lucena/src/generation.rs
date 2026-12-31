@@ -9,6 +9,8 @@ use crate::attacks::{
 use crate::moves::PROMOTIONS;
 use crate::{Bitboard, Board, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Square};
 
+mod parts;
+
 impl Position {
     /// The legal moves of the side to move (FIDE Laws, Articles 3.1 to 3.9), in an unspecified order.
     ///
@@ -22,7 +24,7 @@ impl Position {
     #[must_use]
     pub fn legal_moves(&self) -> MoveList {
         let mut moves = MoveList::new(self.board());
-        generate(self, &mut moves);
+        generate(self, Bitboard::FULL, Bitboard::FULL, &mut moves);
         moves
     }
 
@@ -46,7 +48,7 @@ impl Position {
         let board = self.board();
         let mover = self.side_to_move();
         let king = board.by_piece(Piece::new(mover, Role::King)).first()?;
-        let origins = legal_en_passant_origins(self, &board, king, mover);
+        let origins = legal_en_passant_origins(self, &board, king, mover, Bitboard::FULL);
         self.en_passant_square().filter(|_| !origins.is_empty())
     }
 
@@ -79,7 +81,7 @@ impl Position {
         };
         if chess_move.is_en_passant() {
             return self.en_passant_square() == Some(destination)
-                && legal_en_passant_origins(self, board, masks.king, mover).contains(origin);
+                && legal_en_passant_origins(self, board, masks.king, mover, Bitboard::FULL).contains(origin);
         }
         // Under a double check only the king moves.
         if masks.checkers.count() > 1
@@ -101,7 +103,8 @@ impl Position {
         let mover = self.side_to_move();
         let (king, destination) = (chess_move.origin(), chess_move.destination());
         if chess_move.is_castling() {
-            return self.checkers().is_empty() && castling_destinations(self, board, king, mover).contains(destination);
+            return self.checkers().is_empty()
+                && castling_destinations(self, board, king, mover, Bitboard::FULL).contains(destination);
         }
         (king_attacks(king) & !board.by_color(mover)).contains(destination)
             && !chess_move.is_promotion()
@@ -193,8 +196,13 @@ fn promotes_as_it_must(mover: Color, destination: Square, promotion: Option<Role
     }
 }
 
-/// Adds the legal moves of `position` to `moves`.
-fn generate(position: &Position, list: &mut MoveList) {
+/// Adds the legal moves of `position` from a square of `origins` to a square of `destinations` to `list`.
+#[expect(
+    clippy::inline_always,
+    reason = "the full generation is this one with every square, which costs it nothing only once inlined there (just performance)"
+)]
+#[inline(always)]
+fn generate(position: &Position, origins: Bitboard, destinations: Bitboard, list: &mut MoveList) {
     let board = position.board_reference();
     let mover = position.side_to_move();
     // A position always has a king of each side: validation checks it.
@@ -202,18 +210,21 @@ fn generate(position: &Position, list: &mut MoveList) {
         return;
     };
     let checkers = position.checkers();
-    let mut king_reach = king_destinations(board, king, mover);
-    if checkers.is_empty() {
-        king_reach |= castling_destinations(position, board, king, mover);
+    if origins.contains(king) {
+        let mut king_reach = king_destinations(board, king, mover, destinations);
+        if checkers.is_empty() {
+            king_reach |= castling_destinations(position, board, king, mover, destinations);
+        }
+        list.push_moves(king, Role::King, king_reach);
     }
-    list.push_moves(king, Role::King, king_reach);
     if checkers.count() > 1 {
         return;
     }
     let targets = match checkers.first() {
         Some(checker) => between(king, checker).with(checker),
         None => Bitboard::FULL,
-    } & !board.by_color(mover);
+    } & !board.by_color(mover)
+        & destinations;
     let pinned = position.pinned();
     let occupied = board.occupied();
     // A pinned piece moves along the line through its king; a pinned knight, never.
@@ -224,7 +235,7 @@ fn generate(position: &Position, list: &mut MoveList) {
             targets
         }
     };
-    let ours = board.by_color(mover);
+    let ours = board.by_color(mover) & origins;
     for origin in board.by_role(Role::Knight) & ours & !pinned {
         list.push_moves(origin, Role::Knight, knight_attacks(origin) & targets);
     }
@@ -237,8 +248,14 @@ fn generate(position: &Position, list: &mut MoveList) {
     for origin in board.by_role(Role::Queen) & ours {
         list.push_moves(origin, Role::Queen, queen_attacks(origin, occupied) & allowed(origin));
     }
-    pawn_moves(board, king, mover, targets, pinned, list);
-    en_passant_moves(position, board, king, mover, list);
+    let pawns = board.by_role(Role::Pawn) & ours;
+    pawn_moves(board, king, mover, pawns, targets, pinned, list);
+    if position
+        .en_passant_square()
+        .is_some_and(|square| destinations.contains(square))
+    {
+        en_passant_moves(position, board, king, origins, list);
+    }
 }
 
 /// What judging one move reads from a position before it looks at the piece: the mover's king, the squares a piece other than the king may go to (all but the mover's own, or under a single check those that capture the checker or block it), the pinned pieces, and the occupied squares; the same masks [`generate`] computes.
@@ -291,9 +308,9 @@ fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
     };
     let role = piece.role();
     if role == Role::King {
-        let mut reach = king_destinations(board, origin, mover);
+        let mut reach = king_destinations(board, origin, mover, Bitboard::FULL);
         if position.checkers().is_empty() {
-            reach |= castling_destinations(position, board, origin, mover);
+            reach |= castling_destinations(position, board, origin, mover, Bitboard::FULL);
         }
         list.push_moves(origin, Role::King, reach);
         return;
@@ -313,7 +330,7 @@ fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
             // Only a pawn beside the passed pawn can take it: the board is copied to judge the capture only then.
             if let Some(destination) = position.en_passant_square()
                 && pawn_attacks(mover, origin).contains(destination)
-                && legal_en_passant_origins(position, board, masks.king, mover).contains(origin)
+                && legal_en_passant_origins(position, board, masks.king, mover, Bitboard::FULL).contains(origin)
             {
                 list.push_en_passant(origin, destination);
             }
@@ -328,46 +345,52 @@ fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
     list.push_moves(origin, role, reach & allowed);
 }
 
-/// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1) that leave the mover's king safe.
-fn en_passant_moves(position: &Position, board: &Board, king: Square, mover: Color, list: &mut MoveList) {
+/// The en passant captures onto the position's en passant square (FIDE Laws, Article 3.7.4.1), by a pawn of `origins`, that leave the mover's king safe.
+fn en_passant_moves(position: &Position, board: &Board, king: Square, origins: Bitboard, list: &mut MoveList) {
     let Some(destination) = position.en_passant_square() else {
         return;
     };
-    for origin in legal_en_passant_origins(position, board, king, mover) {
+    for origin in legal_en_passant_origins(position, board, king, position.side_to_move(), origins) {
         list.push_en_passant(origin, destination);
     }
 }
 
-/// The squares of the mover's pawns that can take en passant without leaving their king in check (FIDE Laws, Articles 3.7.4.1 and 3.9).
+/// The squares of the mover's pawns, among `origins`, that can take en passant without leaving their king in check (FIDE Laws, Articles 3.7.4.1 and 3.9).
 ///
 /// En passant is the one move that removes a piece from a square other than its destination: it can uncover the king along the rank of both pawns, or answer a check by taking the pawn that gives it. So each capture is judged on the board after it, with no mask; this judgement holds under a double check too, which no capture answers.
-fn legal_en_passant_origins(position: &Position, board: &Board, king: Square, mover: Color) -> Bitboard {
+fn legal_en_passant_origins(
+    position: &Position,
+    board: &Board,
+    king: Square,
+    mover: Color,
+    origins: Bitboard,
+) -> Bitboard {
     let Some(destination) = position.en_passant_square() else {
         return Bitboard::EMPTY;
     };
-    let mut origins = Bitboard::EMPTY;
-    for origin in pawn_attacks(!mover, destination) & board.by_piece(Piece::new(mover, Role::Pawn)) {
+    let mut legal = Bitboard::EMPTY;
+    for origin in pawn_attacks(!mover, destination) & board.by_piece(Piece::new(mover, Role::Pawn)) & origins {
         let mut after = *board;
         after.remove_piece(origin);
         after.remove_piece(Square::new(destination.file(), origin.rank()));
         after.set_piece(destination, Piece::new(mover, Role::Pawn));
         if attackers(&after, king, !mover).is_empty() {
-            origins.insert(origin);
+            legal.insert(origin);
         }
     }
-    origins
+    legal
 }
 
-/// The king's steps to squares no opposing piece attacks, the king taken off the board first.
+/// The king's steps to the squares of `destinations` no opposing piece attacks, the king taken off the board first.
 #[expect(
     clippy::inline_always,
     reason = "called by both full generation and the moves of one piece; without it the full generation keeps the call and lists the moves up to 20 % slower (just bench)"
 )]
 #[inline(always)]
-fn king_destinations(board: &Board, king: Square, mover: Color) -> Bitboard {
+fn king_destinations(board: &Board, king: Square, mover: Color, destinations: Bitboard) -> Bitboard {
     let without_king = board.occupied().without(king);
     let mut reach = Bitboard::EMPTY;
-    for destination in king_attacks(king) & !board.by_color(mover) {
+    for destination in king_attacks(king) & !board.by_color(mover) & destinations {
         if attackers_through(board, destination, !mover, without_king).is_empty() {
             reach.insert(destination);
         }
@@ -375,7 +398,7 @@ fn king_destinations(board: &Board, king: Square, mover: Color) -> Bitboard {
     reach
 }
 
-/// The king's destinations when castling on each side the mover still has the right to, its king not in check (FIDE Laws, Article 3.8.2): the squares between king and rook empty, and neither the square the king crosses nor the one it reaches attacked.
+/// The king's destinations, among `destinations`, when castling on each side the mover still has the right to, its king not in check (FIDE Laws, Article 3.8.2): the squares between king and rook empty, and neither the square the king crosses nor the one it reaches attacked.
 ///
 /// A right held means its king and rook stand on their starting squares: validation checks it.
 #[expect(
@@ -383,7 +406,13 @@ fn king_destinations(board: &Board, king: Square, mover: Color) -> Bitboard {
     reason = "called by both full generation and the moves of one piece; without it the full generation keeps the call and lists the moves up to 20 % slower (just bench)"
 )]
 #[inline(always)]
-fn castling_destinations(position: &Position, board: &Board, king: Square, mover: Color) -> Bitboard {
+fn castling_destinations(
+    position: &Position,
+    board: &Board,
+    king: Square,
+    mover: Color,
+    destinations: Bitboard,
+) -> Bitboard {
     let mut reach = Bitboard::EMPTY;
     let rank = king.rank();
     let occupied = board.occupied();
@@ -398,18 +427,29 @@ fn castling_destinations(position: &Position, board: &Board, king: Square, mover
         let crossed = Square::new(crossed_file, rank);
         let destination = Square::new(destination_file, rank);
         let safe = |square: Square| attackers(board, square, !mover).is_empty();
-        if (between(king, rook) & occupied).is_empty() && safe(crossed) && safe(destination) {
+        if destinations.contains(destination)
+            && (between(king, rook) & occupied).is_empty()
+            && safe(crossed)
+            && safe(destination)
+        {
             reach.insert(destination);
         }
     }
     reach
 }
 
-/// The pawns' advances of one and two squares and their captures, promoting when they reach the last rank.
+/// The advances of one and two squares of `pawns`, of the side to move, and their captures, promoting when they reach the last rank.
 ///
 /// The pawns not pinned move together, as sets shifted by one step: an advance of one square, of two, a capture towards the a-file and one towards the h-file. A pinned pawn moves alone, along its pin line.
-fn pawn_moves(board: &Board, king: Square, mover: Color, targets: Bitboard, pinned: Bitboard, list: &mut MoveList) {
-    let pawns = board.by_piece(Piece::new(mover, Role::Pawn));
+fn pawn_moves(
+    board: &Board,
+    king: Square,
+    mover: Color,
+    pawns: Bitboard,
+    targets: Bitboard,
+    pinned: Bitboard,
+    list: &mut MoveList,
+) {
     let empty = !board.occupied();
     let opponents = board.by_color(!mover);
     for origin in pawns & pinned {
@@ -710,8 +750,12 @@ mod tests {
 
     /// The legal moves of `position` as naive tuples, sorted.
     pub(super) fn tuples(position: &Position) -> Vec<naive::MoveTuple> {
-        let mut found: Vec<_> = position
-            .legal_moves()
+        list_tuples(&position.legal_moves())
+    }
+
+    /// The moves of `list` as naive tuples, sorted.
+    pub(super) fn list_tuples(list: &MoveList) -> Vec<naive::MoveTuple> {
+        let mut found: Vec<_> = list
             .iter()
             .map(|found| {
                 (
@@ -789,7 +833,7 @@ mod tests {
     }
 
     /// The positions legality is tested on: the wiki's six, positions along a random game from each, positions built by hand, and random setups.
-    fn legality_positions() -> Vec<Position> {
+    pub(super) fn legality_positions() -> Vec<Position> {
         let mut generator = Xorshift::new(0x1E6A_0000_0000_0018);
         let mut positions = Vec::new();
         for fen in WIKI_POSITIONS {
