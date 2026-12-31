@@ -30,7 +30,7 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 15] = [
+const WORKLOADS: [Workload; 16] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
     ("legal-moves", || {
@@ -53,6 +53,9 @@ const WORKLOADS: [Workload; 15] = [
     }),
     ("legal-captures", || {
         over_positions(|position| position.legal_captures().iter().map(black_box).count())
+    }),
+    ("has-legal-move", || {
+        over_positions(|position| usize::from(black_box(position.has_legal_move())))
     }),
     ("play-checked", || {
         over_moves(|position, chess_move| {

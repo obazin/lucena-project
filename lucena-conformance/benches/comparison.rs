@@ -744,12 +744,19 @@ fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
     group.finish();
 }
 
-/// Whether each distinct position has a legal move, the question behind checkmate and stalemate: cozy-chess stops at the first piece that has one, the others generate every piece's. The throughput counts positions.
+/// Whether each distinct position has a legal move, the question behind checkmate and stalemate: lucena and cozy-chess stop at the first piece that has one, the others generate every piece's, as `lucena-list` does. The throughput counts positions.
 fn any_move_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
     let mut group = criterion.benchmark_group("any_move/distinct-positions");
     group.sample_size(30);
     group.throughput(Throughput::Elements(count(distinct.lucena.len())));
     group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                black_box(position.has_legal_move());
+            }
+        });
+    });
+    group.bench_function("lucena-list", |bencher| {
         bencher.iter(|| {
             for (position, _) in black_box(&distinct.lucena) {
                 black_box(position.legal_moves().is_empty());
