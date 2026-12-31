@@ -1,6 +1,8 @@
 # lucena beside the other Rust chess libraries
 
-What this page is: a comparison of lucena, edwards and luigi with the Rust chess libraries a program could choose instead, as of 2026-12-31, on the code after version 0.1.0. Why it exists: to say how each compares and why, from the choices behind it, the weak points of lucena included. How to use it: find the contract a program needs, and read what each library asks for it. The speeds come from `docs/performance.md`, the releases and downloads from crates.io on 2026-12-30.
+Two libraries list the legal moves of the same position, and one takes less time than the other. Is its code better, or did it promise less? This page compares lucena, edwards and luigi 0.1.1 with the Rust chess libraries a program could choose instead, as of 2026-12-31, and looks for the promise behind each figure, where lucena loses as where it wins.
+
+To choose a library, find the contract your program needs in the tables, then read what each one asks for it. The speeds come from `docs/performance.md`, the releases and downloads from crates.io on 2026-12-30.
 
 ## Summary
 
@@ -29,7 +31,7 @@ A cost with a promise behind it is a choice. A cost no caller can avoid, for som
 | cozy-chess | MIT | 0.3.4, April 2024, first released 2021 | 104k | Standard chess and Chess960; FEN, SAN, UCI, a Zobrist hash, checkmate, stalemate and the 50-move rule |
 | chess | MIT | 3.2.0, March 2021, first released 2016 | 24k | Standard chess, a Zobrist hash, the state of a game with repetition; FEN, UCI, SAN read and not written |
 | pleco | MIT | 0.5.0, April 2019, first released 2017 | 3k | Move generation and an engine; not measured here |
-| lucena, edwards, luigi | MIT | 0.1.0, December 2026 | just published | Standard chess; FEN, EPD, SAN, UCI, the PolyGlot Zobrist hash; PGN read and replayed; PGN files imported on several threads |
+| lucena, edwards, luigi | MIT | 0.1.1, December 2026 | just published | Standard chess; FEN, EPD, SAN, UCI, the PolyGlot Zobrist hash; PGN read and replayed; PGN files imported on several threads |
 
 ## What each library promises
 
@@ -145,7 +147,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 - **Evidence of correctness.** Perft on every published count, about 17 billion leaves. 10,000 random games compared with shakmaty at every position, on the moves, check, the outcome, FEN, EPD, SAN, UCI and the hash; a corpus of 14,280 real games compared with pgn-reader. Seeded robustness tests of every reader on every `just check`, eight fuzz targets, and CI on Linux, macOS and Windows, which fails on a hot path that runs over 5 % more instructions.
 - **Engineering.** No `unsafe` in lucena or edwards, and one block in luigi, to map a file; no allocation on the hot paths; tables built at compile time, with no build script; no CPU-specific feature.
 - **Strictness and leniency.** A strict reader beside a lenient one for FEN, EPD and SAN, errors that name the fault, and in edwards the reading of moves and `FEN` tags as stored games write them.
-- **Import.** luigi reads a 408 MiB file into tags and movetexts at 472 MiB/s on one thread and 1,724 MiB/s on eight, on an Apple M5 Pro. The other libraries have no counterpart.
+- **Import.** luigi reads a 408 MiB file into tags and movetexts at 472 MiB/s on one thread and 1,724 MiB/s on eight, on an Apple M5 Pro. The other libraries measured here have no counterpart.
 
 ## Where lucena is behind, speed aside
 
@@ -167,6 +169,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 
 ## Limits of this comparison
 
+- crates.io holds other chess crates, some of them MIT-licensed and with a PGN reader, such as gigachess and bragd-gamefiles. None was measured, so nothing here ranks lucena among all of them.
 - shakmaty and pgn-reader have each had a release since the versions measured.
 - A ratio moves by a few hundredths from one build to the next, and more from one machine to another; two processors were tried.
 - The positions come from random games, whose moves are not those of players; the games are 14,280 of FIDE events, with two comments and no variation.

@@ -1,10 +1,38 @@
 # Performance
 
+How fast are lucena, edwards and luigi, where do they lose, and how can anyone check? This page answers with figures, each with the machine, the commit and the way it was taken. `docs/evaluation.md` takes the same figures and asks why.
+
+## The short version
+
+**Not doing the work is the best optimisation here.** Ask whether a position has a legal move, and lucena stops at the first one it finds. On an AMD Ryzen 7 7840HS:
+
+```text
+cozy-chess    4.1 ns  ▌
+lucena        5.5 ns  ▋
+chess        73.3 ns  █████████▊
+shakmaty    149.4 ns  ████████████████████
+```
+
+The same idea runs through the rest. A count of the moves builds none of them, where shakmaty builds them all to count them: perft takes 0.66 to 0.78 of its time. The moves of one square take 0.12 of the time of cutting them from the whole.
+
+**Handing over every move is where lucena trails.** Walking them all one by one, cozy-chess leads:
+
+```text
+cozy-chess                    107.1 ns  ██████████████
+lucena, given to a function   119.2 ns  ███████████████▌
+lucena, by `for_each`         133.6 ns  █████████████████▍
+lucena, by a `for` loop       151.1 ns  ███████████████████▋
+chess                         154.0 ns  ████████████████████
+shakmaty                      160.2 ns  ████████████████████▉
+```
+
+**The machine is part of every result.** To read all the tokens of a PGN corpus, edwards takes 0.60 of pgn-reader's time on an Apple M5 Pro and 0.97 on the Ryzen. For the tags alone it leads on the first, 0.73, and trails on the second, 1.19. A ratio measured on one processor is a fact about that processor.
+
 ## What is measured
 
 The hot paths of `.claude/rules/performance.md`: legal move generation, `play`, legality checks, Zobrist hashing, SAN and UCI conversion, and PGN reading. Each is measured with criterion benchmarks: those of each crate's `benches` directory for lucena alone, and a comparison bench in `lucena-conformance/` running the same work on lucena and other libraries on the same machine: shakmaty, chess and cozy-chess for perft, the legal moves, a part of them, play, SAN and UCI, but for chess, which writes no SAN; shakmaty alone for the hash, chess's being another and cozy-chess's not compared; and, on edwards, pgn-reader for PGN reading. The import of a PGN file by `luigi`, no hot path of the rule, is timed by one of its examples.
 
-## How
+## How to measure it again
 
 `just bench` runs every benchmark in release mode with fat LTO. A figure is recorded with the machine, the commit and the toolchain; a comparison is only made between figures of one machine. Each library is built with the features `lucena-conformance/Cargo.toml` gives it and no `target-cpu` flag, since the speed must hold on every build and CPU; cozy-chess runs with its default features, so without PEXT.
 
@@ -91,7 +119,9 @@ lucena alone (`crates/lucena/benches/moves.rs`), same machine and toolchain, com
 
 Perft alone: 10.00 ms for the starting position at depth 5, 7.49 ms for position 2 at depth 4. The first column is the median of nine short launches: from one launch to the next the same binary runs it at one of two speeds, about 4 ns apart.
 
-### A move judged alone, and the walk of a whole list
+### Judging a move without looking for it
+
+To know whether a move is legal, there is no need to list the legal ones. Judging it by itself takes a third off a checked move.
 
 `is_legal` judges the move by itself, where it generated the moves of the piece and looked for it among them; and `Moves` overrides `Iterator::fold`, with a loop for each kind of entry and the captured roles read from three sets of squares. Criterion medians of the comparison bench on the same machine and toolchain, the build before both (commit 0289da4) and the build with them (commit 9ce6e7c) run in turn, the mean of two runs' medians, which agree within 4.6 %:
 
@@ -108,7 +138,9 @@ Perft alone: 10.00 ms for the starting position at depth 5, 7.49 ms for position
 
 Each part has its share of the walk's gain. Without the three sets, the captured roles read from the board, `for_each` takes 1.20 ms over the 8,192 distinct positions and 409 ns over the six; with them, 1.06 ms and 451 ns: they win where the captures cannot be foreseen and lose where a processor has learnt them, and both forms are faster than the build before.
 
-### The moves asked for one by one, and given without a list
+### The price of asking for one move at a time
+
+A `for` loop asks for one move, then another, and the walk must remember its place each time. Working out once what a piece's moves share makes that cheaper, much more so on the Apple than on the Ryzen; giving up the list makes it cheaper still.
 
 `Moves::next` works out what the moves of an entry share when it reaches the entry, and is inlined in the caller's loop; `try_for_each_legal_move` gives each move to a function and makes no list. The build before both (commit 2923300) and the build with them (commit cdd4d06) were run in turn on the Ryzen, the mean of two runs' medians, which agree within 2.2 %, and on an Apple M5 Pro, the mean of four:
 
@@ -139,7 +171,9 @@ What a list costs was measured on the Apple, on the distinct positions, the firs
 | The list filled, not walked | 32 ns | makes none |
 | Each move given to a function | 74.6 ns | 72.5 ns |
 
-### A part of an answer, and the whole
+### Asking for less
+
+The largest gains of this page come from here: a caller who wants a part does not pay for the whole.
 
 `legal_moves_from`, `legal_moves_within`, `legal_captures`, `has_legal_move` and `San::from_move_without_suffix` give a part of what `legal_moves` and `San::from_move` give, without computing the rest (`docs/decisions/0024-the-api-exposes-contracts-and-presumes-no-use.md`). From the same runs as the first table, the part cut from the whole beside the part asked for:
 
@@ -154,7 +188,9 @@ The SAN row writes the text too, the same cost on both sides. Without it, on an 
 
 What the whole answers cost was measured with the build before these functions (commit 8a9d918) run in turn with the build that has them (commit 56a603f), two passes each. Writing SAN with its suffix takes 4.73 µs instead of 6.06, 22 % less, its text written at once and the check's reply looked for by `has_legal_move`. The other works move by less than 2.5 %, but for three rows: SAN converted to the move, 3.6 % less; every legal move of the six positions played checked, 4.7 % less, whose two passes before differ by 12 %; and the walk of a distinct position by a `for` loop, 4.3 % more, 167.1 ns instead of 160.2, where the walk of the six positions does not move. That walk takes 2 % more on an Apple M5 Pro too, launch after launch. It runs the same number of instructions as before (`just performance`), so the difference is one of the code's layout, not of its work: commit 9a19751, which leaves that walk as it is, takes 157.0 ns.
 
-### One square, with a list and without
+### One square: what a list costs
+
+A list can be kept, counted and walked again. For a single piece, that costs more than finding its moves.
 
 `legal_moves_from` gives a piece's destinations as they are found; `legal_moves_within` puts them in a `MoveList`, 440 bytes for a single entry. On an Apple M5 Pro, on the 8,192 distinct positions, each step timed in a copy of lucena that is not kept:
 
@@ -168,7 +204,9 @@ What the whole answers cost was measured with the build before these functions (
 
 The build before `legal_moves_from` (commit a64d5d8) and the build with it (commit 9a19751) were run in turn on the Ryzen, two passes each. The moves of one square take 15.3 ns instead of 29.4, and a UCI move, looked up among them, 22 % less time. A SAN move takes 1.9 % more, with 1.3 % fewer instructions. The list of one square's moves, filled from the same value, runs 3.8 % more instructions, and takes 30.7 ns in one pass and 35.4 ns in the other, instead of 29.4.
 
-### What a caller pays for without needing it
+### What nobody can avoid paying
+
+Some promises are kept for every caller, whether or not they want them. This is their price.
 
 Each part of a contract was taken out of a copy of lucena, and the copy timed beside the original on an Apple M5 Pro, on the 8,192 distinct positions, 32.2 moves each; the copies are not kept.
 
@@ -193,7 +231,9 @@ Information, not the measure: a program built for every CPU does not run at thes
 | The same, walked by `for_each` | 430 ns | the same | the same | the same | 1.67 |
 | Every legal move of the six positions, played checked | 2.73 µs | 4.58 µs | 16.62 µs | 2.47 µs | 1.11 |
 
-### The Zobrist hash kept in the position
+### The hash: paid for at every move, then read
+
+A position that carries its hash pays a little each time a move is played, and next to nothing when the hash is asked for.
 
 Keeping the hash grows a position from 96 to 104 bytes and adds to `play_unchecked` the keys of the pieces taken off and put on, of the side to move and of the castling rights the move ends; the rights a move keeps are read from a table by square instead of a loop. Criterion medians of `crates/lucena/benches/moves.rs`, the build before the hash (commit 7cc0cfc) and the build with it (commit 6844867) run back to back on an AMD Ryzen 7 7840HS, rustc 1.99.0, the bench profile:
 
@@ -210,7 +250,9 @@ Keeping the hash grows a position from 96 to 104 bytes and adds to `play_uncheck
 
 Run a few minutes apart, the same build's figures differ by up to 7 %; back to back, by about 1 %. A second round gave the same play figures within a point (position 5 at +8.2 %). Counted with `perf stat` in a loop outside criterion that plays every legal move of each position two million times, iterating the move list as the bench does, the build with the hash runs about 10 % fewer instructions a move and the same cycles within the noise (position 5: 48.5 cycles a move before, 48.8 with the hash). The criterion loop of position 5 runs 4.4 instructions a cycle against 5.0 before, at the same clock, which is where its 7 to 8 % come from; perft is unchanged.
 
-### Zobrist hashing
+### Hashing, beside shakmaty
+
+shakmaty computes the hash when asked; lucena has it already. So the fair race is a move played and then hashed, and lucena wins it by a tenth.
 
 From the same runs as the first table. Each new position goes to `black_box` with its hash, so that no part of the play is left out. Each library answers its own way, on the PolyGlot table with the en passant file counted when the capture is legal, and its hashes are checked equal to the other's before timing (`lucena-conformance/benches/comparison.rs`). lucena reads the hash its position keeps with `zobrist()`, after `play_unchecked` in play; shakmaty computes the hash of a position from its board with `zobrist_hash`, and in play updates it from the move with `update_zobrist_hash` and plays the move on a copy, hashing the new position from scratch for the 3 moves of the 178 where the update gives none, double pawn pushes landing beside an enemy pawn.
 
@@ -232,7 +274,9 @@ lucena alone (`crates/lucena/benches/zobrist.rs`), same machine, commit 5caf878,
 | Position 5 | 604 ps | 528 ns | 38.4 ns |
 | Position 6 | 604 ps | 531 ns | 39.2 ns |
 
-### Notation
+### Notation: writing SAN, reading SAN and UCI
+
+The `+` at the end of a move is one character and more than a third of the work: to know whether to write it, the move is played and, on a check, a reply is looked for. Without the sign, lucena writes SAN in 0.61 of the time.
 
 From the same runs as the first table. Every legal move of the wiki's six positions is written as SAN with its suffix into one buffer cleared before each move, and by lucena and shakmaty without it too; the SAN and the UCI of every legal move, prepared before timing, are read and converted to the legal move. lucena uses `San::from_move`, or `San::from_move_without_suffix`, `San::parse` and `to_move`, `Uci::parse` and `to_move`; shakmaty `SanPlus::from_move`, or `San::from_move` without the suffix, `SanPlus::from_ascii` and `San::to_move`, `UciMove::from_ascii` and `to_move`; chess `ChessMove::from_san`, and `ChessMove::from_str` then `Board::legal`; cozy-chess `display_san_move`, `parse_san_move`, and `parse_uci_move` then `Board::is_legal` (`lucena-conformance/benches/comparison.rs`).
 
@@ -267,7 +311,9 @@ lucena alone (`crates/lucena/benches/notation.rs`), same machine, commit 3784dfc
 
 The UCI medians of this bench move with the layout of its binary: on the same conversion code, a build that adds a function elsewhere in lucena gave them up to 13 % slower, with intervals ten times wider. Counted with `perf stat` in a loop outside criterion that converts every legal move of the six positions, the SAN already parsed or the UCI prepared, the conversion takes 61 cycles from SAN and 66 from UCI.
 
-### PGN reading
+### Reading PGN
+
+The corpus is 14,280 real games. For every token of it edwards leads on both machines, by a lot on one and by a hair on the other.
 
 Criterion medians on an Apple M5 Pro, commit f0a1cea, rustc 1.101.0, the bench profile, criterion 0.8.2 with one second of warm-up and three of measurement, pgn-reader 0.29.2 and shakmaty 0.30.3; the comparison bench was run twice around edwards's bench, back to back, the figures being the mean of the two runs' medians, which agree within 2.5 %. The input is the corpus of the conformance tests, `lucena-conformance/tests/fixtures/sample.pgn`: 10,686,968 bytes, 14,280 games, 164,062 tags and 1,213,250 moves, two comments and no NAG or variation. In tokenizing, each library reads it with a visitor touching every event and counting it, the counts checked equal before timing (pgn-reader reads two of the games as two each, `lucena-conformance/tests/pgn.rs`). In replaying, every game's main line is converted move by move to the legal move and played: by lucena's `Replay`, and by pgn-reader's visitor converting each SAN with shakmaty's `San::to_move` and playing it with `play_unchecked`; the moves played and every game's final position, by its Zobrist hash, are checked equal before timing (`lucena-conformance/benches/comparison.rs`). Games a second are the 14,280 games over the median.
 
@@ -284,7 +330,9 @@ lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, same bu
 
 The tokenizer runs at about four instructions a cycle, so its speed follows the instructions it executes, and those follow what the compiler inlines into the reader's loop, which differs from one binary to another. The scans of blanks, words and tag values, the reading of a move alone and the common shapes of a SAN are therefore inlined explicitly, and their rare cases kept out of line. Counted with `perf stat` on the AMD Ryzen 7 7840HS in a loop outside criterion that tokenizes the corpus once a pass, at commit b4e4a88, lucena takes 81M cycles and 337M instructions a pass, pgn-reader 84M cycles and 339M instructions.
 
-### PGN games skipped
+### Skipping games: the price of a promise
+
+Skipping looks like the easy case, and is the one where a promise shows most: in edwards a game skipped ends at the same byte as a game read. pgn-reader promises something else, which can be searched for faster, and on the Ryzen it leads.
 
 A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians on both machines at commit df2437d: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`lucena-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 1 %.
 
@@ -315,6 +363,8 @@ lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, rustc 1
 The one scan leaves the reader's loop unchanged: tokenizing and replaying move with the layout of the build, by a few percent.
 
 ### Importing a PGN file
+
+Half a million games in a quarter of a second, and the reason it is not less.
 
 `luigi` reads a file into memory, finds where its games start in one pass of the reader, and hands them in groups to threads that copy the tags and the movetext of each (`docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md`). The shortest of four runs of `crates/luigi/examples/bench_simplified.rs` on an Apple M5 Pro, commit 8266466, rustc 1.101.0, in release mode, on the corpus above written 40 times over (408 MiB, 571,200 games), the file already in the system's cache:
 
