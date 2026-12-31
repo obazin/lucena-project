@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ## What it provides
 
 - **Positions that are always legal to play from.** A `Setup` is what a FEN says; a `Position` is a setup that passed the checks, so the rest of the API never meets a board with two kings of one colour.
-- **Legal moves only**, generated with check and pin masks into a list on the stack: all of them, those from chosen squares to chosen squares (`legal_moves_within`), or the captures (`legal_captures`), each generated without the others; `play` checks a move, `play_unchecked` trusts it.
+- **Legal moves only**, generated with check and pin masks into a list on the stack: all of them, those from chosen squares to chosen squares (`legal_moves_within`), or the captures (`legal_captures`), each generated without the others; `has_legal_move` says whether there is one, and stops at the first; `play` checks a move, `play_unchecked` trusts it.
 - **Notation read strictly or leniently**: `from_fen` and `San::parse` hold to the standards, their `_lenient` forms read what real files contain.
 - **Errors, never panics, on input**: each parser returns a typed error.
 - **Material compared**: `Board::material` counts each side's pieces, and rules out the materials a game cannot lead to, or hardly can.
