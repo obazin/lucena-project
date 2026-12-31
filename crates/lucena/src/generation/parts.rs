@@ -181,6 +181,17 @@ mod tests {
             [(Square::E5, Square::D6, None)],
             "it takes the pawn that gives check"
         );
+        let along_its_pin = position("b6k/8/8/2pP4/8/8/6K1/8 w - c6 0 1");
+        for origins in [Bitboard::from(Square::D5), !Bitboard::from(Square::G2)] {
+            assert_eq!(
+                along_its_pin
+                    .legal_moves_within(origins, Bitboard::FULL)
+                    .iter()
+                    .collect::<Vec<_>>(),
+                [Move::en_passant(Square::D5, Square::C6)],
+                "the pawn stays between the bishop and its king"
+            );
+        }
         assert_eq!(
             within(
                 "4k3/8/8/3pP3/2N5/8/8/4K3 w - d6 0 1",

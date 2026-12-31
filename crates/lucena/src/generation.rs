@@ -854,7 +854,7 @@ mod tests {
                 current = current.play_unchecked(chosen);
             }
         }
-        // Positions built by hand for what random games rarely reach: a double check (FIDE Laws, Article 3.9), en passant plain, pinned along the rank, answering a check, by a pawn pinned on a diagonal, and by either of two pawns (Article 3.7.4.1), castling across an attacked square (Article 3.8.2.1), a promotion onto the line of a check.
+        // Positions built by hand for what random games rarely reach: a double check (FIDE Laws, Article 3.9), en passant plain, pinned along the rank, answering a check, by a pawn pinned on the diagonal it takes along and on the other one, and by either of two pawns (Article 3.7.4.1), castling across an attacked square (Article 3.8.2.1), a promotion onto the line of a check.
         for fen in [
             "4k3/8/8/8/8/3n4/4B3/r3K2R w K - 0 1",
             "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
@@ -864,7 +864,8 @@ mod tests {
             "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1",
             "8/8/8/8/1k1Pp2Q/8/8/4K3 b - d3 0 1",
             "4k3/8/8/8/2PpP3/8/8/4K3 b - c3 0 1",
-            "7k/8/8/2pP4/8/8/8/b5K1 w - c6 0 1",
+            "b6k/8/8/2pP4/8/8/6K1/8 w - c6 0 1",
+            "4k3/6b1/8/3pP3/8/2K5/8/8 w - d6 0 1",
             "2r1k3/1P6/K7/8/8/8/8/8 w - - 0 1",
         ] {
             positions.push(position(fen));
