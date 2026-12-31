@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-31
+
 - `Position::legal_moves_within`, the legal moves from a set of squares to a set of squares, and `Position::legal_captures`, those that capture, en passant included: each generated without the other moves (decision 0024).
 - `Position::legal_moves_from`, the legal moves of the piece on one square as a `PieceMoves`: its destinations as a set, and its moves counted, searched and walked (`PieceMovesIterator`) without a `MoveList`. `Uci::to_move` looks its move up in it: the same answers, faster.
 - `Position::try_for_each_legal_move`, each legal move given to a function without a `MoveList`, until the function answers `ControlFlow::Break`, which is returned.

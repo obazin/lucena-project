@@ -393,14 +393,14 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "lucena"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
 ]
 
 [[package]]
 name = "lucena-conformance"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chess",
  "cozy-chess",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "lucena-edwards"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "lucena",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "lucena-luigi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proc-macro2",
  "serde_json",
