@@ -189,6 +189,17 @@ fn legal_moves(criterion: &mut Criterion) {
             }
         });
     });
+    group.bench_function("lucena-given", |bencher| {
+        bencher.iter(|| {
+            for position in black_box(&lucena) {
+                let answer = position.try_for_each_legal_move(|chess_move| {
+                    black_box(chess_move);
+                    ControlFlow::<()>::Continue(())
+                });
+                let _ = black_box(answer);
+            }
+        });
+    });
     group.bench_function("shakmaty", |bencher| {
         bencher.iter(|| {
             for position in black_box(&shakmaty) {
@@ -422,6 +433,17 @@ fn legal_moves_of_distinct_positions(criterion: &mut Criterion, distinct: &Disti
                 position.legal_moves().iter().for_each(|chess_move| {
                     black_box(chess_move);
                 });
+            }
+        });
+    });
+    group.bench_function("lucena-given", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
+                let answer = position.try_for_each_legal_move(|chess_move| {
+                    black_box(chess_move);
+                    ControlFlow::<()>::Continue(())
+                });
+                let _ = black_box(answer);
             }
         });
     });

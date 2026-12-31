@@ -5,6 +5,7 @@
 use std::fmt::Write as _;
 use std::hint::black_box;
 use std::num::NonZeroUsize;
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 
 use edwards::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler, Visitor};
@@ -30,13 +31,25 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 18] = [
+const WORKLOADS: [Workload; 19] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
     ("legal-moves", || {
         over_moves(|_, chess_move| usize::from(black_box(chess_move).is_capture()))
     }),
     ("legal-moves-for-each", legal_moves_for_each),
+    ("legal-moves-given", || {
+        over_positions(|position| {
+            let mut count = 0;
+            let answer = position.try_for_each_legal_move(|chess_move| {
+                black_box(chess_move);
+                count += 1;
+                ControlFlow::<()>::Continue(())
+            });
+            assert!(answer.is_continue(), "no move is answered with a break");
+            count
+        })
+    }),
     ("legal-moves-one-origin", || {
         over_positions(|position| {
             let ours = position.board().by_color(position.side_to_move());
