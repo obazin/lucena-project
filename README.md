@@ -38,24 +38,30 @@ The time each task takes, as a share of the other library's on the same machine:
 
 | Task | against shakmaty | against chess | against cozy-chess |
 |---|---|---|---|
-| Perft, starting position, depth 5 | 0.79 | 0.74 | 0.70 |
-| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.67 | 0.90 | 0.85 |
-| Legal moves, walked by a `for` loop | 0.98 | 1.02 | 1.47 |
-| Legal moves, walked by `for_each` | 0.80 | 0.83 | 1.20 |
-| Moves played with a legality check | 0.68 | 0.20 | 0.92 |
-| Moves written as SAN | 0.81 | no SAN writer | no SAN |
-| SAN converted to a move | 0.61 | 0.11 | no SAN |
-| UCI converted to a move | 0.67 | 0.15 | not compared |
+| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
+| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.67 | 0.88 | 0.85 |
+| Legal moves, walked by a `for` loop | 1.01 | 1.06 | 1.52 |
+| Legal moves, walked by `for_each` | 0.79 | 0.83 | 1.20 |
+| The captures alone | 0.70 | 1.40 | 1.91 |
+| The moves of one square alone | 0.67 | 0.77 | 9.66 |
+| Whether there is a legal move | 0.34 | 0.71 | 12.75 |
+| Moves played without a check | 1.19 | 0.80 | 0.73 |
+| Moves played with a legality check | 0.69 | 0.20 | 0.92 |
+| Moves written as SAN | 0.83 | no SAN writer | 0.77 |
+| SAN converted to a move | 0.61 | 0.11 | 1.18 |
+| UCI converted to a move | 0.64 | 0.15 | 1.36 |
 
-| Task | against pgn-reader |
-|---|---|
-| Reading PGN, every token (804 MiB/s) | 0.60 |
-| Replaying PGN, every move played (271 MiB/s) | 0.85 |
-| Reading the tags alone, the moves skipped (2.69 GiB/s) | 0.96 |
+| Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
+|---|---|---|
+| Reading PGN, every token | 0.97 | 0.60 |
+| Replaying PGN, every move played | 0.89 | 0.85 |
+| Reading the tags alone, the moves skipped | 1.78 | 0.96 |
 
 `luigi` imports a 408 MiB file, 571,200 games as tags and movetext, at 472 MiB/s on one thread and 1,724 MiB/s on eight.
 
-The first table was measured on an AMD Ryzen 7 7840HS, the PGN figures on an Apple M5 Pro; on the Ryzen, reading and replaying PGN take 0.93 and 0.92 of pgn-reader's time. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. Perft, the legal moves and checked play are measured on the code after version 0.1.0, which takes about 1.5 times as long to play moves with a legality check and gains nothing from `for_each`; the legal moves and checked play are timed on 8,192 distinct positions. A few margins are thin, and a ratio moves by a few hundredths from one build to the next. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
+lucena is mostly ahead where the whole answer is asked, and furthest behind where a part is enough, since it has no function for a part of the moves; [docs/evaluation.md](docs/evaluation.md) explains each result.
+
+The first table was measured on the Ryzen, and the import on the Apple. The other libraries were shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2. lucena is measured on the code after version 0.1.0; that version takes about 1.5 times as long to play moves with a legality check, and gains nothing from `for_each`. The works on moves are timed on 8,192 distinct positions. A few margins are thin: a ratio moves by a few hundredths from one build to the next, and more from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again.
 
 ## How they compare
 
@@ -63,14 +69,14 @@ The first table was measured on an AMD Ryzen 7 7840HS, the PGN figures on an App
 |---|---|---|---|---|---|
 | lucena, edwards, luigi | MIT | yes | FEN, EPD, SAN, UCI | read, replayed, imported | no, by design |
 | [shakmaty](https://crates.io/crates/shakmaty) with [pgn-reader](https://crates.io/crates/pgn-reader) | GPL-3.0-or-later | yes | FEN, EPD, SAN, UCI | read | yes |
-| [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | yes | FEN, UCI | no | Chess960 |
+| [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | yes | FEN, SAN, UCI | no | Chess960 |
 | [chess](https://crates.io/crates/chess) | MIT | yes, repetition included | FEN, UCI, SAN read only | no | no |
 
-Choose shakmaty for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program. Choose cozy-chess for Chess960 under MIT, or when taking the legal moves one by one is what your program spends its time on: it does it in 0.68 to 0.83 of lucena's time, and lucena is ahead on perft and, by a little, at playing moves with a legality check. lucena writes no PGN, and is no engine. [docs/evaluation.md](docs/evaluation.md) compares them at length, weak points included.
+Choose shakmaty for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program. Choose cozy-chess for Chess960 under MIT, or when your program spends its time taking the legal moves one by one, a few of them, or asking whether there is one. Choose pgn-reader, under the GPL too, to read PGN from a stream. lucena writes no PGN, and is no engine. [docs/evaluation.md](docs/evaluation.md) compares them at length, with the reasons and the weak points.
 
 ## Why MIT
 
-The rules of chess, its notations and its file format are what every chess program starts from: a database, a study tool, a server, an engine's interface. In Rust, the complete libraries for them, shakmaty and pgn-reader, are under the GPL, and a program distributed with a GPL library has to be offered under the GPL as a whole. That is a fair choice for its authors to make, and it leaves out every program that is closed, or open under another licence. The MIT libraries cover moves and positions, with no SAN writer and no PGN reader.
+The rules of chess, its notations and its file format are what every chess program starts from: a database, a study tool, a server, an engine's interface. In Rust, the complete libraries for them, shakmaty and pgn-reader, are under the GPL, and a program distributed with a GPL library has to be offered under the GPL as a whole. That is a fair choice for its authors to make, and it leaves out every program that is closed, or open under another licence. The MIT libraries cover moves, positions and part of the notations, with no PGN reader.
 
 lucena is meant as a base any program can stand on, whatever its own licence. That only holds if it holds everywhere, so the licence is the same for the three crates, and:
 
