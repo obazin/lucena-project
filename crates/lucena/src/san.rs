@@ -383,10 +383,18 @@ const fn role_letter(role: Role) -> char {
 impl Display for San {
     /// Writes the standard's form (PGN standard, section 8.2.3): `Nbd7`, `exd5`, `e8=Q+`, `O-O-O#`.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        use fmt::Write as _;
+        // Written at once: a call of the formatter for each character takes longer than naming the move. Nine bytes hold every part a `San` has room for, more than a SAN ever writes.
+        let mut text = [0_u8; 9];
+        let mut length = 0;
+        let mut push = |character: char| {
+            if let (Some(place), Ok(byte)) = (text.get_mut(length), u8::try_from(character)) {
+                *place = byte;
+                length += 1;
+            }
+        };
         match self.movement {
-            Movement::Castling(CastlingSide::King) => formatter.write_str("O-O")?,
-            Movement::Castling(CastlingSide::Queen) => formatter.write_str("O-O-O")?,
+            Movement::Castling(CastlingSide::King) => "O-O".chars().for_each(&mut push),
+            Movement::Castling(CastlingSide::Queen) => "O-O-O".chars().for_each(&mut push),
             Movement::Piece {
                 role,
                 origin_file,
@@ -396,29 +404,32 @@ impl Display for San {
                 promotion,
             } => {
                 if role != Role::Pawn {
-                    formatter.write_char(role_letter(role))?;
+                    push(role_letter(role));
                 }
                 if let Some(file) = origin_file {
-                    formatter.write_char(file.letter())?;
+                    push(file.letter());
                 }
                 if let Some(rank) = origin_rank {
-                    formatter.write_char(rank.digit())?;
+                    push(rank.digit());
                 }
                 if capture {
-                    formatter.write_char('x')?;
+                    push('x');
                 }
-                write!(formatter, "{destination}")?;
+                push(destination.file().letter());
+                push(destination.rank().digit());
                 if let Some(promotion) = promotion {
-                    formatter.write_char('=')?;
-                    formatter.write_char(role_letter(promotion))?;
+                    push('=');
+                    push(role_letter(promotion));
                 }
             }
         }
         match self.suffix {
-            Some(Suffix::Check) => formatter.write_char('+'),
-            Some(Suffix::Checkmate) => formatter.write_char('#'),
-            None => Ok(()),
+            Some(Suffix::Check) => push('+'),
+            Some(Suffix::Checkmate) => push('#'),
+            None => {}
         }
+        let written = text.get(..length).unwrap_or_default();
+        formatter.write_str(core::str::from_utf8(written).map_err(|_| fmt::Error)?)
     }
 }
 
