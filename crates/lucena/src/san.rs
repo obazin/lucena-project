@@ -1078,6 +1078,9 @@ mod tests {
                 "a8=N+",
                 both(Ok((Square::A7, Square::A8, Some(Role::Knight)))),
             ),
+            // The piece on c5 goes to d6, and is no pawn.
+            ("4k3/8/8/2BpP3/8/8/8/4K3 w - d6 0 2", "cxd6", both(Err(Illegal))),
+            ("4k3/8/8/2KpP3/8/8/8/8 w - d6 0 2", "cxd6", both(Err(Illegal))),
             (
                 "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
                 "exd6",
