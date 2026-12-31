@@ -12,6 +12,7 @@ Every change visible to a user of the published crates, newest first. The format
 - The `Display` of `San` writes its text at once: the same text, faster.
 - `Position::is_legal`, and so `Position::play`, judge a move by itself instead of generating the moves of its piece: the same answers, faster (`docs/performance.md`).
 - `Moves` works out what the moves of a set share once and not at every move: a `for` loop over the legal moves is faster, and `for_each`, `sum` and the other methods built on `Iterator::fold` faster still, in the same order.
+- `edwards`: a movetext skipped by `Control::Skip` or `Control::Stop` from its start is passed over faster, and its game ends at the same byte; one with a variation or a comment after every move may take a little longer (`docs/performance.md`).
 
 ## 0.1.0 - 2026-12-30
 
