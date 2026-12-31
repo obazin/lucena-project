@@ -55,9 +55,9 @@ The time each task takes, as a share of the other library's on the same machine:
 
 | Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
 |---|---|---|
-| Reading PGN, every token | 0.99 | 0.60 |
-| Replaying PGN, every move played | 0.90 | 0.85 |
-| Reading the tags alone, the moves skipped | 1.43 to 1.76 | 0.96 |
+| Reading PGN, every token | 0.97 | 0.60 |
+| Replaying PGN, every move played | 0.88 | 0.85 |
+| Reading the tags alone, the moves skipped | 1.19 | 0.73 |
 
 `luigi` imports a 408 MiB file, 571,200 games as tags and movetext, at 472 MiB/s on one thread and 1,724 MiB/s on eight.
 

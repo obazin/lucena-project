@@ -14,7 +14,7 @@ Between two revisions, `just performance <revision>` counts the instructions eac
 
 ## Figures
 
-Criterion medians of the comparison bench on an AMD Ryzen 7 7840HS, commit cdd4d06, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2 with one second of warm-up and three of measurement, shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2; the figures are the mean of two runs' medians, which agree within 3 %, but for lucena's writing of SAN and its SAN converted to the move (7 %), shakmaty's captures (6 %), and the moves of one square, cozy-chess's answer to whether there is a move and lucena's SAN without its suffix (4 %). The PGN figures of the Ryzen are those of commit 56a603f, whose reader is the same. Each library is used through its public API, and its answers are checked against the others' before timing (`lucena-conformance/benches/comparison.rs`):
+Criterion medians of the comparison bench on an AMD Ryzen 7 7840HS, commit cdd4d06, rustc 1.101.0, the bench profile (fat LTO, one codegen unit), criterion 0.8.2 with one second of warm-up and three of measurement, shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2; the figures are the mean of two runs' medians, which agree within 3 %, but for lucena's writing of SAN and its SAN converted to the move (7 %), shakmaty's captures (6 %), and the moves of one square, cozy-chess's answer to whether there is a move and lucena's SAN without its suffix (4 %). The PGN figures of the Ryzen are those of commit df2437d, which changes the reader alone. Each library is used through its public API, and its answers are checked against the others' before timing (`lucena-conformance/benches/comparison.rs`):
 
 - each perft counts the last level in bulk;
 - the legal moves are generated and every move walked, by a `for` loop for lucena and, on their own rows, by the `for_each` of its iterator and by `try_for_each_legal_move`, which gives each move to a function without a list, as cozy-chess gives its sets;
@@ -275,10 +275,10 @@ Criterion medians on an Apple M5 Pro, commit f0a1cea, rustc 1.101.0, the bench p
 |---|---|---|---|
 | On the Apple M5 Pro: tokenizing the corpus | 12.67 ms, 804.2 MiB/s, 1,126,805 games/s | 21.05 ms, 484.1 MiB/s, 678,272 games/s | 0.60 |
 | Replaying its main lines | 37.66 ms, 270.6 MiB/s, 379,132 games/s | 44.40 ms, 229.6 MiB/s, 321,647 games/s | 0.85 |
-| On the AMD Ryzen 7 7840HS: tokenizing the corpus | 16.04 ms, 635.6 MiB/s | 16.24 ms, 627.6 MiB/s | 0.99 |
-| Replaying its main lines | 53.54 ms, 190.4 MiB/s | 59.47 ms, 171.4 MiB/s | 0.90 |
+| On the AMD Ryzen 7 7840HS: tokenizing the corpus | 15.71 ms, 648.8 MiB/s | 16.13 ms, 632.0 MiB/s | 0.97 |
+| Replaying its main lines | 53.33 ms, 191.1 MiB/s | 60.58 ms, 168.2 MiB/s | 0.88 |
 
-The ratios depend on the machine: to read the corpus lucena takes 0.60 times pgn-reader's time on the Apple and 0.99 times on the Ryzen, and to replay it 0.85 and 0.90 times. The Ryzen's figures are from the same machine and method as the first table, at commit 56a603f.
+The ratios depend on the machine: to read the corpus lucena takes 0.60 times pgn-reader's time on the Apple and 0.97 times on the Ryzen, and to replay it 0.85 and 0.88 times. The Ryzen's figures are from the same machine and method as the first table, at commit df2437d, its two runs within 4 % for pgn-reader's replay and 1 % for the others.
 
 lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, same build: tokenizing the corpus 12.57 ms (810.6 MiB/s), replaying it 37.23 ms (273.7 MiB/s).
 
@@ -286,14 +286,23 @@ The tokenizer runs at about four instructions a cycle, so its speed follows the 
 
 ### PGN games skipped
 
-A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians of the same runs on both machines: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`lucena-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 2.1 % on the Apple and 2.5 % on the Ryzen.
+A program that chooses games by their tags skips the movetext of the others with `Skip` from `begin_movetext`. Criterion medians on both machines at commit df2437d: the same corpus read with a visitor touching every tag and skipping every movetext, the games and tags checked equal before timing (`lucena-conformance/benches/comparison.rs`), the figures being the mean of two runs' medians, which agree within 1 %.
 
 | Work | lucena | pgn-reader | lucena's time over pgn-reader's |
 |---|---|---|---|
-| On the Apple M5 Pro | 3.70 ms, 2.69 GiB/s, 3.86 million games/s | 3.86 ms, 2.58 GiB/s, 3.70 million games/s | 0.96 |
-| On the AMD Ryzen 7 7840HS | 5.24 ms, 1.90 GiB/s, 2.72 million games/s | 2.98 ms, 3.34 GiB/s, 4.79 million games/s | 1.76 |
+| On the Apple M5 Pro | 2.81 ms, 3.54 GiB/s, 5.08 million games/s | 3.86 ms, 2.58 GiB/s, 3.70 million games/s | 0.73 |
+| On the AMD Ryzen 7 7840HS | 3.60 ms, 2.76 GiB/s, 3.97 million games/s | 3.02 ms, 3.30 GiB/s, 4.73 million games/s | 1.19 |
 
-On the Ryzen pgn-reader is much the faster. By how much moves from one build to another, for the same reader: 1.76 again at commit 2923300, and 1.43 at commit cdd4d06, where tokenizing gives 0.97 and replaying 0.88. The two do not promise the same end of a game: a movetext pgn-reader skips ends at the first empty line, or line starting with `[`, outside a comment, so it goes from one line feed to the next with the vectorised searches of `memchr`; one lucena skips ends where it ends when read, at its result or at the next game's tags, so lucena tests every byte against a table (`crates/edwards/src/tokens/skipping.rs`). This is read from the two sources; how much of the difference it makes was not measured.
+On the Ryzen pgn-reader is the faster. The two do not promise the same end of a game: a movetext pgn-reader skips ends at the first empty line, or line starting with `[`, outside a comment, so it goes from one line feed to the next with the vectorised searches of `memchr`; one lucena skips ends where it ends when read, at its result or at the next game's tags, so lucena looks at every byte for the nine that may matter, one in 175 in this corpus's movetexts (`crates/edwards/src/tokens/skipping.rs`). This is read from the two sources; how much of the difference it makes was not measured.
+
+lucena looks at the first eight bytes one by one, then at sixteen at a time. The build that looks at every byte alone (commit 45c214f) and the build with the blocks (commit df2437d), by `crates/edwards/benches/reading.rs`, run in turn, the mean of two runs' medians on the Ryzen, which agree within 3 %, and of three on the Apple:
+
+| Movetexts skipped | Ryzen, one by one | in blocks | change | Apple, one by one | in blocks | change |
+|---|---|---|---|---|---|---|
+| The corpus | 4.19 ms | 3.53 ms | -16 % | 3.67 ms | 2.80 ms | -24 % |
+| The corpus with a variation after every move | 13.51 ms | 13.80 ms | +2.1 % | 10.61 ms | 11.05 ms | +4.1 % |
+
+The blocks gain where the bytes that may matter are 24 bytes apart or more, and cost where they are nearer: on the Apple, 6 to 7 % with a variation of three moves after every black move, up to 6 % with a clock comment after every move, and 29 % on a text made for the worst case, a parenthesis every 8 bytes. Testing the first eight through a slice of them gives 3.40 ms for the first row on the Ryzen and 14.46 ms for the second, 7 % more than one by one, so they are tested by a loop. What is left is mostly the tags: the corpus with each movetext cut to a result takes 1.96 ms on the Ryzen and 1.46 ms on the Apple, timed in a copy that is not kept. Reading the corpus one by one, the comparison bench gave from 1.42 to 1.76 times pgn-reader's time on the Ryzen from one build to another, for the same reader.
 
 lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, rustc 1.99.0, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
 

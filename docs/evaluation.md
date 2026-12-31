@@ -8,7 +8,7 @@ What this page is: a comparison of lucena, edwards and luigi with the Rust chess
 - **lucena is ahead on most whole answers**: counting moves, checking and playing a move, writing SAN with its sign. Walking the moves, and on the Ryzen reading SAN and UCI, cozy-chess is faster, by 11 % on the Ryzen when lucena too gives the moves to a function without a list.
 - **A part of an answer has a contract of its own**, and is far ahead of shakmaty and chess, which compute the whole or most of it. Against cozy-chess lucena takes 0.94 of the time for the captures, 1.19 times for one square's moves, and 1.33 times for whether any move exists.
 - **shakmaty plays a known legal move faster**, since its position keeps less; lucena gets the time back as soon as the check, the hash or the legality is asked.
-- **Reading PGN, the leader depends on the machine and the work**: edwards takes from 0.60 to 0.99 of pgn-reader's time for every token, and 0.96 to 1.76 for the tags alone.
+- **Reading PGN, the leader depends on the machine and the work**: edwards takes from 0.60 to 0.97 of pgn-reader's time for every token, and from 0.73 to 1.19 for the tags alone.
 
 ## Contracts
 
@@ -74,9 +74,9 @@ lucena's time over each library's, on an AMD Ryzen 7 7840HS: below 1, lucena is 
 
 | Work | over pgn-reader's, on the Ryzen | on an Apple M5 Pro |
 |---|---|---|
-| PGN read, every token | 0.99 | 0.60 |
-| PGN replayed, every move of the main lines played | 0.90 | 0.85 |
-| PGN read for its tags, the movetexts skipped | 1.43 to 1.76 | 0.96 |
+| PGN read, every token | 0.97 | 0.60 |
+| PGN replayed, every move of the main lines played | 0.88 | 0.85 |
+| PGN read for its tags, the movetexts skipped | 1.19 | 0.73 |
 
 ## Why
 
@@ -126,7 +126,7 @@ chess looks for the move among all the legal ones, for SAN and for UCI, hence 0.
 
 edwards reads a slice of bytes in place and hands out slices of it; pgn-reader reads any `Read` through a buffer of its own, so it takes a file larger than memory or a compressed stream without a memory map. Each gives its visitor every move already read as SAN, so a visitor that only copies the text pays for the reading in both; edwards gives the bytes beside it. What that costs is not measured.
 
-For the tags alone, the two promise different ends. pgn-reader ends a skipped game at the first empty line, or line starting with `[`, outside a comment, which it finds by jumping from one line feed to the next. edwards promises that a game skipped ends where it ends when read, so it looks at every byte; two of the corpus's 14,280 games hold an empty line before their result, and pgn-reader gives each as two games. The promise is what lets a caller skip and read the same file and count the same games. Its price depends on the processor: 0.96 of pgn-reader's time on the Apple, 1.43 to 1.76 on the Ryzen from one build to another.
+For the tags alone, the two promise different ends. pgn-reader ends a skipped game at the first empty line, or line starting with `[`, outside a comment, which it finds by jumping from one line feed to the next. edwards promises that a game skipped ends where it ends when read, so it looks at every byte, sixteen at a time; two of the corpus's 14,280 games hold an empty line before their result, and pgn-reader gives each as two games. The promise is what lets a caller skip and read the same file and count the same games. Its price depends on the processor: 0.73 of pgn-reader's time on the Apple, 1.19 on the Ryzen, where more than half of the time goes to the tags themselves.
 
 ## What a caller of lucena cannot avoid paying
 
@@ -174,7 +174,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 
 ## What comes next
 
-1. The scan of a skipped movetext on x86-64.
+1. The search for the end of a comment, one byte at a time, whether the comment is read or skipped.
 2. What reading each SAN costs a PGN visitor that does not use it.
 3. The same measures against shakmaty 0.31 and pgn-reader 0.30.
 4. Repetition, then PolyGlot books (`docs/roadmap.md`).
