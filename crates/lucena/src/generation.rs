@@ -818,10 +818,23 @@ mod tests {
     #[test]
     fn folding_gives_the_moves_next_gives() {
         let mut stops_between_promotions = 0;
-        for position in legality_positions() {
+        for position in legality_positions()
+            .into_iter()
+            .chain(positions_with_an_en_passant_square())
+        {
             let list = position.legal_moves();
             let mut iterator = list.iter();
-            let expected: Vec<Move> = std::iter::from_fn(|| iterator.next()).collect();
+            let mut expected = Vec::new();
+            loop {
+                let left = list.len() - expected.len();
+                assert_eq!(iterator.size_hint(), (left, Some(left)), "{}", position.fen());
+                let Some(chess_move) = iterator.next() else {
+                    break;
+                };
+                expected.push(chess_move);
+            }
+            assert_eq!(expected.len(), list.len(), "{}", position.fen());
+            assert_eq!(iterator.next(), None, "{}", position.fen());
             for stop in 0..=expected.len() {
                 let mut iterator = list.iter();
                 for _ in 0..stop {
