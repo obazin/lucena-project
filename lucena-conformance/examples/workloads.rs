@@ -8,7 +8,7 @@ use std::num::NonZeroUsize;
 use std::process::ExitCode;
 
 use edwards::{Control, GameResult, Reader, Replay, ReplayError, ReplayHandler, Visitor};
-use lucena::{Move, Position, San, Uci};
+use lucena::{Bitboard, Move, Position, San, Uci};
 use luigi::dispatcher::DispatchOptions;
 
 /// The Chess Programming Wiki's six perft positions.
@@ -30,13 +30,30 @@ const ROUNDS: usize = 5_000;
 /// A name and the work it runs, which returns what it counted.
 type Workload = (&'static str, fn() -> usize);
 
-const WORKLOADS: [Workload; 13] = [
+const WORKLOADS: [Workload; 15] = [
     ("perft-start", || perft(&position(0), 5)),
     ("perft-kiwipete", || perft(&position(1), 4)),
     ("legal-moves", || {
         over_moves(|_, chess_move| usize::from(black_box(chess_move).is_capture()))
     }),
     ("legal-moves-for-each", legal_moves_for_each),
+    ("legal-moves-one-origin", || {
+        over_positions(|position| {
+            let ours = position.board().by_color(position.side_to_move());
+            ours.into_iter()
+                .map(|origin| {
+                    position
+                        .legal_moves_within(Bitboard::from(black_box(origin)), Bitboard::FULL)
+                        .iter()
+                        .map(black_box)
+                        .count()
+                })
+                .sum()
+        })
+    }),
+    ("legal-captures", || {
+        over_positions(|position| position.legal_captures().iter().map(black_box).count())
+    }),
     ("play-checked", || {
         over_moves(|position, chess_move| {
             usize::from(position.play(chess_move).is_ok_and(|next| next.halfmove_clock() == 0))
@@ -96,6 +113,15 @@ fn perft(position: &Position, depth: u32) -> usize {
     moves
         .iter()
         .map(|chess_move| perft(&position.play_unchecked(chess_move), depth - 1))
+        .sum()
+}
+
+/// `work` on each of the six positions, round after round.
+fn over_positions(work: impl Fn(&Position) -> usize) -> usize {
+    let positions: Vec<Position> = (0..POSITIONS.len()).map(position).collect();
+    (0..ROUNDS)
+        .flat_map(|_| &positions)
+        .map(|position| work(black_box(position)))
         .sum()
 }
 

@@ -554,12 +554,13 @@ fn play_unchecked_on_distinct_positions(criterion: &mut Criterion, distinct: &Di
     group.finish();
 }
 
-/// The moves taking a piece on their destination, at each distinct position, each library's way: lucena filters all its moves, shakmaty lists its captures, en passant included, and chess and cozy-chess keep the destinations the opponent holds. The counts are checked against lucena's before timing. The throughput counts positions.
+/// The moves taking a piece on their destination, at each distinct position, each library's way: lucena generates its captures alone and shakmaty lists its own, both en passant included, and chess and cozy-chess keep the destinations the opponent holds; `lucena-filtered` filters lucena's moves instead. The counts are checked against lucena's before timing. The throughput counts positions.
 fn captures_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct) {
     for (index, (position, moves)) in distinct.lucena.iter().enumerate() {
         let en_passant = moves.iter().filter(|chess_move| chess_move.is_en_passant()).count();
         let captures = moves.iter().filter(|chess_move| chess_move.is_capture()).count() - en_passant;
         let fen = position.fen();
+        assert_eq!(position.legal_captures().len(), captures + en_passant, "lucena, {fen}");
         assert_eq!(
             distinct.shakmaty[index].0.capture_moves().len(),
             captures + en_passant,
@@ -580,10 +581,19 @@ fn captures_of_distinct_positions(criterion: &mut Criterion, distinct: &Distinct
     group.bench_function("lucena", |bencher| {
         bencher.iter(|| {
             for (position, _) in black_box(&distinct.lucena) {
+                position.legal_captures().iter().for_each(|chess_move| {
+                    black_box(chess_move);
+                });
+            }
+        });
+    });
+    group.bench_function("lucena-filtered", |bencher| {
+        bencher.iter(|| {
+            for (position, _) in black_box(&distinct.lucena) {
                 position
                     .legal_moves()
                     .iter()
-                    .filter(|chess_move| chess_move.is_capture() && !chess_move.is_en_passant())
+                    .filter(|chess_move| chess_move.is_capture())
                     .for_each(|chess_move| {
                         black_box(chess_move);
                     });
@@ -638,7 +648,7 @@ fn cozy_captures_of(board: &cozy_chess::Board, mut each: impl FnMut(cozy_chess::
     });
 }
 
-/// The legal moves from one square that has some, at each distinct position, each library's way: cozy-chess generates that piece's alone, the others filter all their moves. The counts are checked against lucena's before timing. The throughput counts positions.
+/// The legal moves from one square that has some, at each distinct position, each library's way: lucena and cozy-chess generate that piece's alone, the others filter all their moves, as `lucena-filtered` does. The counts are checked against lucena's before timing. The throughput counts positions.
 fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
     let origins: Vec<lucena::Square> = distinct.lucena.iter().map(|(_, moves)| moves[0].origin()).collect();
     let shakmaty_origins: Vec<shakmaty::Square> = origins
@@ -652,6 +662,8 @@ fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
             .iter()
             .filter(|chess_move| chess_move.origin() == origins[index])
             .count();
+        let within = position.legal_moves_within(lucena::Bitboard::from(origins[index]), lucena::Bitboard::FULL);
+        assert_eq!(within.len(), expected, "lucena, {}", position.fen());
         let mut found = 0;
         distinct.cozy_chess[index]
             .0
@@ -671,6 +683,18 @@ fn moves_of_one_square(criterion: &mut Criterion, distinct: &Distinct) {
     group.sample_size(30);
     group.throughput(Throughput::Elements(count(distinct.lucena.len())));
     group.bench_function("lucena", |bencher| {
+        bencher.iter(|| {
+            for ((position, _), origin) in black_box(&distinct.lucena).iter().zip(&origins) {
+                position
+                    .legal_moves_within(lucena::Bitboard::from(*origin), lucena::Bitboard::FULL)
+                    .iter()
+                    .for_each(|chess_move| {
+                        black_box(chess_move);
+                    });
+            }
+        });
+    });
+    group.bench_function("lucena-filtered", |bencher| {
         bencher.iter(|| {
             for ((position, _), origin) in black_box(&distinct.lucena).iter().zip(&origins) {
                 position
