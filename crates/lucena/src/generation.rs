@@ -115,7 +115,7 @@ impl Position {
     /// The legal moves of the piece of the side to move on `origin`, the same as [`Position::legal_moves`] gives from that square: none when the square holds no such piece.
     pub(crate) fn moves_from(&self, origin: Square) -> MoveList {
         let mut moves = MoveList::new(self.board());
-        generate_from(self, origin, &mut moves);
+        generate_from(self, origin, Bitboard::FULL, &mut moves);
         moves
     }
 
@@ -297,10 +297,10 @@ impl Masks {
     }
 }
 
-/// Adds the legal moves of the piece of the side to move on `origin` to `list`, the same as those [`generate`] gives from that square: nothing when the square holds no piece of the side to move.
+/// Adds the legal moves of the piece of the side to move on `origin` to a square of `destinations` to `list`, the same as those [`generate`] gives from that square alone, with fewer instructions: nothing when the square holds no piece of the side to move.
 // Out of line: inlined, its list and its boards enlarge the stack frame of its callers, which a UCI move of a pawn, judged without a list, would pay for.
 #[inline(never)]
-fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
+fn generate_from(position: &Position, origin: Square, destinations: Bitboard, list: &mut MoveList) {
     let board = position.board_reference();
     let mover = position.side_to_move();
     let Some(piece) = board.piece_at(origin).filter(|piece| piece.color() == mover) else {
@@ -308,9 +308,9 @@ fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
     };
     let role = piece.role();
     if role == Role::King {
-        let mut reach = king_destinations(board, origin, mover, Bitboard::FULL);
+        let mut reach = king_destinations(board, origin, mover, destinations);
         if position.checkers().is_empty() {
-            reach |= castling_destinations(position, board, origin, mover, Bitboard::FULL);
+            reach |= castling_destinations(position, board, origin, mover, destinations);
         }
         list.push_moves(origin, Role::King, reach);
         return;
@@ -322,14 +322,14 @@ fn generate_from(position: &Position, origin: Square, list: &mut MoveList) {
     if masks.checkers.count() > 1 {
         return;
     }
-    let allowed = masks.allowed(origin);
+    let allowed = masks.allowed(origin) & destinations;
     let occupied = masks.occupied;
     let reach = match role {
         Role::Pawn => {
             one_pawn_moves(board, mover, origin, allowed, list);
             // Only a pawn beside the passed pawn can take it: the board is copied to judge the capture only then.
             if let Some(destination) = position.en_passant_square()
-                && pawn_attacks(mover, origin).contains(destination)
+                && (pawn_attacks(mover, origin) & destinations).contains(destination)
                 && legal_en_passant_origins(position, board, masks.king, mover, Bitboard::FULL).contains(origin)
             {
                 list.push_en_passant(origin, destination);
@@ -441,6 +441,11 @@ fn castling_destinations(
 /// The advances of one and two squares of `pawns`, of the side to move, and their captures, promoting when they reach the last rank.
 ///
 /// The pawns not pinned move together, as sets shifted by one step: an advance of one square, of two, a capture towards the a-file and one towards the h-file. A pinned pawn moves alone, along its pin line.
+#[expect(
+    clippy::inline_always,
+    reason = "the generation has two copies, of every move and of a part; out of line, the full one runs 2 % more instructions (just performance)"
+)]
+#[inline(always)]
 fn pawn_moves(
     board: &Board,
     king: Square,
@@ -879,7 +884,7 @@ mod tests {
             let all = position.legal_moves();
             for origin in Square::ALL {
                 let mut list = MoveList::new(position.board());
-                super::generate_from(&position, origin, &mut list);
+                super::generate_from(&position, origin, Bitboard::FULL, &mut list);
                 let mut found: Vec<Move> = list.iter().collect();
                 let mut expected: Vec<Move> = all.iter().filter(|chess_move| chess_move.origin() == origin).collect();
                 found.sort_by_key(|chess_move| format!("{chess_move:?}"));

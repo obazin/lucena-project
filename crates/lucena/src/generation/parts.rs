@@ -2,7 +2,7 @@
 //!
 //! The restriction is applied before the generation, never to a full list: a piece left out costs nothing, and the squares left out join the check mask.
 
-use super::{en_passant_moves, generate};
+use super::{en_passant_moves, generate, generate_from};
 use crate::{Bitboard, MoveList, Piece, Position, Role};
 
 impl Position {
@@ -22,7 +22,10 @@ impl Position {
     #[must_use]
     pub fn legal_moves_within(&self, origins: Bitboard, destinations: Bitboard) -> MoveList {
         let mut moves = MoveList::new(self.board());
-        generate(self, origins, destinations, &mut moves);
+        match origins.first() {
+            Some(origin) if origins.count() == 1 => generate_from(self, origin, destinations, &mut moves),
+            _ => generate(self, origins, destinations, &mut moves),
+        }
         moves
     }
 
@@ -106,7 +109,7 @@ mod tests {
         found
     }
 
-    /// From any squares to any squares, the moves are the naive ones that start and end there: each square alone, sets drawn at random, no square, and every square.
+    /// From any squares to any squares, the moves are the naive ones that start and end there: each square alone, one origin with destinations drawn at random, both sets drawn at random, no square, and every square.
     #[test]
     fn the_moves_within_are_the_naive_ones_between_those_squares() {
         let mut generator = Xorshift::new(0x5E75_0000_0000_0058);
@@ -121,6 +124,7 @@ mod tests {
             for square in Square::ALL {
                 pairs.push((Bitboard::from(square), Bitboard::FULL));
                 pairs.push((Bitboard::FULL, Bitboard::from(square)));
+                pairs.push((Bitboard::from(square), Bitboard::from_bits(generator.next())));
             }
             for _ in 0..32 {
                 pairs.push((
