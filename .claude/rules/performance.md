@@ -6,7 +6,7 @@ paths:
 
 # Performance
 
-lucena must be faster than shakmaty on the consumers' work; speed is measured, never assumed.
+Each contract on a hot path is measured beside the libraries that offer the same one; where lucena is the slower, `docs/performance.md` says so and why (`docs/decisions/0024-the-api-exposes-contracts-and-presumes-no-use.md`). Speed is measured, never assumed.
 
 ## Mandatory
 
