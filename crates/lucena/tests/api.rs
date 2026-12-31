@@ -2,9 +2,9 @@
 
 use lucena::{
     Bitboard, Board, CastlingRights, CastlingSide, Color, Epd, EpdSyntaxError, FenError, FenSyntaxError, File,
-    IllegalMoveError, IllegalUciError, Material, Move, MoveList, Moves, Operation, Outcome, Piece, Position,
-    PositionError, Rank, Role, San, SanError, SanSyntaxError, Setup, Square, SquareSyntaxError, Squares, Suffix, Uci,
-    UciSyntaxError, Zobrist,
+    IllegalMoveError, IllegalUciError, Material, Move, MoveList, Moves, Operation, Outcome, Piece, PieceMoves,
+    PieceMovesIterator, Position, PositionError, Rank, Role, San, SanError, SanSyntaxError, Setup, Square,
+    SquareSyntaxError, Squares, Suffix, Uci, UciSyntaxError, Zobrist,
 };
 
 /// Compiles only for a type that threads can share and send, and that can be moved once pinned.
@@ -37,6 +37,8 @@ fn every_public_type_is_send_sync_and_unpin() {
     is_send_sync_and_unpin::<Operation>();
     is_send_sync_and_unpin::<Outcome>();
     is_send_sync_and_unpin::<Piece>();
+    is_send_sync_and_unpin::<PieceMoves<'_>>();
+    is_send_sync_and_unpin::<PieceMovesIterator<'_>>();
     is_send_sync_and_unpin::<Position>();
     is_send_sync_and_unpin::<PositionError>();
     is_send_sync_and_unpin::<Rank>();
@@ -82,6 +84,7 @@ fn every_type_but_the_epd_records_the_move_list_and_the_iterators_is_copy() {
     is_copy::<Move>();
     is_copy::<Outcome>();
     is_copy::<Piece>();
+    is_copy::<PieceMoves<'_>>();
     is_copy::<Position>();
     is_copy::<PositionError>();
     is_copy::<Rank>();

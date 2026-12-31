@@ -11,6 +11,7 @@ use crate::{Bitboard, Board, CastlingSide, Color, File, MoveList, Piece, Positio
 mod existence;
 mod legality;
 mod parts;
+mod piece;
 
 impl Position {
     /// The legal moves of the side to move (FIDE Laws, Articles 3.1 to 3.9), in an unspecified order.
@@ -435,6 +436,7 @@ fn one_pawn_reach(board: &Board, mover: Color, origin: Square) -> Bitboard {
 
 #[cfg(test)]
 mod tests {
+    use crate::attacks::pawn_attacks;
     use crate::random::{Xorshift, random_setup};
     use crate::{
         Bitboard, CastlingRights, CastlingSide, Color, File, Move, MoveList, Piece, Position, Rank, Role, Setup,
@@ -658,22 +660,22 @@ mod tests {
         list_tuples(&position.legal_moves())
     }
 
+    /// `found` as a naive tuple.
+    pub(super) fn move_tuple(found: Move) -> naive::MoveTuple {
+        (
+            found.origin(),
+            found.destination(),
+            found.role(),
+            found.capture(),
+            found.promotion(),
+            found.is_en_passant(),
+            found.is_castling(),
+        )
+    }
+
     /// The moves of `list` as naive tuples, sorted.
     pub(super) fn list_tuples(list: &MoveList) -> Vec<naive::MoveTuple> {
-        let mut found: Vec<_> = list
-            .iter()
-            .map(|found| {
-                (
-                    found.origin(),
-                    found.destination(),
-                    found.role(),
-                    found.capture(),
-                    found.promotion(),
-                    found.is_en_passant(),
-                    found.is_castling(),
-                )
-            })
-            .collect();
+        let mut found: Vec<_> = list.iter().map(move_tuple).collect();
         found.sort();
         found
     }
@@ -702,7 +704,7 @@ mod tests {
     ];
 
     /// Every move of the forms a list can hold from the pieces of the side to move: to every square, with the piece's role or a wrong one, capturing nothing or any role, promoting to nothing or any role, and as en passant and as castling.
-    fn candidates(position: &Position) -> Vec<Move> {
+    pub(super) fn candidates(position: &Position) -> Vec<Move> {
         let board = position.board();
         let roles = [
             None,
@@ -776,6 +778,30 @@ mod tests {
             }
         }
         positions
+    }
+
+    /// The positions of random games just after a pawn advanced two squares beside an opposing pawn, so that it may be taken en passant: random setups hold none.
+    pub(super) fn positions_with_an_en_passant_square() -> Vec<Position> {
+        let mut generator = Xorshift::new(0xE9A5_0000_0000_0058);
+        let mut found = Vec::new();
+        for _ in 0..200 {
+            let mut current = Position::starting();
+            for _ in 0..80 {
+                let moves = current.legal_moves();
+                let Some(chosen) = moves.get(generator.below(moves.len().max(1))) else {
+                    break;
+                };
+                current = current.play_unchecked(chosen);
+                let Some(square) = current.en_passant_square() else {
+                    continue;
+                };
+                let pawns = current.board().by_piece(Piece::new(current.side_to_move(), Role::Pawn));
+                if !(pawns & pawn_attacks(!current.side_to_move(), square)).is_empty() {
+                    found.push(current);
+                }
+            }
+        }
+        found
     }
 
     /// Generating from one origin gives exactly the moves of the whole list that start there, no more and no fewer.

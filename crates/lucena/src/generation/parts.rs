@@ -57,11 +57,12 @@ impl Position {
 
 #[cfg(test)]
 mod tests {
-    use crate::attacks::pawn_attacks;
-    use crate::generation::tests::{legality_positions, list_tuples, random_positions};
+    use crate::generation::tests::{
+        legality_positions, list_tuples, positions_with_an_en_passant_square, random_positions,
+    };
     use crate::naive::{self, MoveTuple};
     use crate::random::Xorshift;
-    use crate::{Bitboard, Move, Piece, Position, Rank, Role, Square};
+    use crate::{Bitboard, Move, Position, Rank, Role, Square};
 
     fn position(fen: &str) -> Position {
         Position::from_fen(fen).expect(fen)
@@ -83,30 +84,6 @@ mod tests {
         let mut positions = legality_positions();
         positions.extend(random_positions(0x9A27_0000_0000_0058, 400, true, true));
         positions
-    }
-
-    /// The positions of random games just after a pawn advanced two squares beside an opposing pawn, so that it may be taken en passant: random setups hold none.
-    fn positions_with_an_en_passant_square() -> Vec<Position> {
-        let mut generator = Xorshift::new(0xE9A5_0000_0000_0058);
-        let mut found = Vec::new();
-        for _ in 0..200 {
-            let mut current = Position::starting();
-            for _ in 0..80 {
-                let moves = current.legal_moves();
-                let Some(chosen) = moves.get(generator.below(moves.len().max(1))) else {
-                    break;
-                };
-                current = current.play_unchecked(chosen);
-                let Some(square) = current.en_passant_square() else {
-                    continue;
-                };
-                let pawns = current.board().by_piece(Piece::new(current.side_to_move(), Role::Pawn));
-                if !(pawns & pawn_attacks(!current.side_to_move(), square)).is_empty() {
-                    found.push(current);
-                }
-            }
-        }
-        found
     }
 
     /// From any squares to any squares, the moves are the naive ones that start and end there: each square alone, one origin with destinations drawn at random, both sets drawn at random, no square, and every square.

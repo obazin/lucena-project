@@ -1,10 +1,12 @@
 //! Moves: what a move does, as a position's legal moves give it.
 //!
-//! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is what [`Position::is_legal`](crate::Position::is_legal) answers. The list that holds them is in `moves/list.rs`.
+//! A [`Move`] says which piece goes from where to where, what it captures, what it promotes to, and whether it castles or takes en passant. Moves are made by a position's move generation only, so a move is always one that some position allows; whether it is legal in another position is what [`Position::is_legal`](crate::Position::is_legal) answers. The list that holds them is in `moves/list.rs`, the moves of one piece in `moves/piece.rs`.
 
 mod list;
+mod piece;
 
 pub use list::{MoveList, Moves};
+pub use piece::{PieceMoves, PieceMovesIterator};
 
 use crate::{CastlingSide, File, Role, Square};
 use core::fmt::{self, Debug, Formatter};
