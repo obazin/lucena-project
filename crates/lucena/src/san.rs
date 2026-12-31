@@ -387,6 +387,10 @@ impl Display for San {
         let mut text = [0_u8; 9];
         let mut length = 0;
         let mut push = |character: char| {
+            debug_assert!(
+                length < text.len() && character.is_ascii(),
+                "{character:?} has no place"
+            );
             if let (Some(place), Ok(byte)) = (text.get_mut(length), u8::try_from(character)) {
                 *place = byte;
                 length += 1;
