@@ -54,13 +54,6 @@ impl Position {
         self.en_passant_square().filter(|_| !origins.is_empty())
     }
 
-    /// The legal moves of the piece of the side to move on `origin`, the same as [`Position::legal_moves`] gives from that square: none when the square holds no such piece.
-    pub(crate) fn moves_from(&self, origin: Square) -> MoveList {
-        let mut moves = MoveList::new(self.board());
-        generate_from(self, origin, Bitboard::FULL, &mut moves);
-        moves
-    }
-
     /// The squares of the pieces of `role`, a knight, a bishop, a rook or a queen of the side to move, that may legally go to `destination`: the same origins [`Position::legal_moves`] gives that role's moves to that square, found from the destination without generating a move.
     ///
     /// The piece's own attacks are read from the destination, as attacks are symmetric, and kept under the masks of the whole generation: nothing under a double check or when the destination is neither a capture of the checker nor between it and the king; a pinned piece only when the destination lies on the line of its pin. Empty for a pawn or a king.

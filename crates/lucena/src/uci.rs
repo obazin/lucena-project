@@ -136,8 +136,8 @@ impl Uci {
             position.pawn_move_to(self.origin, self.destination, self.promotion)
         } else {
             position
-                .moves_from(self.origin)
-                .find(self.origin, self.destination, self.promotion)
+                .legal_moves_from(self.origin)
+                .find(self.destination, self.promotion)
         };
         found.ok_or(IllegalUciError { uci: *self })
     }

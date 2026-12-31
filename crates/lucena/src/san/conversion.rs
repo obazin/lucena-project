@@ -73,8 +73,8 @@ fn find_castling(position: &Position, king: Square, side: CastlingSide) -> Resul
         .offset(if side == CastlingSide::King { 2 } else { -2 }, 0)
         .ok_or(SanError::Illegal)?;
     position
-        .moves_from(king)
-        .find(king, destination, None)
+        .legal_moves_from(king)
+        .find(destination, None)
         .filter(|found| found.is_castling())
         .ok_or(SanError::Illegal)
 }
@@ -115,8 +115,8 @@ fn found_move(
             position.pawn_move_to(origin, destination, promotion)
         }
         Role::Pawn | Role::King => position
-            .moves_from(origin)
-            .find(origin, destination, promotion)
+            .legal_moves_from(origin)
+            .find(destination, promotion)
             .filter(|found| found.role() == role && !found.is_castling()),
         _ => Some(Move::normal(
             origin,

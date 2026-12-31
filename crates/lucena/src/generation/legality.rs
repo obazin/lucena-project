@@ -66,7 +66,7 @@ impl Position {
             && attackers_through(board, destination, !mover, board.occupied().without(king)).is_empty()
     }
 
-    /// The legal move of the pawn of the side to move on `origin` to `destination`, promoting to `promotion`, en passant aside: the same move [`Position::legal_moves`] gives, found without generating a move. `None` when there is none: no pawn of the side to move on `origin`, a destination it cannot reach or that leaves its king in check, a promotion missing on the last rank or given elsewhere, and any en passant capture, which [`Position::moves_from`] judges.
+    /// The legal move of the pawn of the side to move on `origin` to `destination`, promoting to `promotion`, en passant aside: the same move [`Position::legal_moves`] gives, found without generating a move. `None` when there is none: no pawn of the side to move on `origin`, a destination it cannot reach or that leaves its king in check, a promotion missing on the last rank or given elsewhere, and any en passant capture, which [`Position::legal_moves_from`] judges.
     pub(crate) fn pawn_move_to(&self, origin: Square, destination: Square, promotion: Option<Role>) -> Option<Move> {
         let board = self.board_reference();
         let mover = self.side_to_move();
