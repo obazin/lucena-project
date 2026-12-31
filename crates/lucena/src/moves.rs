@@ -4,6 +4,7 @@
 
 mod list;
 mod piece;
+mod walk;
 
 pub use list::{MoveList, Moves};
 pub use piece::{PieceMoves, PieceMovesIterator};

@@ -2,29 +2,31 @@
 //!
 //! A [`MoveList`] holds sets of destinations and not moves (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): move generation fills it, counting it builds no move, and [`Moves`] builds each [`Move`] as it is walked.
 
+use super::walk::{RoleSets, SetWalk};
 use super::{Move, PROMOTIONS, PieceMoves, role_bits};
 use crate::{Bitboard, Board, Role, Square};
 use core::fmt::{self, Debug, Formatter};
 use core::iter::FusedIterator;
+use core::slice;
 
 /// The most entries a list holds (`docs/decisions/0007-the-move-list-holds-destination-sets.md`): a side has at most 16 pieces (decision 0003). Each piece other than a pawn, and each pinned pawn, takes one entry. The unpinned pawns take at most 7 together: an advance of one square and a capture on each side, each split into a promoting entry and another, and an advance of two squares, which never promotes; and at most 4 for each pawn. Each en passant capture takes one, at most 2. With `free` unpinned pawns that is at most 16 − free + min(7, 4 × free) + 2, which is largest, 23, at two.
 const CAPACITY: usize = 23;
 
 /// What an entry's destinations are, as flags: plain moves (none), promotions (four moves a destination), an en passant capture, and moves of pawns whose origins are found from the destination by the entry's step. A king's entry holds its castlings too, as its moves of two files.
 const PLAIN: u8 = 0;
-const PROMOTING: u8 = 1;
-const TAKING_EN_PASSANT: u8 = 2;
-const STEPPING: u8 = 4;
+pub(super) const PROMOTING: u8 = 1;
+pub(super) const TAKING_EN_PASSANT: u8 = 2;
+pub(super) const STEPPING: u8 = 4;
 
 /// One piece of the side to move and the squares it may go to, or pawns that all move by the same step: 16 bytes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Entry {
-    destinations: Bitboard,
-    origin: Square,
-    role: Role,
-    kind: u8,
+pub(super) struct Entry {
+    pub(super) destinations: Bitboard,
+    pub(super) origin: Square,
+    pub(super) role: Role,
+    pub(super) kind: u8,
     // For a stepping entry, the destination's index minus the origin's, modulo 256.
-    step: u8,
+    pub(super) step: u8,
 }
 
 /// The value of the entries not in use: all zero bytes, so that a new list is cheap to make.
@@ -163,12 +165,12 @@ impl MoveList {
     }
 
     /// The moves, built one by one; to visit them all, `for_each` is faster than a `for` loop.
+    #[inline]
     pub fn iter(&self) -> Moves<'_> {
         Moves {
-            list: self,
-            next_entry: 0,
-            current: UNUSED,
-            promotion: 0,
+            following: self.entries().iter(),
+            current: SetWalk::of(UNUSED),
+            roles: RoleSets::of(&self.board),
         }
     }
 
@@ -207,37 +209,6 @@ impl MoveList {
     }
 }
 
-/// The role standing on each square of a board, as three sets: a square is in the set of each bit its role has in [`role_bits`], and in none when it is empty.
-///
-/// Reading a role takes no branch, where [`Board::role_at`] tests the role sets one after the other: which role stands on the next destination of a walk cannot be foreseen. The sets cost their unions first, so they serve a walk to its end; one move alone reads its captured role from the board.
-#[derive(Clone, Copy)]
-struct RoleSets([Bitboard; 3]);
-
-impl RoleSets {
-    /// The roles standing on `board`.
-    fn of(board: &Board) -> RoleSets {
-        let [pawns, knights, bishops, rooks, queens, kings] = [
-            board.by_role(Role::Pawn),
-            board.by_role(Role::Knight),
-            board.by_role(Role::Bishop),
-            board.by_role(Role::Rook),
-            board.by_role(Role::Queen),
-            board.by_role(Role::King),
-        ];
-        RoleSets([
-            pawns | bishops | queens,
-            knights | bishops | kings,
-            rooks | queens | kings,
-        ])
-    }
-
-    /// The bits, as [`role_bits`] gives them, of the role standing on `square`.
-    const fn bits_at(self, square: Square) -> u8 {
-        let [low, middle, high] = self.0;
-        low.contains(square) as u8 | ((middle.contains(square) as u8) << 1) | ((high.contains(square) as u8) << 2)
-    }
-}
-
 /// The move of `entry` to `destination`, capturing the role `captured` gives the bits of, promoting to `promotion` when the entry promotes.
 fn build(entry: &Entry, destination: Square, captured: u8, promotion: Role) -> Move {
     match entry.kind {
@@ -255,49 +226,6 @@ fn build(entry: &Entry, destination: Square, captured: u8, promotion: Role) -> M
             Some(promotion),
         ),
     }
-}
-
-/// `each` applied to the moves of `entry` in the order of [`Moves::next`], the entry's kind looked at once.
-#[inline]
-fn fold_entry<Accumulated>(
-    roles: RoleSets,
-    entry: Entry,
-    mut accumulated: Accumulated,
-    each: &mut impl FnMut(Accumulated, Move) -> Accumulated,
-) -> Accumulated {
-    match entry.kind {
-        STEPPING => {
-            for destination in entry.destinations {
-                let captured = roles.bits_at(destination);
-                let chess_move =
-                    Move::capturing_bits(origin(&entry, destination), destination, Role::Pawn, captured, None);
-                accumulated = each(accumulated, chess_move);
-            }
-        }
-        PLAIN if entry.role != Role::King => {
-            for destination in entry.destinations {
-                let captured = roles.bits_at(destination);
-                let chess_move = Move::capturing_bits(entry.origin, destination, entry.role, captured, None);
-                accumulated = each(accumulated, chess_move);
-            }
-        }
-        // The king's moves, whose castlings are told apart one by one, and an en passant capture.
-        PLAIN | TAKING_EN_PASSANT => {
-            for destination in entry.destinations {
-                let captured = roles.bits_at(destination);
-                accumulated = each(accumulated, build(&entry, destination, captured, Role::Queen));
-            }
-        }
-        _ => {
-            for destination in entry.destinations {
-                let captured = roles.bits_at(destination);
-                for promotion in PROMOTIONS {
-                    accumulated = each(accumulated, build(&entry, destination, captured, promotion));
-                }
-            }
-        }
-    }
-    accumulated
 }
 
 /// The square the move of `entry` to `destination` starts from.
@@ -323,40 +251,31 @@ const fn move_count(entry: &Entry) -> usize {
 #[derive(Clone, Debug)]
 #[must_use = "iterators are lazy and do nothing unless consumed"]
 pub struct Moves<'list> {
-    list: &'list MoveList,
-    // The index of the entry after the current one.
-    next_entry: usize,
-    // The current entry, its destinations those not yet visited; and the promotions already given for the first of them.
-    current: Entry,
-    promotion: usize,
+    // The entries after the current one.
+    following: slice::Iter<'list, Entry>,
+    current: SetWalk,
+    // The board's roles, for the one each move captures.
+    roles: RoleSets,
 }
 
 impl Iterator for Moves<'_> {
     type Item = Move;
 
+    #[expect(
+        clippy::inline_always,
+        reason = "a call at every move keeps the walk in memory, where a `for` loop is slower than before its kind was settled once (just bench)"
+    )]
+    #[inline(always)]
     fn next(&mut self) -> Option<Move> {
-        while self.current.destinations.is_empty() {
-            self.current = *self.list.entries().get(self.next_entry)?;
-            self.next_entry += 1;
+        while self.current.is_done() {
+            self.current = SetWalk::of(*self.following.next()?);
         }
-        let destination = self.current.destinations.first()?;
-        let promotion = PROMOTIONS.get(self.promotion).copied().unwrap_or(Role::Queen);
-        if self.current.kind & PROMOTING != 0 && self.promotion + 1 < PROMOTIONS.len() {
-            self.promotion += 1;
-        } else {
-            self.promotion = 0;
-            self.current.destinations.remove(destination);
-        }
-        Some(self.list.build(&self.current, destination, promotion))
+        self.current.next(self.roles)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let current = move_count(&self.current).saturating_sub(self.promotion);
-        let after: usize = self
-            .list
-            .entries()
-            .get(self.next_entry..)
-            .map_or(0, |rest| rest.iter().map(move_count).sum());
+        let current = self.current.len();
+        let after: usize = self.following.as_slice().iter().map(move_count).sum();
         (current + after, Some(current + after))
     }
 
@@ -366,29 +285,16 @@ impl Iterator for Moves<'_> {
         Each: FnMut(Accumulated, Move) -> Accumulated,
     {
         let Moves {
-            list,
-            next_entry,
+            mut following,
             mut current,
-            promotion,
+            roles,
         } = self;
-        let roles = RoleSets::of(&list.board);
         let mut accumulated = initial;
-        // The promotions left to the square `next` stopped at.
-        if promotion > 0
-            && let Some(destination) = current.destinations.first()
-        {
-            let captured = roles.bits_at(destination);
-            for role in PROMOTIONS.into_iter().skip(promotion) {
-                accumulated = each(accumulated, build(&current, destination, captured, role));
-            }
-            current.destinations.remove(destination);
-        }
-        // One call for every entry, the one `next` stopped at included, so that the compiler inlines it.
-        let mut following = list.entries().iter().skip(next_entry);
+        // One call for every set, the one `next` stopped at included, so that the compiler inlines it.
         loop {
-            accumulated = fold_entry(roles, current, accumulated, &mut each);
+            accumulated = current.fold(roles, accumulated, &mut each);
             match following.next() {
-                Some(entry) => current = *entry,
+                Some(entry) => current = SetWalk::of(*entry),
                 None => return accumulated,
             }
         }
@@ -416,30 +322,9 @@ impl Debug for MoveList {
 
 #[cfg(test)]
 mod tests {
-    use super::{MoveList, RoleSets};
-    use crate::moves::{Move, PROMOTIONS, role_from_bits};
-    use crate::random::{Xorshift, random_setup};
-    use crate::{Bitboard, Piece, Role, Square};
-
-    /// On random boards, the three sets give on every square the role of the piece the board gives there.
-    #[test]
-    fn the_role_sets_give_the_role_on_every_square() {
-        let mut generator = Xorshift::new(0x05E7_0000_0000_0056);
-        let mut met = [0; 7];
-        for _ in 0..1_000 {
-            let board = random_setup(&mut generator).board();
-            let sets = RoleSets::of(&board);
-            for square in Square::ALL {
-                let expected = board.piece_at(square).map(Piece::role);
-                assert_eq!(role_from_bits(sets.bits_at(square)), expected, "{square} on {board:?}");
-                met[expected.map_or(6, Role::index)] += 1;
-            }
-        }
-        assert!(
-            met.iter().all(|count| *count > 0),
-            "every role and an empty square: {met:?}"
-        );
-    }
+    use super::MoveList;
+    use crate::moves::{Move, PROMOTIONS};
+    use crate::{Bitboard, Role, Square};
 
     #[test]
     #[cfg(target_pointer_width = "64")]
