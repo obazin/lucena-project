@@ -1,6 +1,6 @@
 # luigi
 
-From a PGN file on a disk to games in your program: 571,200 of them in a quarter of a second, on eight threads.
+From a PGN file on a disk to games in your program: 571,200 of them in a fifth of a second, on eight threads.
 
 Around a PGN reader, every import needs the same plumbing: open a file whatever its encoding, cut hundreds of megabytes into games, spread them over threads without losing one, and collect what is kept of each. luigi is that plumbing. Whatever the size of the chunks or the number of threads, it finds the same games.
 
@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## What it provides
 
-- **`PgnFile`**: a PGN file opened as UTF-8, whatever its encoding (a byte-order mark, UTF-8, UTF-16, then the legacy encodings). `open` reads it into memory; `open_mapped`, `unsafe` since the file must not change meanwhile, maps it. The only I/O in the crate.
+- **`PgnFile`**: a PGN file opened as UTF-8, whatever its encoding (a byte-order mark, UTF-8, UTF-16, then the legacy encodings). `open` reads it into memory, a large one with several threads; `open_mapped`, `unsafe` since the file must not change meanwhile, maps it. The only I/O in the crate.
 - **`slicer`**: one `&[u8]` per game, cut where `edwards::Reader` finds the games: a tag quoted in a comment starts none, and a game needs no tag.
 - **`dispatcher`**: the games of one `&[u8]` handed to worker threads, in chunks of whole games.
 - **`parallel_reader`**: the games of one `&[u8]` read by several threads with your own `edwards::Visitor`, each game once, the results in the order of the text. The fastest way through a large file for a program that reads the games itself.
@@ -59,11 +59,11 @@ A 408 MiB file, 571,200 games as tags and movetext, on an Apple M5 Pro, the file
 
 | Threads | Time | Throughput |
 |---|---|---|
-| 1 | 0.863 s | 472 MiB/s |
-| 4 | 0.330 s | 1,236 MiB/s |
-| 8 | 0.236 s | 1,724 MiB/s |
+| 1 | 0.775 s | 526 MiB/s |
+| 4 | 0.295 s | 1,382 MiB/s |
+| 8 | 0.212 s | 1,924 MiB/s |
 
-Eight threads are not eight times faster: a single pass finds where the games start, in about 0.16 s, and no number of threads goes below it.
+Eight threads are not eight times faster: a single pass finds where the games start, in about 0.16 s, and no number of threads goes below it. `parallel_reader` has no such pass: a visitor that counts the moves of the same games takes 0.482 s with one reader, 0.067 s on eight threads and 0.047 s on twelve.
 
 ## What it is responsible for
 

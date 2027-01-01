@@ -146,8 +146,8 @@ The speeds in brackets are Lucena's. Reading tags only, Lucena leads on the Appl
 
 On the Apple M5 Pro, `luigi` imports a 408 MiB file containing 571,200 games at:
 
-- **472 MiB/s** on one thread.
-- **1,724 MiB/s** on eight threads.
+- **526 MiB/s** on one thread.
+- **1,924 MiB/s** on eight threads.
 
 These are measured results, not universal guarantees. The chess benchmarks were measured on an AMD Ryzen 7 7840HS, and the PGN ones on both machines. Comparison versions were Shakmaty 0.30.3, chess 3.2.0 and pgn-reader 0.29.2.
 

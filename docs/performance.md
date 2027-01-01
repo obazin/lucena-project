@@ -364,17 +364,31 @@ The one scan leaves the reader's loop unchanged: tokenizing and replaying move w
 
 ### Importing a PGN file
 
-Half a million games in a quarter of a second, and the reason it is not less.
+Half a million games in a fifth of a second, and the reason it is not less.
 
-`luigi` reads a file into memory, finds where its games start in one pass of the reader, and hands them in groups to threads that copy the tags and the movetext of each (`docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md`). The shortest of four runs of `crates/luigi/examples/bench_simplified.rs` on an Apple M5 Pro, commit 8266466, rustc 1.101.0, in release mode, on the corpus above written 40 times over (408 MiB, 571,200 games), the file already in the system's cache:
+`luigi` reads a file into memory, a large one with several threads, finds where its games start in one pass of the reader, and hands them in groups to threads that copy the tags and the movetext of each (`docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md`). The shortest of four runs of `crates/luigi/examples/bench_simplified.rs` on an Apple M5 Pro, commit 7a12d4c, rustc 1.101.0, in release mode, on the corpus above written 40 times over (408 MiB, 571,200 games), the file already in the system's cache:
 
 | Threads | Time | Throughput |
 |---|---|---|
-| 1 | 0.863 s | 472 MiB/s |
-| 4 | 0.330 s | 1,236 MiB/s |
-| 8 | 0.236 s | 1,724 MiB/s |
+| 1 | 0.775 s | 526 MiB/s |
+| 4 | 0.295 s | 1,382 MiB/s |
+| 8 | 0.212 s | 1,924 MiB/s |
 
-The pass that finds the games takes about 0.16 s and runs on one thread at a time, beside the reading of the games already found, so it bounds what more threads bring. Mapping the file instead of reading it into memory changes the time by less than 2 %.
+The pass that finds the games takes about 0.16 s and runs on one thread at a time, beside the reading of the games already found, so it bounds what more threads bring.
+
+### Reading a text with several threads
+
+A program that reads the games with its own visitor does without that pass: `luigi::parallel_reader::read_chunks` starts each thread at a guessed game and checks the guess (`docs/decisions/0026-several-threads-read-a-text-each-game-once.md`). The shortest of four runs of `crates/luigi/examples/bench_reading.rs`, whose visitor counts the games and the moves, on the same machine, commit, compiler and file, once it is open:
+
+| Threads | Time | Throughput |
+|---|---|---|
+| One reader, no thread started | 0.482 s | 847 MiB/s |
+| 1 | 0.483 s | 843 MiB/s |
+| 4 | 0.129 s | 3,162 MiB/s |
+| 8 | 0.067 s | 6,104 MiB/s |
+| 12 | 0.047 s | 8,626 MiB/s |
+
+Opening that file takes 0.019 s. On a file of 8.6 GB, 10,355,488 games and 810,527,676 moves, in the system's cache: opened in 0.35 s, read in 8.91 s by one reader and in 0.83 s by 12 threads.
 
 ### Published perft counts
 
