@@ -17,6 +17,8 @@ use std::collections::BTreeSet;
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 
+use crate::parallel::{self, PART, threads_for};
+
 /// Bytes of lines beyond ASCII fed to the encoding detector, at most: far more than a confident guess needs.
 const DETECTION_SAMPLE_LIMIT: usize = 1024 * 1024;
 
@@ -25,6 +27,9 @@ const UTF_16_SAMPLE: usize = 4096;
 
 /// The fewest ASCII characters that make a text UTF-16: a stray zero makes none, and no game is shorter.
 const LEAST_UTF_16_PAIRS: usize = 4;
+
+/// The most threads that check a text as UTF-8: past them, the memory gives the bytes no faster.
+const CHECKING_THREADS: usize = 8;
 
 /// The fewest characters of UTF-8 that say what a file is against the count of its lines.
 const FEWEST_CHARACTERS: usize = 16;
@@ -38,7 +43,7 @@ pub(crate) fn to_utf8(bytes: &[u8]) -> (Cow<'_, [u8]>, &'static Encoding) {
     if let Some(encoding) = marked.filter(|&encoding| encoding != UTF_8) {
         return (decode(encoding, text), encoding);
     }
-    if std::str::from_utf8(text).is_ok() {
+    if is_utf8(text, PART, threads_for(text.len(), CHECKING_THREADS)) {
         return (Cow::Borrowed(text), UTF_8);
     }
     if marked.is_some() || is_mostly_utf8(text) {
@@ -49,6 +54,27 @@ pub(crate) fn to_utf8(bytes: &[u8]) -> (Cow<'_, [u8]>, &'static Encoding) {
         return (decode(encoding, text), encoding);
     }
     (Cow::Owned(decode_lines(encoding, text, decode)), encoding)
+}
+
+/// Whether `text` is valid UTF-8, its parts of about `part` bytes, four at least, checked by several threads.
+///
+/// A part ends where a character starts, so a valid text has valid parts, and valid parts make a valid text.
+fn is_utf8(text: &[u8], part: usize, threads: usize) -> bool {
+    let mut rest = text;
+    let parts = std::iter::from_fn(|| {
+        let mut end = part.min(rest.len());
+        // No character has more than three bytes after its first: past three, the text is not UTF-8, wherever it is cut.
+        for _ in 0..3 {
+            if rest.get(end).is_none_or(|byte| byte & 0b1100_0000 != 0b1000_0000) {
+                break;
+            }
+            end -= 1;
+        }
+        let (first, after) = rest.split_at_checked(end)?;
+        rest = after;
+        (!first.is_empty()).then_some(first)
+    });
+    !parallel::any(threads, parts, |part| std::str::from_utf8(part).is_err())
 }
 
 /// The byte order of a UTF-16 text without a mark. PGN is ASCII but for names and comments, so in UTF-16 one byte of many pairs is zero, the same one of each; no other encoding of a PGN holds a zero.
@@ -549,5 +575,34 @@ mod tests {
         let text =
             "[Event \"谢 莫 錯\"]\n[White \"錯\"]\n[Site \"x\"]\n\n1. e4 {莫} e5 2. Nf3 Nc6 {谢军 1-0 陆 卢 卢} *\n";
         assert_eq!(decoded(&encoded(text, GBK)), text);
+    }
+
+    /// Characters of one to four bytes, whole, then with each byte taken out or replaced: the answer is the one of the standard library, wherever the text is cut.
+    #[test]
+    fn a_text_checked_in_parts_is_utf_8_when_it_is_whole() {
+        let whole = "aé€😀b€€é😀😀 née, Ñ".as_bytes();
+        let mut texts = vec![whole.to_vec(), Vec::new(), vec![0x80; 20], vec![b'a'; 20]];
+        for place in 0..whole.len() {
+            let mut shorter = whole.to_vec();
+            shorter.remove(place);
+            texts.push(shorter);
+            for byte in [b'a', 0x80, 0xE9, 0xF0, 0xFF] {
+                let mut replaced = whole.to_vec();
+                replaced[place] = byte;
+                texts.push(replaced);
+            }
+        }
+        for text in texts {
+            for part in 4..=12 {
+                for threads in [1, 3] {
+                    assert_eq!(
+                        is_utf8(&text, part, threads),
+                        std::str::from_utf8(&text).is_ok(),
+                        "parts of {part}: {}",
+                        text.escape_ascii()
+                    );
+                }
+            }
+        }
     }
 }

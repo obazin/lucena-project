@@ -13,6 +13,7 @@
 //!
 //! All of them see the same games, whatever the size of the chunks or the number of threads (`docs/decisions/0018-luigi-cuts-games-where-the-reader-does.md`). The crate stores nothing. A program that wants another shape of concurrency composes the slicer and the extractors itself.
 
+mod parallel;
 mod pgn_file;
 mod simplified_game_parser;
 mod tags;

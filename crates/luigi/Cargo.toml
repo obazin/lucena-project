@@ -19,13 +19,15 @@ lucena.workspace = true
 # Detection and decoding of the legacy encodings PGN files are written in.
 chardetng = "1.0"
 encoding_rs = "0.8"
-# Maps a file into memory instead of copying it (`PgnFile::open_mapped`).
+# Maps a file into memory instead of copying it (`PgnFile::open_mapped`), and gives the memory several threads read a large one into.
 memmap2 = "0.9"
 thiserror = "2.0"
 
 [dev-dependencies]
 # The main line of a game, for the tests of the spellings read and the survey example.
 edwards = { workspace = true, features = ["line-hash"] }
+# The files the tests open.
+tempfile = "3"
 
 [[example]]
 name = "bench_tags"
