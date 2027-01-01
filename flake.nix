@@ -54,7 +54,7 @@
           name = "lucena-project";
           src = ./.;
           pname = "lucena";
-          version = "0.1.1";
+          version = "0.1.2";
 
           # The audit's measuring tools (`just audit`, docs/audit.md):
           # cargo-llvm-cov for coverage, reading profiles with `llvmTools`;

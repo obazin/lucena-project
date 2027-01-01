@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+## 0.1.2 - 2027-01-01
+
 - `luigi`: `parallel_reader::read_chunks`, the games of a text read by several threads with a visitor of the program's, each game once, as one reader reads them, the results in the order of the text; `ChunkGames`, the games of a chunk, with `read_game`, `read_game_again`, `movetext` and `base` (decision 0026).
 - `luigi`: a file of 8 MiB or more is opened by several threads, which check it as UTF-8 and, on Unix, read it: the same text, faster. `open_mapped` checks it so too.
 
