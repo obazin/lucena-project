@@ -139,7 +139,7 @@ audit/                   # the audit reports
 .claude/                 # the rules, skills and agents for work with Claude Code
 ```
 
-Start with [the scope](docs/scope.md), which says what belongs here and what does not, [the design](docs/design.md), and [the decisions](docs/decisions/), one file each. [CLAUDE.md](CLAUDE.md) indexes the mandatory rules of `.claude/rules/`, for people as for agents. [The changelog](CHANGELOG.md) names every change of the crates' behaviour or API.
+Start with [the scope](docs/scope.md), which says what belongs here and what does not, [the design](docs/design.md), and [the decisions](docs/decisions/), one file each. New to bitboards, pins or perft? [The glossary](docs/glossary.md) explains the words. [CLAUDE.md](CLAUDE.md) indexes the mandatory rules of `.claude/rules/`, for people as for agents. [The changelog](CHANGELOG.md) names every change of the crates' behaviour or API.
 
 ## Licence
 

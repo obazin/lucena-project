@@ -32,6 +32,7 @@ Skills in `.claude/skills/`: `/prepare-issue <demand>` challenges a demand until
 | [`README.md`](README.md) | The project for someone who does not know it: the crates, their speed, how they compare, why MIT; each crate's own `README.md` gives its responsibilities, architecture and choices |
 | [`docs/scope.md`](docs/scope.md) | What lucena provides, and what it leaves out |
 | [`docs/design.md`](docs/design.md) | The architecture and the choices behind it |
+| [`docs/glossary.md`](docs/glossary.md) | The words of chess programming, from bitboard to perft, and where each idea lives in lucena |
 | [`docs/roadmap.md`](docs/roadmap.md) | The milestones |
 | [`docs/decisions/`](docs/decisions/) | The decision records |
 | [`docs/performance.md`](docs/performance.md) | How speed is measured, and the figures |
