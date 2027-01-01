@@ -1,146 +1,273 @@
-# lucena
+# Lucena
 
-Chess looks simple to program until the first pinned pawn that may not take en passant. Then come the notations, each with its dialects, and the files, with their comments left open, their old encodings and their moves written `Pe4`.
+**Chess foundations for Rust. Built with care, released with freedom.**
 
-lucena takes care of that part, so that a program can start at the interesting one. It is three Rust crates under the MIT licence: the rules of standard chess, a PGN reader that copies nothing, and the import of whole files. Each is usable without the ones after it. Their answers are checked against independent references, and their speed is measured beside the libraries they can replace, defeats included.
+A complete, fast and reliable foundation for standard chess in Rust. MIT-licensed, carefully engineered, and ready to build upon.
 
-| Crate | What it brings | Depends on |
+Lucena provides the building blocks of chess: positions, legal moves, notations, hashing and PGN reading. Whether you're building an engine, a chess database, an analysis tool or a commercial application, Lucena takes care of the chess fundamentals so you can focus on what makes your project yours.
+
+## Why Lucena?
+
+I started Lucena while building my own commercial chess application.
+
+I wanted a solid chess foundation in Rust, but I also wanted the freedom to distribute my application under a licence of my choice. The licensing terms of some existing solutions, particularly GPL-licensed libraries, made that difficult.
+
+I didn't want to compromise on completeness or reliability just to have that freedom.
+
+The Rust chess ecosystem already had excellent work to learn from. In particular, [Shakmaty](https://crates.io/crates/shakmaty) was a tremendous source of inspiration. Its elegant design and thoughtful implementation showed me what a well-engineered chess library could look like. I learned a lot from studying its approach.
+
+Lucena grew out of that experience: a practical need, a lot of learning, and a desire to explore another approach.
+
+But there is another reason why I wanted to build it.
+
+**Open source has given me a lot over the years. Lucena is also my way of giving something back.**
+
+I hope it will be useful to other developers who share a passion for chess and enjoy building things with Rust — whether they're creating an engine, a chess database, a study tool, an online platform or simply experimenting with an idea.
+
+My goal is to provide a foundation that is:
+
+- **Free to build upon.** All three crates are MIT-licensed, with no copyleft dependencies in the published crates.
+- **Reliable by design.** Chess rules, positions and notations are checked against independent implementations and established reference data.
+- **Fast and measurable.** Performance matters, so it is benchmarked and protected against regressions.
+- **Focused.** Lucena implements standard chess and the tools around it. It doesn't try to be an engine or dictate how you should build your application.
+
+Lucena is an independent project, built with respect for the work that came before it and appreciation for the community that makes projects like this possible.
+
+I hope you enjoy building with it as much as I enjoy building it.
+
+## Why the name Lucena?
+
+Lucena takes its name from **Luis Ramírez de Lucena**, an important figure in the early history of European chess.
+
+His *Repetición de amores y arte de ajedrez*, printed in Salamanca around 1497, is the oldest surviving printed book on chess. Lucena's work helped shape the way chess knowledge was studied, documented and passed on to future generations.
+
+The name reflects an idea that is central to this project: **bringing together chess tradition and modern technology.**
+
+My approach to chess software development is to express the concepts of chess at the algorithmic level — turning the rules, structures and ideas of the game into clear, reliable and efficient building blocks.
+
+In that sense, Lucena is a bridge between two worlds: the centuries-old intellectual heritage of chess and the possibilities of modern software engineering.
+
+> A name rooted in chess history, for building the chess software of tomorrow.
+
+## What you get
+
+Lucena is organised into three crates. Each builds on the previous one, so you can choose the level of functionality your application needs.
+
+| Crate | What it provides | Depends on |
 |---|---|---|
-| [`lucena`](crates/lucena/README.md) | The rules: a board as bitboards, positions valid by construction, legal moves, play and the outcome of a game; FEN, EPD, SAN and UCI read and written; PolyGlot Zobrist hashes. | nothing |
-| [`edwards`](crates/edwards/README.md) | The PGN reader: tags, moves, comments, variations and results handed to a visitor, in place and without allocating; the replay of a game's moves; the main line of a game and its hash. | `lucena`; `sha2` for the hash, behind a feature |
-| [`luigi`](crates/luigi/README.md) | The tools around PGN files: files opened as UTF-8 whatever their encoding, cut into games, read by several threads, imported in batches. | `edwards`, `lucena`, and four crates for encodings, memory maps and errors |
+| [`lucena`](crates/lucena/README.md) | Chess rules, bitboards, positions, legal moves, game outcomes, FEN, EPD, SAN, UCI and PolyGlot Zobrist hashing. | Nothing |
+| [`edwards`](crates/edwards/README.md) | Streaming PGN reading, tags, moves, comments, variations, game replay and main-line hashing. | `lucena` |
+| [`luigi`](crates/luigi/README.md) | PGN file handling, game extraction, multi-threaded reading and batch import. | `edwards`, `lucena` |
 
-Take `lucena` to know what is legal, add `edwards` to read games, and `luigi` to swallow a file of half a million of them.
+A program that validates moves needs only `lucena`. Add `edwards` to read and replay games. Add `luigi` when you need to process larger PGN collections.
 
-## Three moves in
+The crates are published on crates.io and released together under the same version:
 
-Text goes in, a checked position comes out. A typing mistake, an ambiguous move or an illegal one is an error that says which it is, never a panic:
+- [lucena](https://crates.io/crates/lucena)
+- [lucena-edwards](https://crates.io/crates/lucena-edwards)
+- [lucena-luigi](https://crates.io/crates/lucena-luigi)
 
-```rust
-use lucena::{Position, San};
+The last two retain their shorter names in Rust code: `edwards` and `luigi`.
 
-let mut position = Position::starting();
-for text in ["e4", "e5", "Nf3"] {
-    let chess_move = San::parse(text)?.to_move(&position)?;
-    position = position.play(chess_move)?;
-}
-assert_eq!(position.fen().to_string(), "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
-```
+Lucena requires Rust 1.101 or later.
 
-The crates are on crates.io, released together at one version: [lucena](https://crates.io/crates/lucena), [lucena-edwards](https://crates.io/crates/lucena-edwards) and [lucena-luigi](https://crates.io/crates/lucena-luigi). The last two keep their short names in code: `use edwards::Reader`. They ask for Rust 1.101.
+## Getting started
+
+Add the crates you need to your `Cargo.toml`:
 
 ```toml
 [dependencies]
 lucena = "0.1"
-lucena-edwards = { version = "0.1", features = ["line-hash"] }
+lucena-edwards = "0.1"
 lucena-luigi = "0.1"
 ```
 
-## How fast it is
+Enable optional features when needed:
 
-On an Apple M5 Pro, edwards reads every token of 14,280 real games in 12.7 milliseconds, more than a million games a second, and five million when only their tags are wanted. On an AMD Ryzen 7 7840HS, lucena counts the 4,865,609 ways to play the first five half-moves in 10 milliseconds, and says whether a position has a legal move in 5.5 nanoseconds.
+```toml
+[dependencies]
+lucena-edwards = { version = "0.1", features = ["line-hash"] }
+```
 
-A speed alone says little, so here is each task beside the other libraries, on the same machine: lucena's time as a share of theirs. Below 1, lucena is faster.
+### A small example
 
-| Task | against shakmaty | against chess | against cozy-chess |
-|---|---|---|---|
-| Perft, starting position, depth 5 | 0.78 | 0.73 | 0.69 |
-| Perft, position 2 of the Chess Programming Wiki, depth 4 | 0.66 | 0.88 | 0.84 |
-| Every legal move, by a `for` loop | 0.94 | 0.98 | 1.41 |
-| Every legal move, given to a function | 0.74 | 0.77 | 1.11 |
-| The captures alone | 0.34 | 0.71 | 0.94 |
-| The moves of one square alone | 0.08 | 0.09 | 1.19 |
-| Whether there is a legal move | 0.04 | 0.08 | 1.33 |
-| A move played, its legality checked | 0.70 | 0.20 | 0.91 |
-| A move played, unchecked | 1.22 | 0.80 | 0.72 |
-| A move written as SAN | 0.61 | no SAN writer | 0.58 |
-| SAN converted to a move | 0.59 | 0.11 | 1.13 |
-| UCI converted to a move | 0.50 | 0.11 | 1.11 |
+Parsing and playing moves in SAN is straightforward:
 
-Three things stand out:
+```rust
+use lucena::{Position, San};
 
-- **Ask for less, pay for less.** The captures, the moves of one square or a plain yes or no each have a function of their own, which does not work out the rest. Where a library generates every move first, that is worth up to 27 times.
-- **cozy-chess is the one to beat.** It is faster at handing over moves one by one, and at finding whether one exists. lucena is faster at counting moves, playing them and writing them.
-- **A position that knows more costs more to make.** lucena's keeps its hash, its checkers and its pins, so shakmaty plays an unchecked move faster, and lucena wins the time back at the first question about legality.
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut position = Position::starting();
 
-For PGN, the other library is pgn-reader, and the machine matters as much as the code:
+    for text in ["e4", "e5", "Nf3"] {
+        let chess_move = San::parse(text)?.to_move(&position)?;
+        position = position.play(chess_move)?;
+    }
 
-| Task | against pgn-reader, on an AMD Ryzen 7 7840HS | on an Apple M5 Pro |
-|---|---|---|
-| Reading PGN, every token | 0.97 | 0.60 |
-| Replaying PGN, every move played | 0.88 | 0.85 |
-| Reading the tags alone, the moves skipped | 1.19 | 0.73 |
+    println!("{}", position.fen());
 
-`luigi` imports a 408 MiB file, 571,200 games as tags and movetext, in 0.86 seconds on one thread and 0.24 on eight.
+    Ok(())
+}
+```
 
-The first table is the Ryzen's, the import the Apple's. The versions are shakmaty 0.30.3, chess 3.2.0, cozy-chess 0.3.4 and pgn-reader 0.29.2; the moves come from 8,192 distinct positions, but for perft and the notations. Read thin margins with care: a ratio moves by a few hundredths from one build to the next, and further from one machine to another. [docs/performance.md](docs/performance.md) has every figure and how to measure it again, and [docs/evaluation.md](docs/evaluation.md) the reason behind each.
+The resulting position is:
 
-## Which one to choose
+```text
+rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+```
 
-lucena is not the answer to every chess program, and these libraries are good ones:
+## Performance
 
-| | Licence | Moves and the end of a game | Notations | PGN | Variants and Chess960 |
+Performance is an engineering concern, not a marketing claim. Lucena is benchmarked against established Rust chess libraries, using the same workloads on the same machines.
+
+The figures below express the time taken by Lucena as a ratio of the comparison library's time. **A value below 1.0 means Lucena was faster for that particular workload.**
+
+### Chess rules and notation
+
+| Workload | vs. Shakmaty | vs. chess |
+|---|---:|---:|
+| Perft, starting position, depth 5 | 0.78 | 0.73 |
+| Perft, Chess Programming Wiki position 2, depth 4 | 0.66 | 0.88 |
+| Legal moves | 0.94 | 0.98 |
+| Moves played with a legality check | 0.70 | 0.20 |
+| Moves written as SAN | 0.61 | — |
+| SAN converted to a move | 0.59 | 0.11 |
+| UCI converted to a move | 0.50 | 0.11 |
+
+### PGN processing
+
+| Workload | vs. pgn-reader, Apple M5 Pro | vs. pgn-reader, AMD Ryzen 7 7840HS |
+|---|---:|---:|
+| Reading PGN, every token | 0.60 (804 MiB/s) | 0.97 (649 MiB/s) |
+| Replaying PGN, every move played | 0.85 (271 MiB/s) | 0.88 (191 MiB/s) |
+| Reading tags only, skipping movetext | 0.73 (3.54 GiB/s) | 1.19 (2.76 GiB/s) |
+
+The speeds in brackets are Lucena's. Reading tags only, Lucena leads on the Apple and pgn-reader on the Ryzen.
+
+On the Apple M5 Pro, `luigi` imports a 408 MiB file containing 571,200 games at:
+
+- **472 MiB/s** on one thread.
+- **1,724 MiB/s** on eight threads.
+
+These are measured results, not universal guarantees. The chess benchmarks were measured on an AMD Ryzen 7 7840HS, and the PGN ones on both machines. Comparison versions were Shakmaty 0.30.3, chess 3.2.0 and pgn-reader 0.29.2.
+
+Some performance differences are narrow, and ratios can move slightly between builds.
+
+See [Performance](docs/performance.md) for the complete measurements, methodology and instructions to reproduce them.
+
+## How does Lucena compare?
+
+There are several good chess libraries in the Rust ecosystem. They address different needs, and choosing between them depends on what you're building.
+
+| Library | Licence | Chess rules | Notations | PGN | Variants / Chess960 |
 |---|---|---|---|---|---|
-| lucena, edwards, luigi | MIT | yes | FEN, EPD, SAN, UCI | read, replayed, imported | no, by design |
-| [shakmaty](https://crates.io/crates/shakmaty) with [pgn-reader](https://crates.io/crates/pgn-reader) | GPL-3.0-or-later | yes | FEN, EPD, SAN, UCI | read | yes |
-| [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | yes | FEN, SAN, UCI | no | Chess960 |
-| [chess](https://crates.io/crates/chess) | MIT | yes, repetition included | FEN, UCI, SAN read only | no | no |
+| **Lucena + Edwards + Luigi** | MIT | Yes | FEN, EPD, SAN, UCI | Read, replay, import | No |
+| [Shakmaty](https://crates.io/crates/shakmaty) + [pgn-reader](https://crates.io/crates/pgn-reader) | GPL-3.0-or-later | Yes | FEN, EPD, SAN, UCI | Read | Yes |
+| [cozy-chess](https://crates.io/crates/cozy-chess) | MIT | Yes | FEN, SAN, UCI | No | Chess960 |
+| [chess](https://crates.io/crates/chess) | MIT | Yes | FEN, UCI, SAN (read only) | No | No |
 
-- **shakmaty** for variants, Chess960, endgame tablebases (with shakmaty-syzygy) or `no_std`, and for its nine years of use, if the GPL suits your program.
-- **pgn-reader**, under the GPL too, to read PGN from a stream.
-- **cozy-chess** for Chess960 under MIT, or to take the legal moves one by one as fast as possible.
-- **lucena** for standard chess with every notation, PGN and its import, under MIT. It writes no PGN, and is no engine.
+- **Choose Shakmaty** if you need variants, Chess960, endgame tablebases through shakmaty-syzygy, or `no_std` support. It also has a long history of real-world use and a mature ecosystem.
+- **Choose cozy-chess** if fast move generation is your primary concern.
+- **Choose Lucena** if you want a complete set of standard chess foundations, including notation, hashing and PGN processing, under the MIT licence.
 
-These are the libraries lucena is measured against; crates.io has others. [docs/evaluation.md](docs/evaluation.md) compares them at length, weak points included.
+There are trade-offs, and Lucena has limitations too. It does not write PGN, does not implement Chess960 or variants, and is not a chess engine. It is also slower than cozy-chess at handing over legal moves one by one.
 
-## Why MIT
+For a more detailed comparison, including limitations and evaluation criteria, see [Evaluation](docs/evaluation.md).
 
-The rules of chess, its notations and its file format are what every chess program starts from: a database, a study tool, a server, an engine's interface. In Rust, the best established libraries for them, shakmaty and pgn-reader, are under the GPL, and a program distributed with a GPL library has to be offered under the GPL as a whole. That is a fair choice for its authors to make, and it leaves out every program that is closed, or open under another licence.
+## Built to be trusted
 
-lucena is meant as a base any program can stand on, whatever its own licence. That only holds if it holds everywhere, so the licence is the same for the three crates, and:
+Chess is a game of precise rules. A subtle mistake in move generation, notation or hashing can have consequences far beyond the immediate position.
 
-- no published crate depends on copyleft code, which `cargo deny` checks on every change;
-- shakmaty and pgn-reader are used in one place, the tests and benchmarks of `lucena-conformance`, which is never published, to compare results with. Their sources may be read to understand a difference; none of it is included here ([decision 0012](docs/decisions/0012-gpl-licensed-sources-are-read-never-included.md));
-- what is taken from other projects, all of it free to use, is named in [the notices of lucena](crates/lucena/NOTICE.md).
+Correctness and robustness are therefore treated as first-class engineering requirements.
 
-## How it is kept right
+Lucena uses several complementary approaches to validate its implementation:
 
-A chess library that is almost right is wrong: one missed pin, and a stored game no longer replays. So nothing here is taken on trust.
+- **Move generation:** perft tests against published reference counts, covering approximately 17 billion positions.
+- **Independent comparison:** 10,000 random games compared position by position against Shakmaty.
+- **PGN conformance:** 14,280 real games compared against pgn-reader.
+- **Hashing:** PolyGlot Zobrist hashes checked against published reference positions.
+- **Robustness:** seeded tests exercise readers with tens of thousands of damaged inputs on every run, complemented by eight fuzz targets.
+- **Performance regression checks:** changes that increase instruction counts on critical paths by more than 5% fail the corresponding checks.
+- **Stable output:** hashes and written notations are frozen once released, protecting applications that store and rely on them.
 
-- **Correct**: perft on every published count, about 17 billion positions; 10,000 random games compared with shakmaty at every position; 14,280 real games compared with pgn-reader; published PolyGlot hashes.
-- **Robust**: no input makes a reader panic. Seeded tests give each reader tens of thousands of damaged texts on every run, and eight fuzz targets search further.
-- **Fast**: a change that makes a hot path run over 5 % more instructions fails.
-- **Stable**: hashes and written notations are stored by programs, so they are frozen: a released value never changes ([what a release freezes](docs/releasing.md)).
+Continuous integration runs these checks on every pull request into `main` and every push to it. Longer fuzzing runs are performed weekly.
 
-CI runs these gates on every pull request into `main` and every push to it, and fuzzes longer every week ([decision 0022](docs/decisions/0022-ci-runs-the-gates-and-counts-instructions.md)).
+See [Design](docs/design.md), [Scope](docs/scope.md) and [Audit](docs/audit.md) for more details.
 
-## Working on it
+## Design principles and scope
 
-Everything runs inside the dev shell (`direnv allow`, or `nix develop`), which pins the toolchain and the cargo tools and installs the commit hooks.
+Lucena deliberately focuses on standard chess.
+
+It aims to provide a dependable implementation of the game and its surrounding formats, without taking responsibility for the applications built on top of it.
+
+A few principles guide its design:
+
+- **Small foundations:** the core `lucena` crate has no dependencies.
+- **Explicit scope:** standard chess only, without variants or Chess960.
+- **Validated positions:** positions created from external setups are checked against chess-specific consistency rules.
+- **Efficient representation:** bitboards and magic bitboards provide efficient board and attack operations.
+- **Predictable behaviour:** notation, hashing and other externally observable values are carefully defined and tested.
+- **Optional capabilities:** features that are not part of the fundamental rules of chess can remain optional.
+
+The core also provides an optional `strategy` feature for additional board-oriented strategic helpers.
+
+The intention is to give developers useful chess concepts at the algorithmic level, while leaving architectural and application-level decisions entirely in their hands.
+
+See [Scope](docs/scope.md) and [Design](docs/design.md) for the complete specification.
+
+## Working on Lucena
+
+Contributions, feedback and thoughtful discussions are welcome.
+
+The development environment uses Nix and direnv to keep the toolchain and development tools consistent.
+
+After setting up the environment (`direnv allow` or `nix develop`), the following commands are available:
 
 ```bash
-just check               # the gates: formatting, Clippy, tests, doc tests, rustdoc, dependency policy
-just perft               # the perft and conformance suites, optimised
-just performance main    # the instructions of the hot paths, against those of a revision
-just bench               # the benchmarks
-just fuzz reader         # fuzz a target for ten minutes: reader, replay, main_line, import, fen, epd, san or uci
-just audit               # the deterministic audit: writes audit/<date>-audit.md and .json
+just check               # Formatting, Clippy, tests, docs and dependency policy
+just perft               # Perft and conformance suites
+just performance main    # Performance regression checks
+just bench               # Benchmarks
+just fuzz reader         # Fuzz a reader for ten minutes
+just audit               # Generate a deterministic audit report
 ```
 
-`just --list` lists them all.
+Other fuzz targets include `replay`, `main_line`, `import`, `fen`, `epd`, `san` and `uci`.
 
-```
-crates/                  # the released crates: lucena, edwards, luigi
-lucena-conformance/      # perft, differential tests, comparison benchmarks; never published
-fuzz/                    # the fuzz targets, a workspace of their own
-xtask/                   # the audit, the count of instructions, the magic numbers
-docs/                    # scope, design, performance, evaluation, roadmap, releasing, audit, decisions/
-audit/                   # the audit reports
-.claude/                 # the rules, skills and agents for work with Claude Code
+Run `just --list` to see all available commands.
+
+### Project structure
+
+```text
+crates/                  # Released crates: lucena, edwards, luigi
+lucena-conformance/      # Perft, differential tests and comparison benchmarks
+fuzz/                    # Fuzzing targets
+xtask/                   # Audit, instruction counts and magic numbers
+docs/                    # Design, scope, performance, evaluation and decisions
+audit/                   # Audit reports
 ```
 
-Start with [the scope](docs/scope.md), which says what belongs here and what does not, [the design](docs/design.md), and [the decisions](docs/decisions/), one file each. New to bitboards, pins or perft? [The glossary](docs/glossary.md) explains the words. [CLAUDE.md](CLAUDE.md) indexes the mandatory rules of `.claude/rules/`, for people as for agents. [The changelog](CHANGELOG.md) names every change of the crates' behaviour or API.
+For contributors, a good starting point is:
+
+- [Scope](docs/scope.md) — what Lucena provides and what it deliberately leaves out.
+- [Design](docs/design.md) — how the library is structured and implemented.
+- [Decisions](docs/decisions/) — the reasoning behind important design choices.
+- [Performance](docs/performance.md) — benchmarks and regression methodology.
+- [Evaluation](docs/evaluation.md) — comparisons with other Rust chess libraries.
+- [Glossary](docs/glossary.md) — the technical terms of chess programming, explained.
+
+The [changelog](CHANGELOG.md) records changes to the crates' behaviour and public API.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+Lucena, Edwards and Luigi are released under the MIT licence. See [LICENSE](LICENSE).
+
+The licensing choice is deliberate: the published crates are intended to be usable by open-source and commercial applications alike.
+
+No copyleft dependencies are included in the published crates. Independent GPL-licensed implementations are used only in the unpublished conformance and benchmarking workspace, to verify correctness and compare performance.
+
+See [Decision 0012](docs/decisions/0012-gpl-licensed-sources-are-read-never-included.md) and the project's [notices](crates/lucena/NOTICE.md) for further details.
+
+---
+
+*Built with appreciation for the chess and open-source communities.*
