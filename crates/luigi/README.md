@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **`PgnFile`**: a PGN file opened as UTF-8, whatever its encoding (a byte-order mark, UTF-8, UTF-16, then the legacy encodings). `open` reads it into memory; `open_mapped`, `unsafe` since the file must not change meanwhile, maps it. The only I/O in the crate.
 - **`slicer`**: one `&[u8]` per game, cut where `edwards::Reader` finds the games: a tag quoted in a comment starts none, and a game needs no tag.
 - **`dispatcher`**: the games of one `&[u8]` handed to worker threads, in chunks of whole games.
+- **`parallel_reader`**: the games of one `&[u8]` read by several threads with your own `edwards::Visitor`, each game once, the results in the order of the text. The fastest way through a large file for a program that reads the games itself.
 - **`extract_tags_in_game` and `extract_tags_in_games`**: the raw tag pairs of each game.
 - **`moves_text`**: the movetext of a game's slice.
 - **`simplified_game_batches` and `import_simplified_games_from_pgn`**: one batch of games per chunk, each with its tags and raw movetext, and how many games were skipped.
@@ -79,6 +80,7 @@ file ─▶ PgnFile ─▶ slicer ─▶ dispatcher ─▶ tags and movetext of 
 
 - **One pass of the reader finds where the games start**, their moves skipped. It is several times faster than reading the games on one thread.
 - **The threads take whole games**, in chunks, and read each with the reader as the pass left it. What they find does not depend on the size of the chunks or the number of threads.
+- **`parallel_reader` needs no pass**: each thread starts at a guessed game, and the guess is kept only when the reader of the chunk before stops there. The games are those of one reader.
 - **Batches wait in a short queue**, so a slow program holds the import back and memory stays bounded.
 
 ## Choices

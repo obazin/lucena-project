@@ -36,6 +36,10 @@ name = "bench_simplified"
 path = "examples/bench_simplified.rs"
 
 [[example]]
+name = "bench_reading"
+path = "examples/bench_reading.rs"
+
+[[example]]
 name = "main_line_survey"
 path = "examples/main_line_survey.rs"
 

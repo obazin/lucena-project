@@ -5,6 +5,7 @@
 //! - [`PgnFile`]: a PGN file opened as UTF-8, whatever its encoding. The only I/O in the crate.
 //! - [`slicer`]: one `&[u8]` per game, cut where the reader finds each game.
 //! - [`dispatcher`]: the games of one `&[u8]` handed to worker threads, in chunks of whole games.
+//! - [`parallel_reader`]: the games of one `&[u8]` read by several threads with the program's own visitor, each game once.
 //! - [`extract_tags_in_game`] and [`extract_tags_in_games`]: the raw `(name, value)` tag pairs of each game ([`GameTags`]).
 //! - [`moves_text`]: the movetext of a game's slice.
 //! - [`simplified_game_batches`]: one [`SimplifiedGameBatch`] per chunk, each game as its tags and its raw movetext ([`SimplifiedGame`]), a natural unit for a program that stores games in transactions; [`import_simplified_games_from_pgn`] does it from a path.
@@ -20,6 +21,7 @@ mod text_encoding;
 pub mod dispatcher;
 pub mod error;
 pub mod moves_text;
+pub mod parallel_reader;
 pub mod slicer;
 
 use std::io;

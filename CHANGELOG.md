@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `luigi`: `parallel_reader::read_chunks`, the games of a text read by several threads with a visitor of the program's, each game once, as one reader reads them, the results in the order of the text; `ChunkGames`, the games of a chunk, with `read_game`, `read_game_again`, `movetext` and `base` (decision 0026).
+
 ## 0.1.1 - 2027-01-01
 
 - `Position::legal_moves_within`, the legal moves from a set of squares to a set of squares, and `Position::legal_captures`, those that capture, en passant included: each generated without the other moves (decision 0024).
