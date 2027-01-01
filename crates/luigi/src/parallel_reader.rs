@@ -248,29 +248,9 @@ where
         (output, games.finish())
     };
     // A panic is kept with its chunk: it counts only if the chunk does.
-    let try_read = |place: Place<'input>, end: usize| catch_unwind(AssertUnwindSafe(|| read(place, end)));
-    let next = AtomicUsize::new(0);
-    let work = || {
-        let mut done = Vec::new();
-        loop {
-            let index = next.fetch_add(1, Ordering::Relaxed);
-            let Some(place) = starts.get(index) else {
-                return done;
-            };
-            done.push((index, try_read(place.clone(), end_of(index))));
-        }
-    };
-    let mut chunks = Vec::with_capacity(starts.len());
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads.min(starts.len())).map(|_| scope.spawn(work)).collect();
-        for worker in workers {
-            match worker.join() {
-                Ok(done) => chunks.extend(done),
-                Err(panic) => resume_unwind(panic),
-            }
-        }
+    let chunks = on_threads(threads, starts, |index, place| {
+        catch_unwind(AssertUnwindSafe(|| read(place.clone(), end_of(index))))
     });
-    chunks.sort_unstable_by_key(|&(index, _)| index);
 
     let mut outputs = Vec::with_capacity(chunks.len());
     let mut wrong = 0;
@@ -297,6 +277,37 @@ where
         }
     }
     (outputs, wrong)
+}
+
+/// What `on_item` makes of each of `items` and its index, called from `threads` threads that take the next one as they are free, in the order of the items.
+fn on_threads<Item: Sync, Output: Send>(
+    threads: usize,
+    items: &[Item],
+    on_item: impl Fn(usize, &Item) -> Output + Sync,
+) -> Vec<(usize, Output)> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(index) else {
+                return done;
+            };
+            done.push((index, on_item(index, item)));
+        }
+    };
+    let mut results = Vec::with_capacity(items.len());
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads.min(items.len())).map(|_| scope.spawn(work)).collect();
+        for worker in workers {
+            match worker.join() {
+                Ok(done) => results.extend(done),
+                Err(panic) => resume_unwind(panic),
+            }
+        }
+    });
+    results.sort_unstable_by_key(|&(index, _)| index);
+    results
 }
 
 #[cfg(test)]
