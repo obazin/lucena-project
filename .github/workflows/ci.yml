@@ -1,5 +1,6 @@
 # The quality gates (.claude/rules/quality-gates.md), on every pull request
-# into main and every push to it; develop has no CI. Each job runs a recipe of the Justfile in the
+# into main, and on a push to main of a commit no pull request's run has passed
+# (docs/decisions/0025-a-commit-is-checked-once.md); develop has no CI. Each job runs a recipe of the Justfile in the
 # flake's `ci` shell, so that a failure is reproduced with the same command and
 # the same tools. Actions are pinned by commit.
 name: CI
@@ -22,8 +23,33 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A push to main by fast-forward brings the commit its pull request tested. Anything but a passed run found,
+  # a failed request included, runs the jobs; so does a run by hand.
+  tested:
+    name: Whether the commit is tested already
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.runs.outputs.passed }}
+    steps:
+      - name: The passed runs of this commit's pull request
+        id: runs
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=pull_request&status=success" --jq .total_count) || count=0
+          if [ "$count" -gt 0 ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "$GITHUB_SHA passed on its pull request: the jobs are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   gates:
     name: Gates
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,6 +79,8 @@ jobs:
 
   tests:
     name: Tests on ${{ matrix.system }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +103,8 @@ jobs:
 
   conformance:
     name: Perft and differential tests
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -90,6 +120,8 @@ jobs:
 
   audit:
     name: Audit
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -107,6 +139,8 @@ jobs:
 
   performance:
     name: Performance
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -131,6 +165,8 @@ jobs:
 
   fuzz:
     name: Fuzzing, one minute a target
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

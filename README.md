@@ -190,7 +190,7 @@ Lucena uses several complementary approaches to validate its implementation:
 - **Performance regression checks:** changes that increase instruction counts on critical paths by more than 5% fail the corresponding checks.
 - **Stable output:** hashes and written notations are frozen once released, protecting applications that store and rely on them.
 
-Continuous integration runs these checks on every pull request into `main` and every push to it. Longer fuzzing runs are performed weekly.
+Continuous integration runs these checks on every pull request into `main`, and on any commit pushed to it that has not passed them yet. Longer fuzzing runs are performed weekly.
 
 See [Design](docs/design.md), [Scope](docs/scope.md) and [Audit](docs/audit.md) for more details.
 
