@@ -17,17 +17,19 @@ fmt-check:
     cargo fmt --all --check
     cargo fmt --manifest-path fuzz/Cargo.toml --check
 
-# Clippy over every target, warnings as errors, lucena with its feature `strategy`; lucena also alone without it, and edwards without its feature `line-hash`, which the workspace turns on.
+# Clippy over every target, warnings as errors, lucena with its feature `strategy`; lucena also alone without it, and edwards without its feature `line-hash`, which the workspace turns on, then with its feature `neon`, whose code is compiled on AArch64 alone.
 clippy:
     cargo clippy --workspace --all-targets --features lucena/strategy -- -D warnings
     cargo clippy --package lucena --all-targets -- -D warnings
     cargo clippy --package lucena-edwards --all-targets -- -D warnings
+    cargo clippy --package lucena-edwards --all-targets --features neon -- -D warnings
 
-# The tests, then the doc tests, lucena with its feature `strategy`; edwards also alone without its feature, and its doc tests with it.
+# The tests, then the doc tests, lucena with its feature `strategy`; edwards also alone without its features, then with `neon`, and its doc tests with `line-hash`.
 test:
     cargo test --workspace --all-targets --features lucena/strategy
     cargo test --workspace --doc --features lucena/strategy
     cargo test --package lucena-edwards --all-targets
+    cargo test --package lucena-edwards --all-targets --features neon
     cargo test --package lucena-edwards --features line-hash --doc
 
 # The perft and conformance suites, optimised.
@@ -69,7 +71,7 @@ magics:
 fuzz-check:
     cargo check --manifest-path fuzz/Cargo.toml --locked
 
-# Fuzzes a target of fuzz/ (reader, replay, main_line, import, fen, epd, san or uci) for the given seconds with the nightly of the fuzz dev shell; not a gate. The seeds of the target in fuzz/seeds/ start the corpus, or edwards's fixtures when it has none; a finding lands in fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and calls no unsafe code of ours.
+# Fuzzes a target of fuzz/ (reader, replay, main_line, import, fen, epd, san or uci) for the given seconds with the nightly of the fuzz dev shell; not a gate. The seeds of the target in fuzz/seeds/ start the corpus, or edwards's fixtures when it has none; a finding lands in fuzz/artifacts/<target>. The import runs without AddressSanitizer, which keeps memory for each thread that ends: it starts some for every input, and the one unsafe code of ours it reaches, edwards's scan with NEON, is run with it by the reader target.
 fuzz target seconds="600":
     mkdir -p fuzz/corpus/{{target}}
     nix develop .#fuzz --command cargo fuzz run --sanitizer {{ if target == "import" { "none" } else { "address" } }} --fuzz-dir fuzz {{target}} fuzz/corpus/{{target}} {{ if path_exists("fuzz/seeds/" + target) == "true" { "fuzz/seeds/" + target } else { "crates/edwards/tests/fixtures" } }} -- -max_total_time={{seconds}} -timeout=10

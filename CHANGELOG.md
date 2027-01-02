@@ -4,6 +4,8 @@ Every change visible to a user of the published crates, newest first. The format
 
 ## Unreleased
 
+- `edwards`, feature `neon`, off by default: a movetext skipped from its start is scanned with the NEON instructions of `AArch64`, through `unsafe` code. Its game ends at the same byte, and the tags of a file are read faster; on another processor the feature has no effect (decision 0027, `docs/performance.md`).
+
 ## 0.1.2 - 2027-01-01
 
 - `luigi`: `parallel_reader::read_chunks`, the games of a text read by several threads with a visitor of the program's, each game once, as one reader reads them, the results in the order of the text; `ChunkGames`, the games of a chunk, with `read_game`, `read_game_again`, `movetext` and `base` (decision 0026).

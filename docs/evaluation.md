@@ -145,7 +145,7 @@ The shares are measured on an Apple M5 Pro (`docs/performance.md`).
 
 - **Licence.** GPL-3.0 rules shakmaty and pgn-reader out for a program distributed closed or under a permissive licence. lucena, chess and cozy-chess are MIT, and lucena depends on nothing copyleft (`docs/decisions/0001-scope-and-licence.md`).
 - **Evidence of correctness.** Perft on every published count, about 17 billion leaves. 10,000 random games compared with shakmaty at every position, on the moves, check, the outcome, FEN, EPD, SAN, UCI and the hash; a corpus of 14,280 real games compared with pgn-reader. Seeded robustness tests of every reader on every `just check`, eight fuzz targets, and CI on Linux, macOS and Windows, which fails on a hot path that runs over 5 % more instructions.
-- **Engineering.** No `unsafe` in lucena or edwards, and one block in luigi, to map a file; no allocation on the hot paths; tables built at compile time, with no build script; no CPU-specific feature.
+- **Engineering.** No `unsafe` in lucena, none in edwards but behind its feature `neon`, off by default, and one block in luigi, to map a file; no allocation on the hot paths; tables built at compile time, with no build script; no CPU-specific code but that feature's.
 - **Strictness and leniency.** A strict reader beside a lenient one for FEN, EPD and SAN, errors that name the fault, and in edwards the reading of moves and `FEN` tags as stored games write them.
 - **Import.** luigi reads a 408 MiB file into tags and movetexts at 472 MiB/s on one thread and 1,724 MiB/s on eight, on an Apple M5 Pro. The other libraries measured here have no counterpart.
 

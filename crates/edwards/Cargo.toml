@@ -21,6 +21,8 @@ sha2 = { version = "0.11", optional = true }
 [features]
 # `main_line` and `main_line_hash`: the main line of a game as text, and its SHA-256 after a prefix (`crates/edwards/docs/main-line.md`).
 line-hash = ["dep:sha2"]
+# A skipped movetext scanned with the NEON instructions of AArch64, through `unsafe` code: the same answers, faster. Nothing on another processor.
+neon = []
 
 # docs.rs documents the main line too.
 [package.metadata.docs.rs]

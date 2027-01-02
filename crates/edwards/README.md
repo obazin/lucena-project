@@ -56,6 +56,12 @@ On an Apple M5 Pro, edwards reads every token of 14,280 real games in 12.7 ms, 8
 
 One promise has a price there: **a game skipped ends at the same byte as a game read**, so the tags, the counts and the offsets agree whatever a visitor skips. [The performance page](../../docs/performance.md) tells how it is kept, and what it costs.
 
+On an `AArch64` processor, such as Apple's, the feature `neon` skips faster still: the tags of the same games take 0.84 of the time. It is off by default because it brings the only `unsafe` code of the crate; it changes no answer, and does nothing on another processor.
+
+```toml
+lucena-edwards = { version = "0.1", features = ["neon"] }
+```
+
 ## The main line and its hash
 
 Is this game already in the collection? The text will not say: one copy has clock times, another has variations. The moves will.
@@ -104,6 +110,7 @@ bytes ─▶ tokens ─▶ Reader ─▶ Visitor      each tag, move, comment, v
 | A fault is reported, and reading goes on | One damaged game must not lose the thousands after it ([0010](../../docs/decisions/0010-pgn-is-read-from-a-byte-slice-leniently-errors-reported-to-the-visitor.md)) |
 | Loose spellings are read by functions of their own | The reader stays close to the standard, and a program decides how far to go ([0014](../../docs/decisions/0014-moves-and-fen-tags-are-read-as-stored-games-write-them.md)) |
 | The main line is hashed from its UCI text, after a prefix the caller gives | The text does not depend on spelling, and hashes made for different uses never meet ([0015](../../docs/decisions/0015-the-main-line-of-a-game-and-its-hash.md)) |
+| NEON is behind a feature, off by default | Without it the crate holds no `unsafe`, and a program that wants the speed asks for it ([0027](../../docs/decisions/0027-neon-is-a-feature-of-edwards.md)) |
 | A game without a certain main line has none | A wrong hash is worse than no hash |
 
 [The main line](docs/main-line.md) is defined in full, and frozen. [The design](../../docs/design.md) describes the reader in detail, [the performance page](../../docs/performance.md) has the figures against pgn-reader, and [the changelog](../../CHANGELOG.md) the changes of each version.

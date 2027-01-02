@@ -5,6 +5,14 @@
 use super::{Cursor, ends_word};
 use crate::{GameResult, movetext};
 
+#[cfg(all(
+    feature = "neon",
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+mod neon;
+
 /// Whether each byte may matter in a skipped movetext: the first byte of a comment, a parenthesis, a `[`, which may open the next game's tags, a `*`, the `-` every other result holds, a `%`, which may escape its line, and the first byte of a byte-order mark, which ends the word before it: past it, each `-` would send the scan back over the marks before.
 const MAY_MATTER: [bool; 256] = {
     let mut may_matter = [false; 256];
@@ -40,7 +48,7 @@ fn any_may_matter(block: &[u8; BLOCK]) -> bool {
 /// The number of bytes tested one by one before the first block, so that a movetext full of comments or variations, where the next byte that may matter is near, costs no block for each.
 const NEAR: usize = 8;
 
-/// The index of the first byte of `rest` that may matter, or its length: the first bytes tested one by one, then whole blocks passed as long as nothing in them may matter, then the bytes from there on one by one.
+/// The index of the first byte of `rest` that may matter, or its length: the first bytes tested one by one, then whole blocks passed as long as nothing in them may matter, then the bytes from there on one by one. With the feature `neon`, on `AArch64`, larger blocks are scanned before (`neon::scan`).
 #[inline]
 fn next_that_may_matter(rest: &[u8]) -> usize {
     let mut passed = 0;
@@ -49,6 +57,16 @@ fn next_that_may_matter(rest: &[u8]) -> usize {
             Some(&byte) if !MAY_MATTER[byte as usize] => passed += 1,
             _ => return passed,
         }
+    }
+    #[cfg(all(
+        feature = "neon",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    match neon::scan(rest, passed) {
+        core::ops::ControlFlow::Break(found) => return found,
+        core::ops::ControlFlow::Continue(tested) => passed = tested,
     }
     while let Some(block) = rest.get(passed..).and_then(<[u8]>::first_chunk::<BLOCK>)
         && !any_may_matter(block)
@@ -125,7 +143,7 @@ impl Cursor<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BLOCK, MAY_MATTER, any_may_matter};
+    use super::{BLOCK, MAY_MATTER, any_may_matter, next_that_may_matter};
     use crate::tokens::Cursor;
 
     /// The bytes that may matter in a skipped movetext, each standing for its token (PGN standard, sections 5 to 8), and the first byte of a byte-order mark.
@@ -174,14 +192,34 @@ mod tests {
         }
     }
 
+    /// The scan finds the byte a search one by one finds: every byte value, at every place of the first bytes, of the blocks and of what is left after them, the input ending there or going on.
+    #[test]
+    fn the_scan_finds_what_a_search_one_by_one_finds() {
+        for byte in 0..=u8::MAX {
+            for offset in 0..=150 {
+                for after in [0, 7, 80] {
+                    let mut input = moves(offset);
+                    input.push(byte);
+                    input.extend(moves(after));
+                    let expected = input.iter().position(|&byte| MAY_MATTER[usize::from(byte)]);
+                    assert_eq!(
+                        next_that_may_matter(&input),
+                        expected.unwrap_or(input.len()),
+                        "{byte:#04x} at {offset}, {after} bytes after it"
+                    );
+                }
+            }
+        }
+    }
+
     /// Each byte that may matter stops the scan where it stands, at any place of a block and whatever follows it.
     #[test]
     fn a_byte_that_may_matter_stops_the_scan_at_any_offset() {
         for byte in STOPS {
-            for offset in 0..=48 {
+            for offset in 0..=150 {
                 let mut input = moves_then(offset, byte);
                 assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
-                input.extend(moves(40));
+                input.extend(moves(80));
                 assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
             }
         }
@@ -192,12 +230,12 @@ mod tests {
     fn the_first_of_two_bytes_stops_the_scan() {
         for first in STOPS {
             for second in STOPS {
-                for offset in 0..=32 {
+                for offset in 0..=80 {
                     for distance in 0..=16 {
                         let mut input = moves_then(offset, first);
                         input.extend(moves(distance));
                         input.push(second);
-                        input.extend(moves(20));
+                        input.extend(moves(70));
                         assert_eq!(stop(&input), offset, "{}", input.escape_ascii());
                     }
                 }
@@ -208,7 +246,7 @@ mod tests {
     /// Moves alone are passed to the input's end, whatever their length.
     #[test]
     fn moves_alone_are_passed_to_the_end() {
-        for length in 0..=48 {
+        for length in 0..=150 {
             assert_eq!(stop(&moves(length)), length);
         }
     }
@@ -216,8 +254,8 @@ mod tests {
     /// From a `-` inside a word, the scan goes back to the word's start, or to the `$` of the NAG its digits belong to, across any number of blocks.
     #[test]
     fn a_dash_gives_the_start_of_its_word() {
-        for offset in 1..=48 {
-            for length in 1..=40 {
+        for offset in 1..=80 {
+            for length in 1..=80 {
                 for (opening, back) in [(b' ', 0), (b'$', 1)] {
                     let mut input = moves(offset);
                     input[offset - 1] = opening;

@@ -352,6 +352,20 @@ lucena looks at the first eight bytes one by one, then at sixteen at a time. The
 
 The blocks gain where the bytes that may matter are 24 bytes apart or more, and cost where they are nearer: on the Apple, 6 to 7 % with a variation of three moves after every black move, up to 6 % with a clock comment after every move, and 29 % on a text made for the worst case, a parenthesis every 8 bytes. Testing the first eight through a slice of them gives 3.40 ms for the first row on the Ryzen and 14.46 ms for the second, 7 % more than one by one, so they are tested by a loop. What is left is mostly the tags: the corpus with each movetext cut to a result takes 1.96 ms on the Ryzen and 1.46 ms on the Apple, timed in a copy that is not kept. Reading the corpus one by one, the comparison bench gave from 1.42 to 1.76 times pgn-reader's time on the Ryzen from one build to another, for the same reader.
 
+**With the feature `neon`, on `AArch64`**, the blocks are of sixty-four bytes, and the scan gives the very byte that may matter instead of looking for it one by one (`docs/decisions/0027-neon-is-a-feature-of-edwards.md`). On the Apple M5 Pro, version 0.1.2 and the scan, rustc 1.101.0, built without the feature and with it, run in turn. The first three rows are the mean of four runs' medians of `crates/edwards/benches/reading.rs`, with half a second of warm-up and one of measurement; the runs agree within 2.2 %, but for the second row with the feature, within 9.3 %. The others are the shortest of 40 passes, the mean of two runs, which agree within 1 %, by a program that is not kept:
+
+| Work | without `neon` | with `neon` | change |
+|---|---|---|---|
+| The corpus read for its tags, every movetext skipped | 2.85 ms | 2.40 ms | -16 % |
+| The same with a variation after every move | 11.01 ms | 11.01 ms | 0 % |
+| Tokenizing the corpus, which skips nothing | 12.66 ms | 12.63 ms | -0.2 % |
+| The corpus skipped, with a clock comment after every move | 13.64 ms | 12.95 ms | -5 % |
+| A parenthesis every 8 bytes, 400,000 of them | 1.17 ms | 1.13 ms | -3 % |
+| A parenthesis every 24 bytes | 3.14 ms | 1.51 ms | -52 % |
+| A parenthesis every 40 bytes | 3.33 ms | 1.54 ms | -54 % |
+
+The compiler's `-C target-cpu=native` is no such gain: the default target of macOS has NEON already.
+
 lucena alone (`crates/edwards/benches/reading.rs`), on the Apple M5 Pro, rustc 1.99.0, its build that splits a skipped movetext into words (commit 844140f) run between two runs of the build that passes over it in one scan (commit a48f17b):
 
 | Work | split into words | in one scan | change |
